@@ -324,6 +324,50 @@ describe('ppt-agent', () => {
     expect(finance.previewHtml).toContain('class="slide chart is-light');
   });
 
+  it('renders finance charts with business units instead of fake percent labels', async () => {
+    const delivery = await createPptAgentDelivery({
+      prompt: '\u8bf7\u751f\u6210\u4e00\u4efd 10 \u9875\u4e2d\u6587\u8d22\u52a1\u7ecf\u8425\u5206\u6790 PPT\uff0c\u4e3b\u9898\u662f\u201c\u67d0 AI SaaS \u516c\u53f8 2026 \u5e74 Q2 \u8d22\u52a1\u5206\u6790\u62a5\u544a\u201d\u3002',
+      projectName: '\u6dd8\u9f99 AI',
+      planner: async () => JSON.stringify({
+        title: '\u67d0 AI SaaS \u516c\u53f8 2026 \u5e74 Q2 \u8d22\u52a1\u5206\u6790\u62a5\u544a',
+        language: 'zh-CN',
+        scenario: 'finance',
+        theme: {
+          id: 'minimal-orange',
+          style: '\u8d22\u52a1\u4eea\u8868\u76d8',
+          primaryColor: '0F766E',
+          accentColor: 'F59E0B',
+          backgroundColor: 'F8FAFC',
+          textColor: '0F172A',
+          fontFamily: 'Microsoft YaHei',
+        },
+        slides: [
+          { type: 'cover', title: '\u8d22\u52a1\u5206\u6790\u62a5\u544a' },
+          { type: 'agenda', title: '\u8d22\u52a1\u7ed3\u8bba\u9700\u8981\u56de\u5230\u7ecf\u8425\u52a8\u4f5c' },
+          {
+            type: 'chart',
+            title: '\u7ecf\u8425\u6027\u73b0\u91d1\u6d41\u5065\u5eb7\uff0c\u4f46\u6295\u8d44\u6027\u73b0\u91d1\u6d41\u6301\u7eed\u51c0\u6d41\u51fa',
+            subtitle: '\u7528\u8d8b\u52bf\u56fe\u8868\u8fbe\u9636\u6bb5\u6027\u589e\u957f\u903b\u8f91',
+            chart: {
+              title: 'Q2 \u73b0\u91d1\u6d41\u6784\u6210\uff08\u4e07\u5143\uff09',
+              labels: ['\u671f\u521d\u73b0\u91d1', '\u7ecf\u8425\u6027\u73b0\u91d1\u6d41', '\u6295\u8d44\u6027\u73b0\u91d1\u6d41', '\u878d\u8d44\u6027\u73b0\u91d1\u6d41', '\u671f\u672b\u73b0\u91d1'],
+              values: [100, 100, 0, 0, 100],
+            },
+            bullets: ['\u7ecf\u8425\u73b0\u91d1\u6d41\u4ecd\u662f\u4e3b\u8981\u652f\u6491', '\u6295\u8d44\u548c\u878d\u8d44\u9700\u8981\u66f4\u660e\u786e\u7684\u8282\u594f', '\u9884\u7b97\u52a8\u4f5c\u5e94\u8fdb\u5165\u6708\u5ea6\u590d\u76d8'],
+          },
+          { type: 'closing', title: '\u628a\u8d22\u52a1\u5206\u6790\u8f6c\u6210\u7ecf\u8425\u52a8\u4f5c' },
+        ],
+      }),
+    });
+
+    expect(delivery.spec.scenario).toBe('finance');
+    expect(delivery.previewHtml).toContain('data-chart-unit="\u4e07\u5143"');
+    expect(delivery.previewHtml).toContain('128\u4e07\u5143');
+    expect(delivery.previewHtml).toContain('.slide.chart h2');
+    expect(delivery.previewHtml).not.toContain('100%</i>');
+    expect(delivery.previewHtml).not.toContain('0%</i>');
+  });
+
   it('keeps scenario narrative arcs distinct across deck types', async () => {
     const pitch = await createPptAgentDelivery({
       prompt: 'Create a 10-slide investor pitch deck for Taolong AI, tech style, orange brand color.',

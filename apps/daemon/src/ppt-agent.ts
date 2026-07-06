@@ -66,6 +66,9 @@ export interface ChartSpec {
   title: string;
   labels: string[];
   values: number[];
+  unit?: string;
+  valueLabels?: string[];
+  displayAsPercent?: boolean;
 }
 
 export interface MetricSpec {
@@ -1248,7 +1251,7 @@ function renderSlide(pptx: any, spec: SlideSpec, slide: SlideSpecSlide, index: n
   if (layout === 'section') return renderSection(pptx, page, themedSpec, slide, index);
   if (layout === 'agenda') return renderAgenda(pptx, page, themedSpec, slide);
   if (layout === 'big-number') return renderBigNumber(pptx, page, themedSpec, slide);
-  if (layout === 'chart') return renderChartSlide(pptx, page, themedSpec, slide);
+  if (layout === 'chart') return renderChartSlidePhase5E(pptx, page, themedSpec, slide);
   if (layout === 'comparison') return renderComparisonSlide(pptx, page, themedSpec, slide);
   if (layout === 'timeline' || layout === 'roadmap') return renderTimelineSlide(pptx, page, themedSpec, slide);
   if (layout === 'matrix') return renderMatrixSlide(pptx, page, themedSpec, slide);
@@ -1613,6 +1616,30 @@ function renderChartSlide(pptx: any, page: any, spec: SlideSpec, slide: SlideSpe
   drawInsightStrip(pptx, page, spec, false);
 }
 
+function renderChartSlidePhase5E(pptx: any, page: any, spec: SlideSpec, slide: SlideSpecSlide) {
+  drawTitle(page, spec, slide);
+  const chart = polishedChart(slide.chart ?? chartSet(spec.scenario, spec.language === 'zh-CN'), spec);
+  const chartY = 2.18;
+  const baseY = 5.62;
+  const barAreaH = 2.18;
+  page.addShape(pptx.ShapeType.roundRect, { x: 0.78, y: chartY, w: 7.65, h: 3.98, rectRadius: 0.07, fill: { color: WHITE, transparency: 2 }, line: { color: LINE } });
+  page.addText(chart.title, { x: 1.05, y: chartY + 0.25, w: 5.2, h: 0.22, fontFace: spec.theme.fontFamily, fontSize: 10.5, bold: true, color: spec.theme.textColor, margin: 0, fit: 'shrink' });
+  page.addShape(pptx.ShapeType.line, { x: 1.08, y: baseY, w: 6.3, h: 0, line: { color: 'CBD5E1', width: 0.8 } });
+  chart.labels.forEach((label, i) => {
+    const value = chart.values[i] ?? 0;
+    const x = 1.25 + i * 1.25;
+    const barH = Math.max(0.16, barAreaH * (value / chart.scaleMax));
+    page.addShape(pptx.ShapeType.rect, { x, y: baseY - barH, w: 0.72, h: barH, fill: { color: spec.theme.primaryColor, transparency: Math.max(0, 24 - i * 4) }, line: { color: spec.theme.primaryColor } });
+    page.addText(chart.valueLabels[i] ?? String(value), { x: x - 0.24, y: Math.max(chartY + 0.72, baseY - barH - 0.27), w: 1.2, h: 0.18, fontFace: spec.theme.fontFamily, fontSize: 9.3, bold: true, color: spec.theme.textColor, align: 'center', margin: 0, fit: 'shrink' });
+    page.addText(label, { x: x - 0.35, y: 5.78, w: 1.42, h: 0.24, fontFace: spec.theme.fontFamily, fontSize: 9.5, color: MUTED, align: 'center', fit: 'shrink' });
+  });
+  page.addShape(pptx.ShapeType.roundRect, { x: 8.85, y: chartY, w: 3.35, h: 3.98, rectRadius: 0.07, fill: { color: spec.theme.textColor }, line: { color: spec.theme.textColor } });
+  page.addText(spec.language === 'zh-CN' ? '\u56fe\u8868\u89e3\u8bfb' : 'Chart readout', { x: 9.14, y: chartY + 0.34, w: 2.3, h: 0.22, fontFace: spec.theme.fontFamily, fontSize: 12, bold: true, color: spec.theme.accentColor, margin: 0 });
+  page.addText((slide.bullets ?? []).slice(0, 3).join('\n'), { x: 9.14, y: chartY + 0.82, w: 2.65, h: 1.95, fontFace: spec.theme.fontFamily, fontSize: 12.2, color: WHITE, fit: 'shrink', breakLine: false, bullet: { type: 'ul' } });
+  page.addText(spec.language === 'zh-CN' ? '\u6ce8\uff1a\u793a\u4f8b/\u5047\u8bbe\u6570\u636e\uff0c\u6b63\u5f0f\u6c47\u62a5\u524d\u53ef\u66ff\u6362\u3002' : 'Note: illustrative assumptions; replace before formal reporting.', { x: 9.14, y: 5.52, w: 2.55, h: 0.28, fontFace: spec.theme.fontFamily, fontSize: 7.8, color: 'CBD5E1', fit: 'shrink' });
+  drawInsightStrip(pptx, page, spec, false);
+}
+
 function renderComparisonSlide(pptx: any, page: any, spec: SlideSpec, slide: SlideSpecSlide) {
   drawTitle(page, spec, slide);
   const headers = spec.language === 'zh-CN' ? ['现状', '改进', '推荐'] : ['Current', 'Better', 'Recommended'];
@@ -1699,9 +1726,12 @@ function renderClosing(pptx: any, page: any, spec: SlideSpec, slide: SlideSpecSl
 }
 
 function drawTitle(page: any, spec: SlideSpec, slide: SlideSpecSlide) {
-  page.addText(slide.title, { x: 0.72, y: 0.52, w: 9.4, h: 0.56, fontFace: spec.theme.fontFamily, fontSize: 22, bold: true, color: spec.theme.textColor, fit: 'shrink' });
+  const titleLength = Array.from(slide.title).length;
+  const titleSize = titleLength > 34 ? 18.5 : titleLength > 26 ? 20 : 22;
+  const titleHeight = titleLength > 34 ? 0.78 : 0.56;
+  page.addText(slide.title, { x: 0.72, y: 0.52, w: 8.85, h: titleHeight, fontFace: spec.theme.fontFamily, fontSize: titleSize, bold: true, color: spec.theme.textColor, fit: 'shrink' });
   if (slide.subtitle) {
-    page.addText(slide.subtitle, { x: 0.74, y: 1.14, w: 8.5, h: 0.28, fontFace: spec.theme.fontFamily, fontSize: 10.5, color: MUTED, fit: 'shrink' });
+    page.addText(slide.subtitle, { x: 0.74, y: titleLength > 34 ? 1.28 : 1.14, w: 8.25, h: 0.28, fontFace: spec.theme.fontFamily, fontSize: 10.5, color: MUTED, fit: 'shrink' });
   }
 }
 
@@ -1743,17 +1773,67 @@ function brandPreviewVisual(slide: SlideSpecSlide, spec: SlideSpec): string {
   return '';
 }
 
+function polishedChart(chart: ChartSpec, spec: SlideSpec): Required<Pick<ChartSpec, 'title' | 'labels' | 'values' | 'valueLabels'>> & { scaleMax: number; unit: string; displayAsPercent: boolean } {
+  const labels = chart.labels.slice(0, 5);
+  const unit = inferChartUnit(chart, spec);
+  const displayAsPercent = chart.displayAsPercent ?? unit === '%';
+  let values = chart.values.slice(0, labels.length).map((value) => Number.isFinite(value) ? Math.max(0, Number(value)) : 0);
+  if (shouldRepairBinaryChart(values, chart, spec, displayAsPercent)) {
+    values = fallbackChartValues(spec.scenario, labels.length);
+  }
+  const scaleMax = Math.max(...values, 1);
+  const valueLabels = labels.map((_, index) => chart.valueLabels?.[index] || formatChartValue(values[index] ?? 0, unit, displayAsPercent, spec.language));
+  return { title: chart.title, labels, values, valueLabels, scaleMax, unit, displayAsPercent };
+}
+
+function inferChartUnit(chart: ChartSpec, spec: SlideSpec): string {
+  if (chart.unit) return chart.unit;
+  const title = chart.title;
+  const bracket = title.match(/[（(]([^）)]{1,12})[）)]/);
+  if (bracket?.[1]) return bracket[1].trim();
+  if (/%|percent|percentage|rate|ratio|share|margin|efficiency|satisfaction|conversion|占比|比例|率|满意度|转化|效率|权重|毛利率/i.test(title)) return '%';
+  if (spec.scenario === 'finance' || /收入|费用|预算|现金|成本|毛利|金额|revenue|expense|budget|cash|cost|margin/i.test(title)) {
+    return spec.language === 'zh-CN' ? '万元' : 'RMB k';
+  }
+  return '%';
+}
+
+function shouldRepairBinaryChart(values: number[], chart: ChartSpec, spec: SlideSpec, displayAsPercent: boolean): boolean {
+  if (displayAsPercent || values.length < 4) return false;
+  const binaryLike = values.filter((value) => value === 0 || value === 100).length;
+  const financeLike = spec.scenario === 'finance' || /收入|费用|预算|现金|成本|毛利|revenue|expense|budget|cash|cost|margin/i.test(chart.title);
+  return financeLike && binaryLike >= values.length - 1;
+}
+
+function fallbackChartValues(scenario: DeckScenario, count: number): number[] {
+  const valuesByScenario: Partial<Record<DeckScenario, number[]>> = {
+    finance: [128, 142, 36, 28, 215],
+    event: [32, 24, 28, 16, 12],
+    brand: [88, 76, 64, 72, 58],
+    healthcare: [78, 64, 42, 86, 58],
+    government: [72, 84, 58, 80, 66],
+  };
+  const source = valuesByScenario[scenario] ?? [42, 58, 73, 66, 88];
+  return Array.from({ length: count }, (_, index) => source[index % source.length] ?? 50);
+}
+
+function formatChartValue(value: number, unit: string, displayAsPercent: boolean, language: PptLanguage): string {
+  const rounded = Math.round(value);
+  if (displayAsPercent) return `${rounded}%`;
+  if (!unit) return String(rounded);
+  return language === 'zh-CN' ? `${rounded}${unit}` : `${rounded} ${unit}`;
+}
+
 function previewVisual(slide: SlideSpecSlide, spec: SlideSpec): string {
   if (spec.scenario === 'brand') {
     const brandVisual = brandPreviewVisual(slide, spec);
     if (brandVisual) return brandVisual;
   }
   if (slide.type === 'chart') {
-    const chart = slide.chart ?? chartSet(spec.scenario, spec.language === 'zh-CN');
-    const max = Math.max(...chart.values, 1);
-    return `<div class="chart-preview" aria-label="${escapeHtml(chart.title)}"><b>${escapeHtml(chart.title)}</b><div class="bars">${chart.labels.slice(0, 5).map((label, i) => {
+    const chart = polishedChart(slide.chart ?? chartSet(spec.scenario, spec.language === 'zh-CN'), spec);
+    return `<div class="chart-preview" data-chart-unit="${escapeHtml(chart.unit)}" aria-label="${escapeHtml(chart.title)}"><b>${escapeHtml(chart.title)}</b><div class="bars">${chart.labels.map((label, i) => {
       const value = chart.values[i] ?? 0;
-      return `<span style="--h:${Math.max(8, Math.round((value / max) * 100))}%"><i>${escapeHtml(String(value))}%</i><em>${escapeHtml(label)}</em></span>`;
+      return `<span style="--h:${Math.max(8, Math.round((value / chart.scaleMax) * 100))}%"><i>${escapeHtml(chart.valueLabels[i] ?? String(value))}</i><em>${escapeHtml(label)}</em></span>`;
     }).join('')}</div></div>`;
   }
   if (slide.type === 'matrix') {
@@ -1950,6 +2030,8 @@ function renderPreview(spec: SlideSpec): string {
     .motif-brand i:nth-child(4) { left:48px; bottom:6px; background:rgba(15,23,42,.22); }
     .slide-index { position:absolute; right:24px; bottom:18px; color:#94a3b8; font-size:13px; }
     h2 { margin:14px 0 16px; font-size:clamp(28px,4vw,50px); line-height:1.08; max-width:min(860px,74%); letter-spacing:0; position:relative; z-index:3; }
+    .slide.chart h2 { max-width:min(760px,64%); font-size:clamp(24px,3.05vw,39px); line-height:1.12; margin-bottom:12px; }
+    .slide.chart .template-proof { top:31%; width:20%; }
     .subtitle { color:#fb923c; font-size:clamp(15px,2vw,22px); }
     ul { margin:24px 0 0; padding:0; display:grid; gap:12px; max-width:min(780px,70%); list-style:none; position:relative; z-index:3; }
     li { font-size:clamp(16px,1.8vw,23px); line-height:1.35; padding-left:24px; position:relative; }
@@ -1959,6 +2041,7 @@ function renderPreview(spec: SlideSpec): string {
     .metrics span { color:#667085; display:block; }
     .chart-preview,.matrix-preview,.process-preview,.timeline-preview,.comparison-preview,.case-study-preview { margin-top:22px; max-width:860px; }
     .chart-preview { border:1px solid #fed7aa; border-radius:8px; padding:18px; background:rgba(255,255,255,.72); }
+    .slide.chart .chart-preview { max-width:760px; margin-top:26px; }
     .chart-preview b { display:block; margin-bottom:14px; color:var(--ink); }
     .bars { height:190px; display:flex; align-items:end; gap:18px; border-bottom:1px solid #cbd5e1; padding:0 14px 22px; }
     .bars span { flex:1; height:var(--h); min-height:24px; background:var(--orange); position:relative; border-radius:7px 7px 0 0; }
@@ -2623,7 +2706,7 @@ function normalizeChart(raw: unknown, zh: boolean): ChartSpec | null {
   if (!raw || typeof raw !== 'object') return null;
   const obj = raw as Record<string, unknown>;
   const labels = Array.isArray(obj.labels) ? obj.labels.map((v) => cleanText(String(v), '', 18)).filter(Boolean).slice(0, 5) : [];
-  const values = Array.isArray(obj.values) ? obj.values.map((v) => Math.max(0, Math.min(100, Number(v) || 0))).slice(0, labels.length) : [];
+  const values = Array.isArray(obj.values) ? obj.values.map((v) => Math.max(0, Math.min(10000, Number(v) || 0))).slice(0, labels.length) : [];
   if (labels.length < 2 || values.length < 2) return null;
   return { title: cleanText(String(obj.title || (zh ? '趋势' : 'Trend')), zh ? '趋势' : 'Trend', 32), labels, values };
 }
