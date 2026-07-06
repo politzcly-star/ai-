@@ -1,0 +1,98 @@
+FROM docker.io/library/node:24-alpine AS builder
+
+ENV CI=true
+ENV NODE_ENV=production
+
+RUN sed -i 's/dl-cdn.alpinelinux.org/mirrors.aliyun.com/g' /etc/apk/repositories && \
+    apk add --no-cache git python3 make g++ gcompat libc6-compat
+
+WORKDIR /app
+
+RUN corepack enable && \
+    corepack prepare pnpm@10.33.2 --activate
+
+RUN pnpm config set registry https://registry.npmmirror.com
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY scripts/postinstall.mjs ./scripts/postinstall.mjs
+COPY packages ./packages
+COPY tools ./tools
+COPY apps ./apps
+COPY e2e ./e2e
+COPY skills ./skills
+COPY design-systems ./design-systems
+COPY craft ./craft
+COPY assets ./assets
+COPY specs ./specs
+COPY prompt-templates ./prompt-templates
+
+RUN pnpm install --no-frozen-lockfile --ignore-scripts \
+    --filter '!@taolong/desktop' \
+    --filter '!@taolong/packaged' \
+    --filter '!@taolong/tools-pack' && \
+    pnpm rebuild better-sqlite3
+
+RUN pnpm --filter '@taolong/daemon' build || true && \
+    pnpm --filter '@taolong/web' build && \
+    pnpm --filter '@taolong/daemon' deploy --legacy --prod /app/deploy/daemon && \
+    pnpm store prune && \
+    rm -rf \
+      /root/.cache \
+      /root/.local/share/pnpm/store \
+      /app/deploy/daemon/node_modules/.cache \
+      /app/deploy/daemon/node_modules/@types \
+      /app/deploy/daemon/node_modules/.pnpm/@types+* \
+      /app/deploy/daemon/node_modules/.pnpm/better-sqlite3@*/node_modules/better-sqlite3/deps \
+      /app/deploy/daemon/node_modules/.pnpm/better-sqlite3@*/node_modules/better-sqlite3/src && \
+    find /app/deploy/daemon/node_modules -type d \( \
+      -name test -o \
+      -name tests -o \
+      -name "__tests__" -o \
+      -name docs -o \
+      -name doc -o \
+      -name example -o \
+      -name examples -o \
+      -name ".github" \
+    \) -prune -exec rm -rf '{}' + && \
+    find /app/deploy/daemon/node_modules -type f \( \
+      -name "*.md" -o \
+      -name "*.markdown" -o \
+      -name "*.d.ts" -o \
+      -name "*.d.cts" -o \
+      -name "*.d.mts" -o \
+      -name "*.map" -o \
+      -name "*.tsbuildinfo" -o \
+      -name "binding.gyp" \
+    \) -delete
+
+# --- Runtime stage ---
+FROM docker.io/library/node:24-alpine
+
+RUN sed -i 's/dl-cdn.alpinelinux.org/mirrors.aliyun.com/g' /etc/apk/repositories && \
+    apk add --no-cache tini chromium nss freetype harfbuzz ca-certificates ttf-freefont && \
+    addgroup -S -g 1001 taolong && \
+    adduser -S -D -H -u 1001 -G taolong taolong
+
+WORKDIR /app
+
+COPY --from=builder --chown=taolong:taolong /app/deploy/daemon ./apps/daemon
+COPY --from=builder --chown=taolong:taolong /app/apps/web/out ./apps/web/out
+COPY --chown=taolong:taolong skills ./skills
+COPY --chown=taolong:taolong design-systems ./design-systems
+COPY --chown=taolong:taolong craft ./craft
+COPY --chown=taolong:taolong prompt-templates ./prompt-templates
+COPY --chown=taolong:taolong assets/frames ./assets/frames
+COPY --chown=taolong:taolong assets/community-pets ./assets/community-pets
+
+RUN mkdir -p /app/.od && chown -R taolong:taolong /app
+
+ENV NODE_ENV=production
+ENV OD_BIND_HOST=0.0.0.0
+ENV OD_PORT=7456
+ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
+
+EXPOSE 7456
+
+USER taolong
+ENTRYPOINT ["/sbin/tini", "--"]
+CMD ["sh", "-c", "cd /app/apps/daemon && node dist/cli.js --no-open"]

@@ -1,0 +1,86 @@
+node_modules/
+dist/
+out/
+out.bak-*/
+*.bak-*
+.next/
+.next-*/
+.tmp/
+.DS_Store
+*.log
+.npmrc
+.user.ini
+/OpenDesign.exe
+.vite
+.astro/
+.vscode
+
+# Local runtime data — auto-created by the daemon on first start.
+# Holds app.sqlite (project metadata), projects/<id>/ (per-project artifacts,
+# the agent's CWD), and artifacts/ (one-off renders). Never commit.
+.od
+.od-e2e
+test-results
+playwright-report
+e2e/.od-data
+e2e/playwright-report
+e2e/reports/html
+e2e/reports/playwright-html-report
+e2e/reports/test-results
+e2e/reports/results.json
+e2e/reports/junit.xml
+e2e/reports/latest.md
+e2e/ui/.od-data
+e2e/ui/reports
+e2e/ui/test-results
+apps/web/playwright/
+
+# Legacy folder name from before the rename; keep ignored so existing
+# clones don't accidentally stage stale runtime data.
+.ocd
+
+tsconfig.tsbuildinfo
+
+.claude-sessions/*
+
+.cursor/
+.agents/
+.opencode/
+.claude/
+.codex/
+.deepseek/
+.codegraph/
+
+# Commander task scratchpad; keep local task notes out of git by default.
+.task/
+task.md
+specs/change/active
+.ralph/
+
+# Nix and direnv
+.direnv/
+.envrc
+
+# Local Taolong development env files. These may contain user-owned API keys.
+local-dev-env.local.ps1
+local-model-keys.local.ps1
+.local-secrets/
+.local-data/
+.tmp/
+.tmp-*/
+.cache/
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+*.dump
+*.bak
+uploads/
+storage/
+data/
+artifacts/
+docker-images/
+*.local.*
+evals/ppt-agent/.artifacts/
+# Local design assistant context
+.impeccable.md

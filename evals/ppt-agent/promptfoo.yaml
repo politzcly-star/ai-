@@ -1,0 +1,46 @@
+description: PPT Agent Phase 1 baseline
+prompts:
+  - "{{prompt}}"
+providers:
+  - id: file://./run-promptfoo-lite.mjs
+tests:
+  - vars:
+      prompt: "帮我做一个 10 页的淘龙 AI 平台融资路演 PPT，科技感，橙色品牌风格。"
+      expectedLanguage: zh-CN
+      expectedSlides: 10
+  - vars:
+      prompt: "年度经营总结 PPT，12 页，橙色商务风。"
+      expectedLanguage: zh-CN
+      expectedSlides: 12
+  - vars:
+      prompt: "产品发布会 PPT，10 页，科技感。"
+      expectedLanguage: zh-CN
+      expectedSlides: 10
+  - vars:
+      prompt: "教育培训课件 PPT，6 页。"
+      expectedLanguage: zh-CN
+      expectedSlides: 6
+  - vars:
+      prompt: "招商加盟介绍 PPT，8 页，橙色品牌风格。"
+      expectedLanguage: zh-CN
+      expectedSlides: 8
+  - vars:
+      prompt: "Create a 10-slide investor pitch deck for Taolong AI, tech style, orange brand color."
+      expectedLanguage: en-US
+      expectedSlides: 10
+  - vars:
+      prompt: "帮我做一个 8 页产品介绍 PPT，PPT 内容用英文。"
+      expectedLanguage: en-US
+      expectedSlides: 8
+  - vars:
+      prompt: "Create a product deck, but write the PPT in Chinese."
+      expectedLanguage: zh-CN
+      expectedSlides: 10
+  - vars:
+      prompt: "做一个 15 页年度经营总结 PPT。"
+      expectedLanguage: zh-CN
+      expectedSlides: 15
+  - vars:
+      prompt: "我想做一个 PPT"
+      expectedLanguage: zh-CN
+      expectedSlides: 10

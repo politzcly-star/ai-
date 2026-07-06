@@ -1,0 +1,24 @@
+name: taolong-dev
+
+services:
+  taolong:
+    container_name: taolong-dev
+    image: taolong:dev
+    restart: unless-stopped
+    environment:
+      NODE_ENV: development
+      OD_BIND_HOST: 0.0.0.0
+    ports:
+      - "127.0.0.1:7456:7456"
+    volumes:
+      - .:/app
+    # --ignore-scripts skips electron postinstall; manual steps restore needed builds
+    command: ["sh", "-c",
+      "pnpm install --no-frozen-lockfile --ignore-scripts --filter '!@taolong/desktop' --filter '!@taolong/packaged' --filter '!@taolong/tools-pack' && " +
+      "pnpm rebuild better-sqlite3 2>/dev/null || true && " +
+      "node ./scripts/postinstall.mjs && " +
+      "pnpm tools-dev --daemon-port 7456 --web-port 7456"]
+    working_dir: /app
+
+# NOTE: To rebuild the image, run:
+#   docker build -f Dockerfile.dev -t taolong:dev .
