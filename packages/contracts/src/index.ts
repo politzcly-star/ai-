@@ -22,6 +22,7 @@ export * from './api/registry';
 export * from './api/research';
 export * from './api/version';
 export * from './examples';
+export * from './media-models';
 export * from './sse/common';
 export * from './sse/chat';
 export * from './sse/proxy';

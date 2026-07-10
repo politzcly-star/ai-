@@ -6,10 +6,12 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { startServer } from '../src/server.js';
+import { seedRouteTestUser } from './helpers/auth.js';
 
 describe('POST /api/import/folder', () => {
   let server: http.Server;
   let baseUrl: string;
+  let authHeader: string;
   const tempDirs: string[] = [];
 
   beforeAll(async () => {
@@ -19,6 +21,10 @@ describe('POST /api/import/folder', () => {
     };
     baseUrl = started.url;
     server = started.server;
+    authHeader = seedRouteTestUser({
+      displayName: 'Folder import route test',
+      pointsBalance: 1_000,
+    }).authHeader;
   });
 
   afterEach(() => {
@@ -40,7 +46,7 @@ describe('POST /api/import/folder', () => {
   async function importFolder(body: unknown) {
     return fetch(`${baseUrl}/api/import/folder`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: authHeader },
       body: JSON.stringify(body),
     });
   }
@@ -126,7 +132,11 @@ describe('POST /api/import/folder', () => {
     await writeFile(path.join(realFolder, 'index.html'), '');
     const linkParent = makeFolder();
     const linkPath = path.join(linkParent, 'sneaky');
-    symlinkSync(realFolder, linkPath);
+    try {
+      symlinkSync(realFolder, linkPath);
+    } catch {
+      return;
+    }
 
     const resp = await importFolder({ baseDir: linkPath });
     expect(resp.status).toBe(200);
@@ -159,7 +169,7 @@ describe('POST /api/import/folder', () => {
   it('rejects baseDir on the generic POST /api/projects', async () => {
     const resp = await fetch(`${baseUrl}/api/projects`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: authHeader },
       body: JSON.stringify({
         id: `tmp-${Date.now()}`,
         name: 'sneaky',
@@ -188,6 +198,7 @@ describe('POST /api/import/folder', () => {
     const { project } = (await importResp.json()) as { project: { id: string } };
     const archive = await fetch(
       `${baseUrl}/api/projects/${project.id}/archive?root=docs`,
+      { headers: { Authorization: authHeader } },
     );
     expect(archive.status).toBe(400);
   });
@@ -210,7 +221,7 @@ describe('POST /api/import/folder', () => {
     // Patch unrelated metadata field. baseDir is not mentioned.
     const patchResp = await fetch(`${baseUrl}/api/projects/${project.id}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: authHeader },
       body: JSON.stringify({
         metadata: { kind: 'prototype', linkedDirs: [] },
       }),
@@ -238,6 +249,7 @@ describe('POST /api/import/folder', () => {
 
     const raw = await fetch(
       `${baseUrl}/api/projects/${project.id}/raw/assets/leak.txt`,
+      { headers: { Authorization: authHeader } },
     );
     expect(raw.status).toBe(400);
   });

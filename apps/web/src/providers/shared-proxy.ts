@@ -1,15 +1,8 @@
+import type { ProxyConfigResponse, SharedAiProvider } from '@taolong/contracts';
 import type { AppConfig, ChatMessage } from '../types';
 import type { StreamHandlers } from './anthropic';
 import { streamProxyEndpoint } from './api-proxy';
 import { getStoredToken } from '../state/auth';
-
-type SharedAiProvider = 'openai' | 'anthropic' | 'azure' | 'google' | 'ollama';
-
-interface SharedAiConfigResponse {
-  provider?: SharedAiProvider;
-  model?: string;
-  enabled?: boolean;
-}
 
 const PROVIDER_ENDPOINTS: Record<SharedAiProvider, string> = {
   openai: '/api/proxy/openai/stream',
@@ -60,14 +53,15 @@ export async function streamSharedAiProxy(
       handlers.onError(new Error(`proxy config ${resp.status}: ${text || 'no body'}`));
       return;
     }
-    const shared = (await resp.json()) as SharedAiConfigResponse;
-    if (!shared.enabled || !shared.provider || !PROVIDER_ENDPOINTS[shared.provider]) {
+    const shared = (await resp.json()) as ProxyConfigResponse;
+    if (!shared.enabled) {
       handlers.onError(new Error('AI 服务暂未配置，请稍后再试'));
       return;
     }
     handlers.onStatus?.('正在生成方案');
+    const endpoint = PROVIDER_ENDPOINTS[shared.provider];
     await streamProxyEndpoint(
-      PROVIDER_ENDPOINTS[shared.provider],
+      endpoint,
       { ...cfg, model: shared.model || cfg.model },
       `${system}${SHARED_AI_ARTIFACT_ONLY_RULE}`,
       history,

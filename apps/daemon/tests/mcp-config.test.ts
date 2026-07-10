@@ -355,12 +355,13 @@ describe('buildAcpMcpServers', () => {
 });
 
 describe('isManagedProjectCwd', () => {
-  const projectsDir = '/abs/.od/projects';
+  const rootDir = path.parse(process.cwd()).root;
+  const projectsDir = path.join(rootDir, 'abs', '.od', 'projects');
 
   it('accepts a real per-project subdir', () => {
-    expect(isManagedProjectCwd('/abs/.od/projects/abc', projectsDir)).toBe(true);
+    expect(isManagedProjectCwd(path.join(projectsDir, 'abc'), projectsDir)).toBe(true);
     expect(
-      isManagedProjectCwd('/abs/.od/projects/abc/sub', projectsDir),
+      isManagedProjectCwd(path.join(projectsDir, 'abc', 'sub'), projectsDir),
     ).toBe(true);
   });
 
@@ -369,11 +370,13 @@ describe('isManagedProjectCwd', () => {
   });
 
   it('rejects a git-linked baseDir outside of projects-dir', () => {
-    expect(isManagedProjectCwd('/home/me/code/repo', projectsDir)).toBe(false);
+    expect(
+      isManagedProjectCwd(path.join(rootDir, 'home', 'me', 'code', 'repo'), projectsDir),
+    ).toBe(false);
   });
 
   it('rejects PROJECT_ROOT-shaped fallback', () => {
-    expect(isManagedProjectCwd('/abs', projectsDir)).toBe(false);
+    expect(isManagedProjectCwd(path.join(rootDir, 'abs'), projectsDir)).toBe(false);
   });
 
   it('rejects null / undefined cwd', () => {
@@ -387,7 +390,7 @@ describe('isManagedProjectCwd', () => {
     // but is NOT a child of `/abs/.od/projects/`. Strict-separator check
     // makes sure we don't accidentally write to an unrelated tree.
     expect(
-      isManagedProjectCwd('/abs/.od/projects-other/x', projectsDir),
+      isManagedProjectCwd(path.join(rootDir, 'abs', '.od', 'projects-other', 'x'), projectsDir),
     ).toBe(false);
   });
 });

@@ -8,13 +8,18 @@
 // namespace import (`import * as fs from 'node:fs'`) gives a frozen
 // Module Namespace Object that `vi.spyOn` cannot mutate.
 
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { hashToken } from '../src/auth.js';
 import {
+  addPoints,
   closeDatabase,
+  createSession,
+  createUser,
+  getDb,
   insertConversation,
   insertProject,
   openDatabase,
@@ -26,7 +31,7 @@ import {
   buildSynthesisPrompt,
   callAnthropicWithRetry,
   extractDesignMd,
-  finalizeDesignPackage,
+  finalizeDesignPackage as finalizeDesignPackageImpl,
   FinalizePackageLockedError,
   FinalizeUpstreamError,
   resolveCurrentArtifact,
@@ -41,8 +46,29 @@ void FinalizePackageLockedError;
 void FinalizeUpstreamError;
 
 const PROJECT_ID = 'project-1';
+const USER_ID = 'usr_finalize_test';
 let tempDir: string | null = null;
 let projectsRoot: string | null = null;
+
+function seedUser(db: any, userId = USER_ID): void {
+  createUser(db, {
+    id: userId,
+    email: `${userId}@x.test`,
+    passwordHash: 'h',
+    displayName: userId,
+  });
+  addPoints(db, userId, 1000, 'finalize test credits');
+}
+
+function finalizeDesignPackage(
+  db: any,
+  projectsRoot: string,
+  designSystemsRoot: string,
+  projectId: string,
+  options: any,
+) {
+  return finalizeDesignPackageImpl(db, projectsRoot, designSystemsRoot, projectId, options, USER_ID);
+}
 
 afterEach(() => {
   closeDatabase();
@@ -55,8 +81,10 @@ afterEach(() => {
 function setupResolverFixture(): { db: any; projectsRoot: string } {
   tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'od-finalize-'));
   const db = openDatabase(tempDir);
+  seedUser(db);
   insertProject(db, {
     id: PROJECT_ID,
+    userId: USER_ID,
     name: 'Project',
     createdAt: 1,
     updatedAt: 1,
@@ -439,8 +467,10 @@ describe('finalizeDesignPackage (pipeline integration)', () => {
     }
 
     const db = openDatabase(tempDir);
+    seedUser(db);
     insertProject(db, {
       id: PROJECT_ID,
+      userId: USER_ID,
       name: 'Project',
       designSystemId: opts.designSystemId === undefined ? 'shadcn' : opts.designSystemId,
       createdAt: 1,
@@ -681,8 +711,10 @@ describe('finalizeDesignPackage (pipeline integration)', () => {
     fs.mkdirSync(userFolder, { recursive: true });
 
     const db = openDatabase(tempDir);
+    seedUser(db);
     insertProject(db, {
       id: PROJECT_ID,
+      userId: USER_ID,
       name: 'Imported',
       designSystemId: 'shadcn',
       metadata: { baseDir: userFolder },
@@ -850,10 +882,14 @@ describe('finalizeDesignPackage (pipeline integration)', () => {
 // level tests above cannot reach (validateExternalApiBaseUrl is a
 // closure inside startServer, not exported).
 describe('POST /api/projects/:id/finalize/anthropic — HTTP-layer validation', () => {
-  let server: http.Server;
+  let server: http.Server | null = null;
   let serverBaseUrl: string;
+  let authHeader: string;
+  let validRouteProjectId: string;
+  let invalidRouteProjectId: string;
+  let routeSeedCounter = 0;
 
-  beforeAll(async () => {
+  beforeEach(async () => {
     const { startServer } = await import('../src/server.js');
     const started = (await startServer({ port: 0, returnServer: true })) as unknown as {
       url: string;
@@ -861,22 +897,50 @@ describe('POST /api/projects/:id/finalize/anthropic — HTTP-layer validation', 
     };
     serverBaseUrl = started.url;
     server = started.server;
+
+    const db = getDb();
+    const suffix = routeSeedCounter++;
+    const token = `finalize-route-validation-token-${suffix}`;
+    const now = Date.now();
+    const routeUserId = `usr_finalize_route_${suffix}`;
+    seedUser(db, routeUserId);
+    createSession(db, {
+      id: `sess_finalize_route_${suffix}`,
+      userId: routeUserId,
+      tokenHash: hashToken(token),
+      expiresAt: now + 3_600_000,
+    });
+    validRouteProjectId = `p1-${suffix}`;
+    invalidRouteProjectId = `bad!id-${suffix}`;
+    for (const id of [validRouteProjectId, invalidRouteProjectId]) {
+      insertProject(db, {
+        id,
+        userId: routeUserId,
+        name: `Finalize route ${id}`,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+    authHeader = `Bearer ${token}`;
   });
 
-  afterAll(async () => {
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+  afterEach(async () => {
+    if (server) {
+      await new Promise<void>((resolve) => server?.close(() => resolve()));
+      server = null;
+    }
   });
 
   function postJson(id: string, body: unknown): Promise<Response> {
     return fetch(`${serverBaseUrl}/api/projects/${id}/finalize/anthropic`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', Authorization: authHeader },
       body: JSON.stringify(body),
     });
   }
 
   it('400 BAD_REQUEST when baseUrl is not a valid URL (test #13)', async () => {
-    const res = await postJson('p1', {
+    const res = await postJson(validRouteProjectId, {
       apiKey: 'sk-test',
       baseUrl: 'not-a-url',
       model: 'claude-opus-4-7',
@@ -890,24 +954,26 @@ describe('POST /api/projects/:id/finalize/anthropic — HTTP-layer validation', 
     // validateBaseUrl explicitly allows loopback (for local OpenAI-compatible
     // servers) but blocks private internal IPs (10/8, 172.16/12, 192.168/16,
     // fc00::/7, fe80::/10) — see apps/daemon/src/connectionTest.ts:158-185.
-    const res = await postJson('p1', {
+    const res = await postJson(validRouteProjectId, {
       apiKey: 'sk-test',
       baseUrl: 'http://10.0.0.1',
       model: 'claude-opus-4-7',
     });
-    expect(res.status).toBe(403);
-    const body = await res.json();
+    const bodyText = await res.text();
+    expect(res.status, bodyText.slice(0, 500)).toBe(403);
+    const body = JSON.parse(bodyText);
     expect(body.error.code).toBe('FORBIDDEN');
   });
 
   it('400 BAD_REQUEST when apiKey is missing (test #15)', async () => {
-    const res = await postJson('p1', {
+    const res = await postJson(validRouteProjectId, {
       // apiKey deliberately omitted
       baseUrl: 'https://api.anthropic.com',
       model: 'claude-opus-4-7',
     });
-    expect(res.status).toBe(400);
-    const body = await res.json();
+    const bodyText = await res.text();
+    expect(res.status, bodyText.slice(0, 500)).toBe(400);
+    const body = JSON.parse(bodyText);
     expect(body.error.code).toBe('BAD_REQUEST');
     expect(body.error.message.toLowerCase()).toContain('apikey');
   });
@@ -915,13 +981,14 @@ describe('POST /api/projects/:id/finalize/anthropic — HTTP-layer validation', 
   it('400 BAD_REQUEST when :id contains characters outside the safe-id regex (test #16)', async () => {
     // isSafeId allows only [A-Za-z0-9._-]{1,128}. An id like `bad!id`
     // contains `!` and must be rejected before any DB or filesystem work.
-    const res = await postJson('bad!id', {
+    const res = await postJson(invalidRouteProjectId, {
       apiKey: 'sk-test',
       baseUrl: 'https://api.anthropic.com',
       model: 'claude-opus-4-7',
     });
-    expect(res.status).toBe(400);
-    const body = await res.json();
+    const bodyText = await res.text();
+    expect(res.status, bodyText.slice(0, 500)).toBe(400);
+    const body = JSON.parse(bodyText);
     expect(body.error.code).toBe('BAD_REQUEST');
     expect(body.error.message.toLowerCase()).toContain('project id');
   });

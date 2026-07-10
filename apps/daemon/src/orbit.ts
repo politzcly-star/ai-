@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { randomBytes, randomUUID } from 'node:crypto';
 import path from 'node:path';
 
@@ -109,6 +109,7 @@ export const DEFAULT_ORBIT_CONFIG: OrbitConfigPrefs = {
 };
 
 const SUMMARY_FILE = 'activity-summary.json';
+const summaryWriteQueues = new Map<string, Promise<void>>();
 
 interface OrbitSummaryStore {
   lastRun: OrbitActivitySummary | null;
@@ -218,7 +219,23 @@ async function readSummaryStore(dataDir: string): Promise<OrbitSummaryStore> {
   }
 }
 
-async function writeLastSummary(dataDir: string, summary: OrbitActivitySummary): Promise<void> {
+function isRetryableRenameError(error: unknown): boolean {
+  if (!error || typeof error !== 'object' || !('code' in error)) return false;
+  return error.code === 'EPERM' || error.code === 'EACCES' || error.code === 'EBUSY';
+}
+
+async function writeSummaryFile(tmp: string, target: string, contents: string): Promise<void> {
+  await writeFile(tmp, contents, 'utf8');
+  try {
+    await rename(tmp, target);
+  } catch (error) {
+    if (!isRetryableRenameError(error)) throw error;
+    await writeFile(target, contents, 'utf8');
+    await rm(tmp, { force: true });
+  }
+}
+
+async function writeLastSummaryNow(dataDir: string, summary: OrbitActivitySummary): Promise<void> {
   const store = await readSummaryStore(dataDir);
   const dir = orbitDir(dataDir);
   await mkdir(dir, { recursive: true });
@@ -239,8 +256,22 @@ async function writeLastSummary(dataDir: string, summary: OrbitActivitySummary):
         }
       : store.lastRunsByTemplate,
   };
-  await writeFile(tmp, `${JSON.stringify(nextStore, null, 2)}\n`, 'utf8');
-  await rename(tmp, target);
+  await writeSummaryFile(tmp, target, `${JSON.stringify(nextStore, null, 2)}\n`);
+}
+
+async function writeLastSummary(dataDir: string, summary: OrbitActivitySummary): Promise<void> {
+  const previousWrite = summaryWriteQueues.get(dataDir) ?? Promise.resolve();
+  const nextWrite = previousWrite
+    .catch(() => undefined)
+    .then(() => writeLastSummaryNow(dataDir, summary));
+  summaryWriteQueues.set(dataDir, nextWrite);
+  try {
+    await nextWrite;
+  } finally {
+    if (summaryWriteQueues.get(dataDir) === nextWrite) {
+      summaryWriteQueues.delete(dataDir);
+    }
+  }
 }
 
 function nextDailyRunAt(time: string, now = new Date()): Date {

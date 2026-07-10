@@ -22,6 +22,16 @@ import {
 import { createLiveArtifactsMcpTools, handleLiveArtifactsMcpRequest } from '../src/mcp-live-artifacts-server.js';
 
 type TestAgentDef = (typeof AGENT_DEFS)[number];
+const LIVE_ARTIFACTS_MCP_SERVER_NAME = 'taolong-live-artifacts';
+
+function testExecutablePath(dir: string, name: string): string {
+  return join(dir, process.platform === 'win32' ? `${name}.cmd` : name);
+}
+
+function writeTestExecutable(file: string, posixBody: string, windowsBody = '@echo off\r\nexit /b 0\r\n'): void {
+  writeFileSync(file, process.platform === 'win32' ? windowsBody : posixBody);
+  if (process.platform !== 'win32') chmodSync(file, 0o755);
+}
 
 function requireAgent(id: string): TestAgentDef {
   const agent = AGENT_DEFS.find((candidate) => candidate.id === id);
@@ -229,12 +239,12 @@ test('codex model picker includes current OpenAI choices in priority order', asy
 
   const dir = mkdtempSync(join(tmpdir(), 'od-agents-codex-models-'));
   try {
-    const codexBin = join(dir, 'codex');
-    writeFileSync(
+    const codexBin = testExecutablePath(dir, 'codex');
+    writeTestExecutable(
       codexBin,
       '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "codex 1.0.0"; exit 0; fi\nexit 0\n',
+      '@echo off\r\nif "%~1"=="--version" (\r\n  echo codex 1.0.0\r\n  exit /b 0\r\n)\r\nexit /b 0\r\n',
     );
-    chmodSync(codexBin, 0o755);
     process.env.OD_AGENT_HOME = dir;
     process.env.PATH = dir;
 
@@ -316,7 +326,7 @@ test('codex args pass valid extraAllowedDirs with repeatable --add-dir flags', (
 test('live artifact MCP discovery is limited to mature ACP agents', () => {
   assert.deepEqual(buildLiveArtifactsMcpServersForAgent(hermes), [
     {
-      name: 'open-design-live-artifacts',
+      name: LIVE_ARTIFACTS_MCP_SERVER_NAME,
       command: 'od',
       args: ['mcp', 'live-artifacts'],
       env: [],
@@ -324,7 +334,7 @@ test('live artifact MCP discovery is limited to mature ACP agents', () => {
   ]);
   assert.deepEqual(buildLiveArtifactsMcpServersForAgent(kimi), [
     {
-      name: 'open-design-live-artifacts',
+      name: LIVE_ARTIFACTS_MCP_SERVER_NAME,
       command: 'od',
       args: ['mcp', 'live-artifacts'],
       env: [],
@@ -349,7 +359,7 @@ test('live artifact MCP discovery can use daemon-resolved CLI command', () => {
     } as unknown as Parameters<typeof buildLiveArtifactsMcpServersForAgent>[1]),
     [
       {
-        name: 'open-design-live-artifacts',
+        name: LIVE_ARTIFACTS_MCP_SERVER_NAME,
         command: process.execPath,
         args: ['/workspace/apps/daemon/dist/cli.js', 'mcp', 'live-artifacts'],
         env: [],
@@ -376,7 +386,7 @@ test('MCP-capable agents can discover equivalent live artifact and connector too
   }
 
   const initialized = await handleLiveArtifactsMcpRequest({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }) as { result: { serverInfo: { name: string }; capabilities: unknown } };
-  assert.equal(initialized.result.serverInfo.name, 'open-design-live-artifacts');
+  assert.equal(initialized.result.serverInfo.name, LIVE_ARTIFACTS_MCP_SERVER_NAME);
   assert.deepEqual(initialized.result.capabilities, { tools: {} });
 
   const listed = await handleLiveArtifactsMcpRequest({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }) as { result: { tools: Array<{ name: string }> } };
@@ -1936,9 +1946,8 @@ test('spawnEnvForAgent applies configured Codex env without mutating the base en
 test('resolveAgentExecutable prefers a configured CODEX_BIN override over PATH resolution', () => {
   const dir = mkdtempSync(join(tmpdir(), 'od-codex-bin-'));
   try {
-    const configured = join(dir, 'codex-custom');
-    writeFileSync(configured, '#!/bin/sh\nexit 0\n');
-    chmodSync(configured, 0o755);
+    const configured = testExecutablePath(dir, 'codex-custom');
+    writeTestExecutable(configured, '#!/bin/sh\nexit 0\n');
     process.env.PATH = '';
     process.env.OD_AGENT_HOME = dir;
 
@@ -1970,9 +1979,8 @@ test('resolveAgentExecutable supports configured binary overrides for non-Codex 
     process.env.OD_AGENT_HOME = dir;
 
     for (const [id, binName, envKey] of cases) {
-      const configured = join(dir, `${binName}-custom`);
-      writeFileSync(configured, '#!/bin/sh\nexit 0\n');
-      chmodSync(configured, 0o755);
+      const configured = testExecutablePath(dir, `${binName}-custom`);
+      writeTestExecutable(configured, '#!/bin/sh\nexit 0\n');
 
       const resolved = resolveAgentExecutable(
         minimalAgentDef({ id, bin: binName }),

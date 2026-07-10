@@ -3,10 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import express from 'express';
-import { SIDECAR_DEFAULTS, SIDECAR_ENV } from '@open-design/sidecar-proto';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { isLocalSameOrigin } from '../src/origin-validation.js';
-import { buildMcpInstallPayload } from '../src/mcp-install-info.js';
+import { SIDECAR_DEFAULTS, SIDECAR_ENV } from '@taolong/sidecar-proto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { registerMcpInstallInfoRoute } from '../src/mcp-install-info-routes.js';
 
 // The install-info endpoint is a self-contained handler that resolves
 // absolute paths to node + cli.js so the Settings → MCP server panel
@@ -27,6 +26,7 @@ interface InstallInfoOpts {
    *  Pinned in the snippet env so IDE-spawned MCP processes write to
    *  the same directory the daemon already uses. */
   dataDir: string;
+  allowedOrigins?: string | ((port: number) => string);
 }
 
 interface InstallInfoPayload {
@@ -48,53 +48,33 @@ async function readInstallInfo(res: Response): Promise<InstallInfoPayload> {
   return (await res.json()) as InstallInfoPayload;
 }
 
-function makeInstallInfoApp({ cliPath, port, env = {}, dataDir }: InstallInfoOpts): InstallInfoApp {
+function makeInstallInfoApp({
+  cliPath,
+  port,
+  env = {},
+  dataDir,
+  allowedOrigins,
+}: InstallInfoOpts): InstallInfoApp {
   const app = express();
 
-  const TTL_MS = 5000;
-  let cache: { t: number; payload: object } | null = null;
   let resolveCalls = 0;
 
-  app.get('/api/mcp/install-info', (req, res) => {
-    if (!isLocalSameOrigin(req, port)) {
-      return res.status(403).json({ error: 'cross-origin request rejected' });
-    }
-    const now = Date.now();
-    if (cache && now - cache.t < TTL_MS) {
-      return res.json(cache.payload);
-    }
-    resolveCalls += 1;
-
-    // Mirror the production handler's sidecar detection so this test
-    // exercises the same path; the helper below is the same one
-    // server.ts calls.
-    const sidecarIpcPath = env[SIDECAR_ENV.IPC_PATH];
-    const isSidecarMode = sidecarIpcPath != null && sidecarIpcPath.length > 0;
-    const sidecarEnv: Record<string, string> = {};
-    if (isSidecarMode) {
-      const ns = env[SIDECAR_ENV.NAMESPACE];
-      if (ns != null && ns !== SIDECAR_DEFAULTS.namespace) {
-        sidecarEnv[SIDECAR_ENV.NAMESPACE] = ns;
-      }
-      const ipcBase = env[SIDECAR_ENV.IPC_BASE];
-      if (ipcBase != null && ipcBase.length > 0) {
-        sidecarEnv[SIDECAR_ENV.IPC_BASE] = ipcBase;
-      }
-    }
-    const payload = buildMcpInstallPayload({
-      cliPath,
-      cliExists: fs.existsSync(cliPath),
-      execPath: process.execPath,
-      nodeExists: fs.existsSync(process.execPath),
-      port,
-      platform: process.platform,
-      dataDir,
-      electronAsNode: env.ELECTRON_RUN_AS_NODE === '1',
-      isSidecarMode,
-      sidecarEnv,
-    });
-    cache = { t: now, payload };
-    res.json(payload);
+  registerMcpInstallInfoRoute(app, {
+    cliPath,
+    dataDir,
+    resolvedPort: () => port,
+    env: {
+      ...env,
+      ...(allowedOrigins
+        ? {
+            OD_ALLOWED_ORIGINS:
+              typeof allowedOrigins === 'function' ? allowedOrigins(port) : allowedOrigins,
+          }
+        : {}),
+    },
+    onResolve: () => {
+      resolveCalls += 1;
+    },
   });
 
   // Test-only escape hatch so assertions can prove the cache cold-paths.
@@ -114,6 +94,7 @@ async function startHarness(
   cliPath: string,
   env: NodeJS.ProcessEnv,
   dataDir: string,
+  allowedOrigins?: string | ((port: number) => string),
 ): Promise<Harness> {
   // Pick a free port first so the handler can compare against it for
   // isLocalSameOrigin.
@@ -124,7 +105,7 @@ async function startHarness(
       tmp.close(() => resolveListen(p));
     });
   });
-  const app = makeInstallInfoApp({ cliPath, port, env, dataDir });
+  const app = makeInstallInfoApp({ cliPath, port, env, dataDir, allowedOrigins });
   const server: http.Server = await new Promise((resolveStart) => {
     const handle = app.listen(port, '127.0.0.1', () => resolveStart(handle));
   });
@@ -170,11 +151,6 @@ describe('GET /api/mcp/install-info', () => {
         });
       }),
   );
-
-  afterEach(() => {
-    delete process.env.OD_ALLOWED_ORIGINS;
-    delete process.env.OD_BIND_HOST;
-  });
 
   it('non-sidecar launch bakes --daemon-url so custom ports keep working', async () => {
     const { port } = nonSidecar;
@@ -227,15 +203,23 @@ describe('GET /api/mcp/install-info', () => {
   });
 
   it('accepts explicitly configured deployment origins', async () => {
-    const { port } = nonSidecar;
-    process.env.OD_ALLOWED_ORIGINS = `https://od.example.com,http://203.0.113.10:${port}`;
-    const res = await fetch(`http://127.0.0.1:${port}/api/mcp/install-info`, {
-      headers: {
-        Host: 'od.example.com',
-        Origin: 'https://od.example.com',
-      },
-    });
-    expect(res.status).toBe(200);
+    const { port, server } = await startHarness(
+      cliPath,
+      {},
+      dataDir,
+      (p) => `https://od.example.com,http://203.0.113.10:${p}`,
+    );
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/api/mcp/install-info`, {
+        headers: {
+          Host: 'od.example.com',
+          Origin: 'https://od.example.com',
+        },
+      });
+      expect(res.status).toBe(200);
+    } finally {
+      await new Promise<void>((done) => server?.close(() => done()));
+    }
   });
 
   it('caches the payload across rapid calls', async () => {

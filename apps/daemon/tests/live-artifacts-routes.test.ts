@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startServer } from '../src/server.js';
 import { connectorService, ConnectorServiceError } from '../src/connectors/service.js';
 import { CHAT_TOOL_ENDPOINTS, CHAT_TOOL_OPERATIONS, toolTokenRegistry } from '../src/tool-tokens.js';
+import { seedRouteTestUser } from './helpers/auth.js';
 
 type StartedServer = { server: http.Server; url: string };
 type JsonObject = Record<string, any>;
@@ -32,12 +33,14 @@ const serverRuntimeDataRoot = process.env.OD_DATA_DIR
 
 let server: http.Server | undefined;
 let baseUrl: string;
+let authHeader: string;
 const projectIds: string[] = [];
 
 beforeEach(async () => {
   const started = (await startServer({ port: 0, returnServer: true })) as StartedServer;
   server = started.server;
   baseUrl = started.url;
+  authHeader = seedRouteTestUser().authHeader;
 });
 
 afterEach(async () => {
@@ -93,7 +96,7 @@ async function textFetch(url: string | URL, init?: RequestInit): Promise<TextFet
 async function createProject(projectId: string): Promise<JsonFetchResult> {
   const response = await fetch(`${baseUrl}/api/projects`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Authorization: authHeader },
     body: JSON.stringify({ id: projectId, name: projectId }),
   });
   return { status: response.status, body: (await response.json()) as JsonObject };
@@ -152,7 +155,7 @@ async function writeProjectJson(projectId: string, name: string, value: JsonObje
 
 async function openProjectEvents(projectId: string): Promise<ProjectEventStream> {
   const response = await fetch(`${baseUrl}/api/projects/${encodeURIComponent(projectId)}/events`, {
-    headers: { Accept: 'text/event-stream' },
+    headers: { Accept: 'text/event-stream', Authorization: authHeader },
   });
   if (!response.ok || !response.body) {
     throw new Error(`failed to open project events stream: ${response.status}`);

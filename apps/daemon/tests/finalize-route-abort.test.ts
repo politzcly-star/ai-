@@ -22,11 +22,22 @@ import path from 'node:path';
 import { URL } from 'node:url';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { hashToken } from '../src/auth.js';
+import {
+  addPoints,
+  createSession,
+  createUser,
+  getDb,
+  insertConversation,
+  insertProject,
+  upsertMessage,
+} from '../src/db.js';
 import { startServer } from '../src/server.js';
 
 describe('POST /api/projects/:id/finalize/anthropic — request-lifecycle abort', () => {
   let server: http.Server;
   let baseUrl: string;
+  let authHeader: string;
   const PROJECT_ID = 'finalize-abort-fixture';
 
   beforeAll(async () => {
@@ -44,11 +55,32 @@ describe('POST /api/projects/:id/finalize/anthropic — request-lifecycle abort'
     // pre-Anthropic phases still need their inputs.
     const dataDir = process.env.OD_DATA_DIR;
     if (!dataDir) throw new Error('OD_DATA_DIR is required for daemon route tests');
-    await fetch(`${baseUrl}/api/projects`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: PROJECT_ID, name: 'Abort fixture' }),
+    const db = getDb();
+    const userId = 'usr_finalize_abort';
+    const token = 'finalize-abort-token';
+    const now = Date.now();
+    createUser(db, {
+      id: userId,
+      email: `${userId}@x.test`,
+      passwordHash: 'h',
+      displayName: 'Finalize abort test',
     });
+    addPoints(db, userId, 1000, 'finalize abort test credits');
+    createSession(db, {
+      id: 'sess_finalize_abort',
+      userId,
+      tokenHash: hashToken(token),
+      expiresAt: now + 3_600_000,
+    });
+    insertProject(db, {
+      id: PROJECT_ID,
+      userId,
+      name: 'Abort fixture',
+      createdAt: now,
+      updatedAt: now,
+    });
+    authHeader = `Bearer ${token}`;
+
     const projectDir = path.join(dataDir, 'projects', PROJECT_ID);
     await mkdir(projectDir, { recursive: true });
     await writeFile(path.join(projectDir, 'deck.html'), '<!doctype html><h1>Hi</h1>');
@@ -66,25 +98,21 @@ describe('POST /api/projects/:id/finalize/anthropic — request-lifecycle abort'
     );
     // Add a conversation with one message so the transcript export
     // (phase 3 in finalize-design.ts) doesn't bail.
-    const convResp = await fetch(`${baseUrl}/api/projects/${PROJECT_ID}/conversations`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title: 'Initial' }),
+    insertConversation(db, {
+      id: 'conv_finalize_abort',
+      projectId: PROJECT_ID,
+      title: 'Initial',
+      createdAt: 1,
+      updatedAt: 1,
     });
-    const convBody = (await convResp.json()) as { conversation: { id: string } };
-    await fetch(
-      `${baseUrl}/api/projects/${PROJECT_ID}/conversations/${convBody.conversation.id}/messages/seed-msg`,
-      {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          role: 'user',
-          createdAt: 1,
-          updatedAt: 1,
-          blocks: [{ type: 'text', text: 'hello' }],
-        }),
-      },
-    );
+    upsertMessage(db, 'conv_finalize_abort', {
+      id: 'seed-msg',
+      role: 'user',
+      content: 'hello',
+      createdAt: 1,
+      updatedAt: 1,
+      blocks: [{ type: 'text', text: 'hello' }],
+    });
   });
 
   afterEach(() => {
@@ -155,6 +183,7 @@ describe('POST /api/projects/:id/finalize/anthropic — request-lifecycle abort'
         headers: {
           'Content-Type': 'application/json',
           'Content-Length': Buffer.byteLength(body),
+          Authorization: authHeader,
         },
       },
       // We never actually receive a response — by design, the server

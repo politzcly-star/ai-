@@ -13,7 +13,8 @@ import {
   it,
 } from 'vitest';
 
-import { readAppConfig, writeAppConfig } from '../src/app-config.js';
+import { readAppConfig, writeAppConfig, type AppConfigPrefs } from '../src/app-config.js';
+import { registerAppConfigRoutes } from '../src/app-config-routes.js';
 import { isLocalSameOrigin } from '../src/origin-validation.js';
 
 describe('app-config', () => {
@@ -545,37 +546,48 @@ describe('app-config origin guard', () => {
   let server: http.Server;
   let port: number;
   let baseUrl: string;
+  let dataDir: string;
+  let config: AppConfigPrefs;
+  let configureOrbitCalls: Array<AppConfigPrefs['orbit']>;
 
   beforeAll(
-    () =>
-      new Promise<void>((resolve) => {
+    async () => {
+      dataDir = await mkdtemp(path.join(tmpdir(), 'od-appconfig-routes-'));
+      await new Promise<void>((resolve) => {
         const app = express();
         app.use(express.json());
-        app.get('/api/app-config', (req, res) => {
-          if (!isLocalSameOrigin(req, port)) {
-            return res
-              .status(403)
-              .json({ error: 'cross-origin request rejected' });
-          }
-          res.json({ config: {} });
-        });
-        app.put('/api/app-config', (req, res) => {
-          if (!isLocalSameOrigin(req, port)) {
-            return res
-              .status(403)
-              .json({ error: 'cross-origin request rejected' });
-          }
-          res.json({ config: req.body });
+        registerAppConfigRoutes(app, {
+          dataDir,
+          resolvedPort: () => port,
+          isLocalSameOrigin: (req, resolvedPort) =>
+            isLocalSameOrigin(req, resolvedPort, {}),
+          readAppConfig: async () => config,
+          writeAppConfig: async (_dataDir, body) => {
+            config = { ...config, ...body };
+            return config;
+          },
+          configureOrbit: (orbit) => {
+            configureOrbitCalls.push(orbit);
+          },
         });
         server = app.listen(0, '127.0.0.1', () => {
           port = (server.address() as { port: number }).port;
           baseUrl = `http://127.0.0.1:${port}`;
           resolve();
         });
-      }),
+      });
+    },
   );
 
-  afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  beforeEach(() => {
+    config = {};
+    configureOrbitCalls = [];
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await rm(dataDir, { recursive: true, force: true });
+  });
 
   it('allows GET from same-origin (no Origin header)', async () => {
     const res = await httpRequest(`${baseUrl}/api/app-config`, {
@@ -595,6 +607,21 @@ describe('app-config origin guard', () => {
       body: JSON.stringify({ onboardingCompleted: true }),
     });
     expect(res.status).toBe(200);
+  });
+
+  it('configures orbit after successful PUT', async () => {
+    const orbit = { enabled: true, time: '09:30', templateSkillId: 'daily' };
+    const res = await httpRequest(`${baseUrl}/api/app-config`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Host: `127.0.0.1:${port}`,
+        Origin: `http://127.0.0.1:${port}`,
+      },
+      body: JSON.stringify({ orbit }),
+    });
+    expect(res.status).toBe(200);
+    expect(configureOrbitCalls).toEqual([orbit]);
   });
 
   it('rejects GET with cross-origin Origin header', async () => {

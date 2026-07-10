@@ -133,6 +133,41 @@ describe('/api/chat', () => {
     return new Promise<void>((resolve) => server.close(() => resolve()));
   });
 
+  it('returns the legacy unauthenticated error for direct chat requests', async () => {
+    const response = await fetch(`${baseUrl}/api/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        agentId: 'opencode',
+        message: 'hello',
+      }),
+    });
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({
+      error: {
+        code: 'UNAUTHORIZED',
+        message: 'Authentication required',
+      },
+    });
+  });
+
+  it('keeps the legacy unknown agent failure text', async () => {
+    const response = await fetch(`${baseUrl}/api/chat`, {
+      method: 'POST',
+      headers: jsonHeaders(),
+      body: JSON.stringify({
+        agentId: 'missing-agent-route-test',
+        message: 'hello',
+      }),
+    });
+    const body = await response.text();
+
+    expect(response.ok).toBe(true);
+    expect(body).toContain('AGENT_UNAVAILABLE');
+    expect(body).toContain('unknown agent: missing-agent-route-test');
+  });
+
   it('does not reference an out-of-scope response while starting a run', async () => {
     process.env.PATH = '';
     const emptyAgentHome = mkdtempSync(join(tmpdir(), 'od-empty-agent-home-'));
@@ -323,7 +358,7 @@ setInterval(() => {}, 1000);
           expect(eventsBody).toContain('"type":"status"');
           expect(eventsBody).toContain('event: error');
           expect(eventsBody).toContain('"code":"AGENT_EXECUTION_FAILED"');
-          expect(eventsBody).toContain('长时间没有返回内容');
+          expect(eventsBody).toContain('Agent stalled without emitting any new output for 1s');
           expect(statusBody.status).toBe('failed');
         },
       );
@@ -457,7 +492,7 @@ setInterval(() => {}, 1000);
           const statusBody = await waitForRunStatus(baseUrl, runId);
 
           expect(eventsBody).toContain('"code":"AGENT_EXECUTION_FAILED"');
-          expect(eventsBody).toContain('长时间没有返回内容');
+          expect(eventsBody).toContain('Agent stalled without emitting any new output for 1s');
           expect(statusBody.status).toBe('failed');
         },
       );

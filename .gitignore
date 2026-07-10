@@ -79,6 +79,8 @@ uploads/
 storage/
 data/
 artifacts/
+!apps/daemon/src/ai/artifacts/
+!apps/daemon/src/ai/artifacts/**
 docker-images/
 *.local.*
 evals/ppt-agent/.artifacts/

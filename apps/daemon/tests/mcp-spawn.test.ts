@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { startServer } from '../src/server.js';
+import { seedRouteTestUser } from './helpers/auth.js';
 
 async function withFakeClaude<T>(run: () => Promise<T>): Promise<T> {
   const dir = await fsp.mkdtemp(join(tmpdir(), 'od-mcp-spawn-bin-'));
@@ -60,9 +61,12 @@ process.exit(0);
 async function waitForRunStatus(
   baseUrl: string,
   runId: string,
+  authHeader: string,
 ): Promise<{ status: string }> {
   for (let attempt = 0; attempt < 60; attempt += 1) {
-    const r = await fetch(`${baseUrl}/api/runs/${runId}`);
+    const r = await fetch(`${baseUrl}/api/runs/${runId}`, {
+      headers: { Authorization: authHeader },
+    });
     const body = (await r.json()) as { status: string };
     if (body.status !== 'queued' && body.status !== 'running') return body;
     await new Promise((resolve) => setTimeout(resolve, 25));
@@ -73,6 +77,7 @@ async function waitForRunStatus(
 describe('spawn writes external MCP config for Claude Code', () => {
   let server: http.Server;
   let baseUrl: string;
+  let authHeader: string;
   const projectsToClean: string[] = [];
 
   beforeAll(async () => {
@@ -82,11 +87,15 @@ describe('spawn writes external MCP config for Claude Code', () => {
     };
     baseUrl = started.url;
     server = started.server;
+    authHeader = seedRouteTestUser({ pointsBalance: 1_000 }).authHeader;
   });
 
   afterAll(async () => {
     for (const id of projectsToClean.splice(0)) {
-      await fetch(`${baseUrl}/api/projects/${id}`, { method: 'DELETE' }).catch(() => {});
+      await fetch(`${baseUrl}/api/projects/${id}`, {
+        method: 'DELETE',
+        headers: { Authorization: authHeader },
+      }).catch(() => {});
     }
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
@@ -104,7 +113,7 @@ describe('spawn writes external MCP config for Claude Code', () => {
     const id = `mcp-spawn-${randomUUID()}`;
     const r = await fetch(`${baseUrl}/api/projects`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', Authorization: authHeader },
       body: JSON.stringify({ id, name: id }),
     });
     expect(r.ok).toBe(true);
@@ -144,7 +153,7 @@ describe('spawn writes external MCP config for Claude Code', () => {
       // before the spawn.
       const chatRes = await fetch(`${baseUrl}/api/runs`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', Authorization: authHeader },
         body: JSON.stringify({
           agentId: 'claude',
           projectId: id,
@@ -153,7 +162,7 @@ describe('spawn writes external MCP config for Claude Code', () => {
       });
       expect(chatRes.status).toBe(202);
       const { runId } = (await chatRes.json()) as { runId: string };
-      await waitForRunStatus(baseUrl, runId);
+      await waitForRunStatus(baseUrl, runId, authHeader);
 
       const target = join(dir, '.mcp.json');
       expect(existsSync(target)).toBe(true);
@@ -174,7 +183,7 @@ describe('spawn writes external MCP config for Claude Code', () => {
 
       const chat2 = await fetch(`${baseUrl}/api/runs`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', Authorization: authHeader },
         body: JSON.stringify({
           agentId: 'claude',
           projectId: id,
@@ -183,7 +192,7 @@ describe('spawn writes external MCP config for Claude Code', () => {
       });
       expect(chat2.status).toBe(202);
       const { runId: runId2 } = (await chat2.json()) as { runId: string };
-      await waitForRunStatus(baseUrl, runId2);
+      await waitForRunStatus(baseUrl, runId2, authHeader);
 
       expect(existsSync(target)).toBe(false);
     });
@@ -217,7 +226,7 @@ describe('spawn writes external MCP config for Claude Code', () => {
     // the file is the assertion that the gate held.
     await fetch(`${baseUrl}/api/runs`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', Authorization: authHeader },
       body: JSON.stringify({
         agentId: 'hermes',
         projectId: id,

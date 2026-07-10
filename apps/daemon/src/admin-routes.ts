@@ -404,7 +404,7 @@ export function buildAdminRouter(db: SqliteDb): ReturnType<typeof express.Router
     res.json({
       provider: cfg.provider,
       baseUrl: cfg.baseUrl ?? 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-      apiKey: cfg.apiKey ?? '',
+      apiKey: '',
       model: cfg.model,
       costPerCall: cfg.costPerCall,
       enabled: cfg.enabled,
@@ -418,14 +418,16 @@ export function buildAdminRouter(db: SqliteDb): ReturnType<typeof express.Router
     const provider = typeof body.provider === 'string' && validProviders.includes(body.provider)
       ? body.provider as 'openai' | 'anthropic' | 'azure' | 'google' | 'ollama'
       : 'openai';
-    upsertAiConfig(db, {
+    const apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
+    const patch: Parameters<typeof upsertAiConfig>[1] = {
       provider,
       baseUrl: typeof body.baseUrl === 'string' ? body.baseUrl.trim() || null : null,
-      apiKey: typeof body.apiKey === 'string' ? body.apiKey.trim() || null : null,
       model: typeof body.model === 'string' ? body.model.trim() || 'qwen-plus' : 'qwen-plus',
       costPerCall: typeof body.costPerCall === 'number' && body.costPerCall > 0 ? body.costPerCall : 1,
       enabled: body.enabled === true,
-    });
+    };
+    if (apiKey) patch.apiKey = apiKey;
+    upsertAiConfig(db, patch);
     res.json({ ok: true });
   });
 

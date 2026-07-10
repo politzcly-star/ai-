@@ -4,6 +4,7 @@ import type { StreamHandlers } from './anthropic';
 import { parseSseFrame } from './sse';
 import { getStoredToken } from '../state/auth';
 import { isLowPointsError, notifyLowPoints } from '../state/lowPointsBus';
+import type { ProxyStreamRequest } from '@taolong/contracts';
 
 export async function streamProxyEndpoint(
   endpoint: string,
@@ -23,19 +24,21 @@ export async function streamProxyEndpoint(
   const noiseFilter = createProxyNoiseFilter();
 
   try {
+    const body: ProxyStreamRequest = {
+      model: cfg.model,
+      systemPrompt: system,
+      messages: history.map((m) => ({ role: m.role, content: m.content })),
+      maxTokens: effectiveMaxTokens(cfg),
+      apiVersion: cfg.apiVersion,
+    };
+
     const resp = await fetch(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({
-        model: cfg.model,
-        systemPrompt: system,
-        messages: history.map((m) => ({ role: m.role, content: m.content })),
-        maxTokens: effectiveMaxTokens(cfg),
-        apiVersion: cfg.apiVersion,
-      }),
+      body: JSON.stringify(body),
       signal,
     });
 

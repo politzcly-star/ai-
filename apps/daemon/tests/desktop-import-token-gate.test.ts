@@ -14,6 +14,7 @@ import {
   startServer,
   verifyDesktopImportToken,
 } from '../src/server.js';
+import { seedRouteTestUser } from './helpers/auth.js';
 
 /**
  * PR #974 — desktop-import-token gate. The HTTP /api/import/folder
@@ -26,6 +27,7 @@ import {
 describe('desktop-import-token gate', () => {
   let server: http.Server;
   let baseUrl: string;
+  let authHeader: string;
   const tempDirs: string[] = [];
 
   beforeAll(async () => {
@@ -35,6 +37,7 @@ describe('desktop-import-token gate', () => {
     };
     baseUrl = started.url;
     server = started.server;
+    authHeader = seedRouteTestUser({ displayName: 'Desktop import token gate test' }).authHeader;
   });
 
   beforeEach(() => {
@@ -69,12 +72,12 @@ describe('desktop-import-token gate', () => {
   async function importFolder(body: unknown, headers: Record<string, string> = {}) {
     return fetch(`${baseUrl}/api/import/folder`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...headers },
+      headers: { 'Content-Type': 'application/json', Authorization: authHeader, ...headers },
       body: JSON.stringify(body),
     });
   }
 
-  it('accepts unauthenticated imports when no secret is registered (web mode)', async () => {
+  it('accepts imports without a desktop token when no secret is registered (web mode)', async () => {
     const folder = makeFolder();
     await writeFile(path.join(folder, 'index.html'), '');
     const resp = await importFolder({ baseDir: folder });
@@ -223,7 +226,7 @@ describe('desktop-import-token gate', () => {
     // UI does — fromTrustedPicker:true is included unchanged.
     const patchResp = await fetch(`${baseUrl}/api/projects/${projectId}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: authHeader },
       body: JSON.stringify({
         metadata: {
           ...importBody.project.metadata,
@@ -260,7 +263,7 @@ describe('desktop-import-token gate', () => {
     // incoming value (`false`).
     const patchResp = await fetch(`${baseUrl}/api/projects/${projectId}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: authHeader },
       body: JSON.stringify({
         metadata: { kind: 'prototype', fromTrustedPicker: false as unknown as true },
       }),
