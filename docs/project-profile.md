@@ -4,7 +4,9 @@
 
 - Project name: `taolong`
 - Project path: `D:\taolong-ai-src`
-- Workflow harness: `personal-workflow-harness-v2` (`v2.2 efficiency tuning`)
+- Workflow harness: latest autonomous Goal Harness; Terra Medium root, Terra High worker, and Luna Medium verifier.
+- Human loop: state the requirement, approve one frozen route/acceptance/authorization contract with `GO`, then review final evidence.
+- Goal mode: routine implementation, tests, focused repairs, and required Luna review continue without phase-by-phase model switching.
 - Profile created for local Codex work; keep secrets, raw production logs, credentials, and private data out of this file.
 
 ## Runtime And Package Manager
@@ -94,9 +96,10 @@
 
 ## Hooks Status
 
-- Harness hook-ready files exist in `D:\个人工作流-v2\.codex`.
-- This project did not receive copied `.codex` hook files during profile creation.
-- If repo-local hooks are copied later, they are hook-ready guardrails only and must be reviewed/trusted by the Human in Codex before relying on them. Do not modify global Codex configuration without explicit Human request.
+- Latest repo-local model, agent, and Hook files are installed under `.codex`.
+- Hooks cover `SessionStart`, `PreToolUse`, `PreCompact`, and `PostCompact`; they are guardrails and bounded context recovery, not a complete sandbox.
+- Goal state uses a hashed frozen contract and bounded Context Capsule under locally ignored `.codex/harness-state/`; transcripts are not durable state.
+- Project-scoped configuration must be reviewed/trusted by the Human in Codex before relying on it. Global Codex configuration remains unchanged.
 
 ## Common Verification
 
@@ -117,7 +120,8 @@
 ## Risk Boundaries
 
 - Apply S0-S4 and route selection before editing.
-- `parent_allowed`: S0/S1 and S2 with clear boundaries and obvious verification.
-- `child_recommended`: S2 cross-file bounded work, medium feature work, structural localization, or long investigation.
-- `child_required`: S3/S4, hidden acceptance, deployment, database, server mutation, security, permission, public API, production server, or unfamiliar cross-module work.
+- Root direct execution: S0/S1 and clear S2 work with obvious verification.
+- Bounded S2 delegation: use `terra_worker` only when it has a concrete context, focus, or throughput benefit.
+- S3/S4: root automatically delegates implementation to `terra_worker`, then read-only acceptance to `luna_verifier`; the Human does not switch models between phases.
+- A Luna NO-GO returns only the findings for focused repair and affected-check re-verification within the frozen authorization boundary.
 - Verify before completion or record a narrow not-verified reason.

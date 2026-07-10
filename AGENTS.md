@@ -1,82 +1,21 @@
-# Production Harness Project Addendum
+<!-- production-harness-v2:start -->
+Use the smallest safe process that produces evidence. The default `gpt-5.6-terra` Medium root handles daily work and remains the final acceptor. The normal Human loop is requirement, one `GO` for route/acceptance/authorization, and final evidence review. Before Goal mode the Human may use Sol once to freeze the contract; after Goal starts, do not ask for phase-by-phase model switching or confirmation.
 
-This project adopts `personal-workflow-harness-v2` (`v2.2 efficiency tuning`) for Codex work. This addendum is durable project policy; the project-specific directory guide and rules below remain authoritative for repository boundaries, commands, and ownership.
+Classify S0-S4 before editing:
+- S0 discussion/read-only: root answers directly.
+- S1 narrow change: root edits and runs a focused check.
+- S2 bounded work: root stays direct when exploration/logs/retries are cheap; otherwise it may use `terra_worker` for compact evidence and context isolation. Reuse a bounded worker only for consecutive same-subsystem work.
+- S3 hidden acceptance or boundary risk: root freezes scope, delegates implementation to `terra_worker`, then delegates read-only review to `luna_verifier`.
+- S4 milestone work: root repeats the S3 loop one milestone at a time.
 
-## Mandatory Start
+For Goal mode, continue through implementation, verification, focused repair, and required review without pausing for routine model changes. Stop only for a material contract change, out-of-scope action, protected authority, unsafe verification, or the same blocker after three focused repairs. Store only bounded non-secret incremental Goal state under ignored `.codex/harness-state/`; never parse transcripts as durable state.
 
-At the start of every task:
+Use a named route only when it changes guardrails or evidence. Do not require a separate layer label for routine work. Do not spawn agents for clear S0-S2 tasks, use recursive delegation, or run parallel write agents by default.
 
-1. Classify S-level and name the route before editing.
-2. Read `docs/project-profile.md` when it exists, or confirm it is unchanged in the same thread.
-3. Apply the parent-router / child-executor rule below.
-4. Verify before completion or record a narrow not-verified reason.
+Before completion, report changed files, relevant checks, skipped checks with reason, and residual risk. Keep strict boundaries for secrets, destructive actions, database mutation, deployment/restart, and unapproved remote mutation.
 
-Referencing the harness repository in chat is not enough. This addendum must remain in the target project root `AGENTS.md` so new Codex windows keep the protocol.
-
-## S0-S4 Task Weight
-
-| Level | Use When | Default |
-| --- | --- | --- |
-| `S0` | Discussion, prompt help, explanation, no-code analysis. | Direct answer; no full report required. |
-| `S1` | Known file, small fix, single-point change. | Parent direct execution with focused verification. |
-| `S2` | Medium but bounded feature/fix with clear scope and checks. | Parent may plan and implement directly; child recommended but not mandatory. |
-| `S3` | Cross-module, hidden acceptance, deployment, database, security, permission, public API, production server, or other high-risk boundary. | Child/reviewer required or strongly required; use review-gated evidence. |
-| `S4` | Long product line, multi-stage delivery, formal module, or roadmap-sized work. | Parent splits stages; child executes; reviewer as needed. |
-
-## Routes
-
-- clear small edit -> `lightweight_fix`
-- bug, failing test, regression -> `audit_fix`
-- unfamiliar cross-file area -> `structural_localization`
-- vague feature -> `feature_discovery`
-- mid-size feature -> `feature_plan`
-- docs/API uncertainty -> `docs_assisted`
-- boundary/security/permission -> `review_gated`
-- deployment/config -> `deployment_route`
-- read-only server inspection through a configured alias -> `server_inspection`
-- database/schema/migration -> `database_route`
-- finished implementation ready for commit/push/PR/merge/cleanup -> `branch_finish`
-- formal/high-risk delivery -> `lab_ai_delivery`
-
-## Parent-router / Child-executor
-
-Default principle: parent routes, scopes, accepts, and verifies. Child execution is used when it improves safety, focus, or throughput.
-
-```text
-parent_allowed:
-  S0/S1, and S2 when boundaries are clear and verification is obvious.
-
-child_recommended:
-  S2 cross-file but bounded work, medium new features,
-  structural localization, or long investigation.
-
-child_required:
-  S3/S4, high-risk or hidden acceptance work, deployment, database,
-  security/permission/public API, production server, or unfamiliar cross-module work.
-```
-
-If the current Codex surface cannot create a child/subagent/thread:
-
-- S0-S2: state child is unavailable or not worth opening, then continue in-parent.
-- S3-S4: stop, explain the risk, and ask the Human to authorize parent-only execution or create/authorize child/reviewer support.
-
-## Reporting Policy
-
-- S0: direct answer; optionally say `discussion / no code changes`.
-- S1: changed files and verification.
-- S2: route/S-level, files changed, checks run, skipped checks, and residual risk.
-- S3-S4: formal report with child/reviewer/checklist evidence where needed, plus rollback/operator boundary when applicable.
-
-Use `templates/product-acceptance.md` for PPT, dashboard, document, page, agent product, script, or tool deliverables where artifact quality matters.
-
-## Server, Secrets, Deployment, And Database Guardrails
-
-- Do not read, print, store, or commit secrets, `.env*`, private keys, tokens, database connection strings, cookies, or raw production logs.
-- Use `server_inspection` only for read-only server queries through preconfigured no-secret access such as an SSH config alias or SSH agent.
-- Production server alias `jinsha-prod` is read-only inspection only. Do not deploy, edit files, restart services, mutate data, or run remote write commands through it.
-- Deployment work should prepare checklists, dry-runs/config-tests, rollback notes, and smoke plans. Live deploy/reload/restart actions require a fresh Human objective and operator boundary.
-- Database work should remain plan/preview-only unless the Human gives a fresh objective and the route policy allows it. Do not run migrations, writes, imports, exports, backups, restores, or destructive SQL by default.
-- Repo-local Codex hooks, if copied into `.codex`, are hook-ready guardrails only and must be reviewed/trusted by the Human before relying on them.
+Optional external executors require explicit Human activation for one named low-final-decision phase and never own architecture or final acceptance.
+<!-- production-harness-v2:end -->
 
 # Directory guide
 
