@@ -34,6 +34,26 @@ Before staging the legacy checkpoint, Git path names were checked for forbidden
 secret/sensitive path patterns; no such status entry was present. The legacy
 worktree is clean after commit `55925af`.
 
+### Checkpoint count reconciliation
+
+The pre-checkpoint `git status --short` record contained 110 entries, while
+`git diff --name-status 71ee694..55925af` records 189 checkpoint paths. This
+is expected Git display behavior, not an additional unreviewed change set:
+
+- the checkpoint contains 34 modified paths and 155 added paths (189 total);
+- `apps/daemon/src/ai/` contains 79 added paths but was one untracked
+  directory entry in the pre-checkpoint short status (net difference: 78);
+- `apps/daemon/src/http/` contains two added paths but was one untracked
+  directory entry (net difference: 1);
+- `apps/daemon/tests/helpers/` contains one added path and was one untracked
+  directory entry (net difference: 0); and
+- the remaining 73 added paths and 34 modified paths were each displayed as
+  individual status entries.
+
+The reconstructed short-status total is therefore `34 + 1 + 1 + 1 + 73 =
+110`. The reconciliation used only Git metadata and path counts; no file
+contents were read.
+
 ## CodeGraph Gate — SKIPPED with manual compensation
 
 The `codegraph` CLI was not installed (`codegraph_cli=False`). A `.codegraph`
@@ -60,12 +80,19 @@ was captured in the reuse register; it includes PPT route billing/file cleanup,
 artifact cleanup, provider base-URL safety, workflow lifecycle, and PPT
 domain-module tests.
 
-## Review Gate — PENDING parent-owned Luna review
+## Review Gate — CONDITIONAL GO (M0 only; M1 requires parent acceptance)
 
-This execution environment exposes no Luna read-only reviewer. The M0 writer
-did not invoke an external reviewer or any remote service. Parent owner must
-obtain the required Luna read-only conclusion against this report, the reuse
-register, Task Packet, and checkpoint metadata before authorizing M1.
+Luna read-only validation completed with the following findings, both disposed
+in this evidence-repair commit:
+
+1. The prior `PENDING` review status was replaced with this completed
+   conditional conclusion.
+2. The 110-status-entry versus 189-checkpoint-path discrepancy is reconciled
+   above using Git-only path counts and documented directory collapsing.
+
+This is a GO only for the completed M0 checkpoint/document evidence. It does
+not authorize M1. M1 still requires explicit parent acceptance and selective,
+separately verified recovery.
 
 ## Boundary touch record
 
@@ -82,5 +109,5 @@ register, Task Packet, and checkpoint metadata before authorizing M1.
 
 M0 checkpoint and reuse inventory are complete. The major residual risk is that
 the repair candidates are coupled to legacy auth, DB, project-file, and billing
-semantics; direct cherry-pick is not approved. A Luna read-only review remains
-pending, and all recovered code must be retested in M1.
+semantics; direct cherry-pick is not approved. Luna has issued a conditional M0
+GO only; parent acceptance and focused M1 verification remain required.

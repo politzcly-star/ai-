@@ -5,5 +5,7 @@
 - Legacy branch/checkpoint: `feature/ai-refactor-phase0@55925afb174948229bceba5c9e202c88e3bbd393`.
 - Reuse classification: 33 reuse, 14 repair, 12 defer, 5 discard-as-direct-recovery; see `docs/design-mvp-ppt-reuse-register.md`.
 - CodeGraph: CLI unavailable; `rg` inventory/import scan recorded in M0 Gate Report.
-- M1 precondition: parent-owned Luna read-only review conclusion; selective recovery only, no broad merge/cherry-pick.
+- Luna conclusion: `CONDITIONAL GO (M0 only; M1 requires parent acceptance)`; the M0 evidence repair records both finding dispositions.
+- Checkpoint count reconciliation: 110 pre-checkpoint status entries reconstruct from 34 modified paths, 73 individual added paths, and collapsed untracked directories for 79 `ai/`, 2 `http/`, and 1 test-helper path; checkpoint has 189 paths total.
+- M1 precondition: explicit parent acceptance; selective recovery only, no broad merge/cherry-pick.
 - Boundaries unchanged: no application source, API/auth/billing/storage semantics, DB, secrets, production, deployment, or remote mutation.
