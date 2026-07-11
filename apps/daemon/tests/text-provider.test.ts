@@ -177,6 +177,57 @@ describe('text provider', () => {
     });
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it.each([
+    'http://169.254.10.20/v1',
+    'http://[::1]/v1',
+    'http://[::]/v1',
+    'http://[fe80::1]/v1',
+    'http://[fd12:3456::1]/v1',
+    'http://[::ffff:169.254.10.20]/v1',
+    'http://[::ffff:8.8.8.8]/v1',
+  ])('blocks forbidden IP literal %s before fetch', async (baseUrl) => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(generateAiText({
+      ...baseInput,
+      config: {
+        provider: 'openai',
+        baseUrl,
+        apiKey: 'test-key',
+        model: 'gpt-test',
+      },
+      timeoutMs: 1000,
+    })).rejects.toMatchObject({
+      message: 'Forbidden AI base URL',
+      status: 403,
+      retryable: false,
+    });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('continues to allow a public HTTPS IPv4 baseUrl', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+      choices: [{ message: { content: '{"slides":[]}' } }],
+    }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(generateAiText({
+      ...baseInput,
+      config: {
+        provider: 'openai',
+        baseUrl: 'https://8.8.8.8/v1',
+        apiKey: 'test-key',
+        model: 'gpt-test',
+      },
+      timeoutMs: 1000,
+    })).resolves.toBe('{"slides":[]}');
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchCall(fetchMock)[0]).toBe('https://8.8.8.8/v1/chat/completions');
+  });
 });
 
 function fetchCall(fetchMock: { mock: { calls: unknown[] } }, index = 0): FetchCall {

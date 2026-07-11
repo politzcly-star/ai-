@@ -123,12 +123,12 @@ function mockDelivery(baseFileName = 'route-test-deck') {
   };
 }
 
-async function postPptAgent(baseUrl: string, ctx: TestContext) {
+async function postPptAgent(baseUrl: string, ctx: Pick<TestContext, 'projectId'> & Partial<Pick<TestContext, 'authHeader'>>) {
   return await fetch(`${baseUrl}/api/projects/${encodeURIComponent(ctx.projectId)}/ppt-agent`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: ctx.authHeader,
+      ...(ctx.authHeader ? { Authorization: ctx.authHeader } : {}),
     },
     body: JSON.stringify({ prompt: 'Create a short route guard deck.' }),
   });
@@ -154,6 +154,45 @@ describe('POST /api/projects/:id/ppt-agent route guards', () => {
       server = null;
     }
     closeDatabase();
+  });
+
+  it('returns 401 without authentication before generation', async () => {
+    const ctx = seedProjectWithUser(20);
+
+    const response = await postPptAgent(baseUrl, { projectId: ctx.projectId });
+
+    expect(response.status).toBe(401);
+    await expect(response.json()).resolves.toEqual({
+      error: { code: 'UNAUTHORIZED', message: 'Authentication required' },
+    });
+    expect(pptAgentMock.createPptAgentDelivery).not.toHaveBeenCalled();
+  });
+
+  it('returns 404 for a project owned by another user', async () => {
+    const owner = seedProjectWithUser(20);
+    const otherUser = seedProjectWithUser(20);
+
+    const response = await postPptAgent(baseUrl, {
+      projectId: owner.projectId,
+      authHeader: otherUser.authHeader,
+    });
+
+    expect(response.status).toBe(404);
+    await expect(response.json()).resolves.toEqual({ error: 'project not found' });
+    expect(pptAgentMock.createPptAgentDelivery).not.toHaveBeenCalled();
+  });
+
+  it('returns 404 for a nonexistent project', async () => {
+    const ctx = seedProjectWithUser(20);
+
+    const response = await postPptAgent(baseUrl, {
+      projectId: compactId('proj_ppt_missing'),
+      authHeader: ctx.authHeader,
+    });
+
+    expect(response.status).toBe(404);
+    await expect(response.json()).resolves.toEqual({ error: 'project not found' });
+    expect(pptAgentMock.createPptAgentDelivery).not.toHaveBeenCalled();
   });
 
   it('saves PPTX and preview files and records one consume transaction when points are sufficient', async () => {

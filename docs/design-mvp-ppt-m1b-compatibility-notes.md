@@ -14,6 +14,12 @@ Base: `85b6bcccc1b239d4dc544e38bec3eec0e62559b5`
   enabled-model configuration returns the existing service-unavailable error.
 - Artifact naming continues to use existing project-file metadata and the
   unique-name rule; preview-write failure removes a previously saved PPTX.
+- Filesystem deletion during rollback cleanup remains best-effort, exactly as
+  the legacy route behaved: every requested artifact deletion is attempted,
+  but an I/O failure is swallowed so the protected legacy response semantics
+  are unchanged. Route tests prove successful deletion in normal post-write
+  consume-failure cleanup paths; they do not claim absolute deletion when I/O
+  fails.
 
 ## Adapter seams
 
@@ -23,12 +29,14 @@ Base: `85b6bcccc1b239d4dc544e38bec3eec0e62559b5`
 - The route composes the existing project-file functions, points functions,
   auth context, and DB lookups without modifying those protected modules.
 - The text-provider port retains HTTP(S)-only and private-address rejection
-  before a fetch is attempted.
+  before a fetch is attempted, including direct IPv4 link-local, IPv6
+  loopback/unspecified/link-local/unique-local, and IPv4-mapped literals.
 
 ## Evidence
 
-The Task Packet focused command passed with 10 files and 46 tests, including
-route/auth/ownership/billing-cleanup, provider safety, artifact cleanup,
+The Task Packet focused command passed with 10 files and 57 tests, including
+route authentication and cross-owner/nonexistent-project 404 coverage,
+billing cleanup, provider literal-address safety, artifact cleanup,
 workflow failure/cancellation/event-sink coverage, and recovered extraction
 checks. Daemon typecheck passed.
 

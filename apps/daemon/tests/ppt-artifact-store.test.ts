@@ -80,7 +80,7 @@ describe('ppt artifact store', () => {
     );
   });
 
-  it('cleans up saved names in order and swallows delete failures', async () => {
+  it('attempts every requested saved artifact in order when a delete fails', async () => {
     const deleteProjectFile = vi
       .fn()
       .mockRejectedValueOnce(new Error('pptx delete failed'))
@@ -93,6 +93,7 @@ describe('ppt artifact store', () => {
       names: ['deck.pptx', undefined, 'deck-preview.html'],
     })).resolves.toBeUndefined();
 
+    expect(deleteProjectFile).toHaveBeenCalledTimes(2);
     expect(deleteProjectFile).toHaveBeenNthCalledWith(
       1,
       'D:\\projects',
