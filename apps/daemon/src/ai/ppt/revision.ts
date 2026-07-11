@@ -8,6 +8,8 @@ export interface PptRevisionSnapshot {
   slideIds: string[];
 }
 
+export type PptRevisionPlanner = (input: { systemPrompt: string; userPrompt: string }) => Promise<string | null | undefined>;
+
 export function createPptRevisionSnapshot(input: {
   artifactId: string;
   pptxFile: string;
@@ -54,6 +56,24 @@ export function revisePptRevisionSnapshot(
   };
 }
 
+export async function planPptRevisionSnapshot(
+  snapshot: PptRevisionSnapshot,
+  input: { slideId: string; instruction: string },
+  planner: PptRevisionPlanner | null,
+): Promise<PptRevisionSnapshot> {
+  const valid = parsePptRevisionSnapshot(snapshot);
+  if (!valid) throw new Error('PPT revision snapshot is invalid');
+  const index = valid.slideIds.indexOf(input.slideId);
+  if (index < 0) throw new Error('PPT slide was not found in revision snapshot');
+  const instruction = input.instruction.trim();
+  if (!instruction) throw new Error('PPT revision instruction is required');
+
+  if (!planner) return revisePptRevisionSnapshot(valid, { slideId: input.slideId, instruction });
+  const planned = await planner(createPptRevisionPlannerPrompt(valid.spec.slides[index]!, instruction));
+  if (!planned?.trim()) return revisePptRevisionSnapshot(valid, { slideId: input.slideId, instruction });
+  return replaceSelectedSlide(valid, index, parsePlannedSlide(planned));
+}
+
 export function withPptRevisionFiles(
   snapshot: PptRevisionSnapshot,
   files: { pptxFile: string; previewFile: string },
@@ -78,4 +98,74 @@ function reviseSelectedSlide(slide: SlideSpecSlide, instruction: string): SlideS
       ? { ...slide.contentStrategy, message: conciseInstruction, takeaway: conciseInstruction }
       : slide.contentStrategy,
   };
+}
+
+function createPptRevisionPlannerPrompt(slide: SlideSpecSlide, instruction: string): { systemPrompt: string; userPrompt: string } {
+  return {
+    systemPrompt: 'Revise exactly one existing presentation slide. Return only one JSON object matching SlideSpecSlide; do not return a deck, wrapper, markdown, or explanation. Preserve the slide type unless the instruction explicitly requires a different valid slide type.',
+    userPrompt: JSON.stringify({ instruction, sourceSlide: slide }),
+  };
+}
+
+function replaceSelectedSlide(snapshot: PptRevisionSnapshot, index: number, slide: SlideSpecSlide): PptRevisionSnapshot {
+  return {
+    ...snapshot,
+    spec: {
+      ...snapshot.spec,
+      slides: snapshot.spec.slides.map((source, slideIndex) => slideIndex === index ? slide : source),
+    },
+  };
+}
+
+function parsePlannedSlide(value: string): SlideSpecSlide {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    throw new Error('PPT revision planner returned an invalid slide');
+  }
+  if (!isSlideSpecSlide(parsed)) throw new Error('PPT revision planner returned an invalid slide');
+  return parsed;
+}
+
+function isSlideSpecSlide(value: unknown): value is SlideSpecSlide {
+  if (!value || typeof value !== 'object') return false;
+  const slide = value as Record<string, unknown>;
+  if (!isSlideType(slide.type) || !isNonEmptyString(slide.title)) return false;
+  if (slide.subtitle !== undefined && typeof slide.subtitle !== 'string') return false;
+  if (slide.speakerNotes !== undefined && typeof slide.speakerNotes !== 'string') return false;
+  if (slide.visualIntent !== undefined && typeof slide.visualIntent !== 'string') return false;
+  if (slide.bullets !== undefined && (!Array.isArray(slide.bullets) || slide.bullets.some((item) => !isNonEmptyString(item)))) return false;
+  if (slide.chart !== undefined && !isChartSpec(slide.chart)) return false;
+  if (slide.metrics !== undefined && (!Array.isArray(slide.metrics) || slide.metrics.some((metric) => !isMetricSpec(metric)))) return false;
+  if (slide.contentStrategy !== undefined && !isContentStrategy(slide.contentStrategy)) return false;
+  return true;
+}
+
+function isSlideType(value: unknown): value is SlideSpecSlide['type'] {
+  return typeof value === 'string' && ['cover', 'agenda', 'section', 'content', 'big-number', 'chart', 'comparison', 'timeline', 'matrix', 'process', 'case-study', 'roadmap', 'quote', 'closing'].includes(value);
+}
+
+function isChartSpec(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  const chart = value as Record<string, unknown>;
+  return isNonEmptyString(chart.title)
+    && Array.isArray(chart.labels) && chart.labels.every(isNonEmptyString)
+    && Array.isArray(chart.values) && chart.values.every((item) => typeof item === 'number' && Number.isFinite(item));
+}
+
+function isMetricSpec(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  const metric = value as Record<string, unknown>;
+  return isNonEmptyString(metric.label) && isNonEmptyString(metric.value) && (metric.note === undefined || typeof metric.note === 'string');
+}
+
+function isContentStrategy(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  const strategy = value as Record<string, unknown>;
+  return ['role', 'decisionQuestion', 'message', 'evidence', 'takeaway'].every((key) => isNonEmptyString(strategy[key]));
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
 }

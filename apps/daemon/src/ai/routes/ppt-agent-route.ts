@@ -5,7 +5,7 @@ import { getAuthContext } from '../../auth-routes.js';
 import { getAiConfig, getProject, type SqliteDb } from '../../db.js';
 import { createPptArtifactStore } from '../artifacts/ppt-artifact-store.js';
 import { createPptRevisionStore } from '../artifacts/ppt-revision-store.js';
-import { createPptRevisionSnapshot, revisePptRevisionSnapshot, withPptRevisionFiles } from '../ppt/revision.js';
+import { createPptRevisionSnapshot, planPptRevisionSnapshot, withPptRevisionFiles } from '../ppt/revision.js';
 import { createPptBillingPort } from '../billing/ppt-billing.js';
 import { generateAiText } from '../providers/text-provider.js';
 import { createPptWorkflowRunner } from '../workflows/ppt-workflow.js';
@@ -33,12 +33,12 @@ export function registerPptAgentRoute(app: Express, deps: RegisterPptAgentRouteD
       const owner = requireProjectOwner(req, res, db);
       if (!owner) return;
       const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
-      if (!prompt) return sendApiError(res, 400, 'BAD_REQUEST', 'Please provide a PPT prompt.');
+      if (!prompt) return sendApiError(res, 400, 'BAD_REQUEST', '请输入要生成 PPT 的需求');
 
       const cfg = getAiConfig(db);
       const billingPreflight = pptBilling.preflight(owner.user.userId, cfg);
       if (billingPreflight.ok === false) return res.status(billingPreflight.status).json(billingPreflight.body);
-      if (cfg?.enabled && (!cfg.apiKey || !cfg.baseUrl || !cfg.model)) return sendApiError(res, 503, 'SERVICE_UNAVAILABLE', 'PPT model configuration is incomplete.');
+      if (cfg?.enabled && (!cfg.apiKey || !cfg.baseUrl || !cfg.model)) return sendApiError(res, 503, 'SERVICE_UNAVAILABLE', 'PPT 模型配置不完整，请联系管理员检查后重试');
 
       const planner = cfg?.enabled && cfg.apiKey && cfg.baseUrl && cfg.model
         ? async ({ systemPrompt, userPrompt }: { systemPrompt: string; userPrompt: string }) => generateAiText({
@@ -78,9 +78,9 @@ export function registerPptAgentRoute(app: Express, deps: RegisterPptAgentRouteD
       const owner = requireProjectOwner(req, res, db, { respond: false });
       if (owner) await cleanupNewRevision({ projectId: req.params.id, metadata: owner.project.metadata, pptArtifacts, pptRevisions, savedPptxName, savedPreviewName, createdRevision });
       const message = String((err as Error)?.message || err || '');
-      if (/not a PPT generation task/i.test(message)) return sendApiError(res, 400, 'BAD_REQUEST', 'Please describe the PPT topic, page count, and style.');
+      if (/not a PPT generation task/i.test(message)) return sendApiError(res, 400, 'BAD_REQUEST', '请描述要生成的 PPT 主题、页数和风格');
       console.error('[ppt-agent] generation failed:', message);
-      return sendApiError(res, 500, 'PPT_GENERATION_FAILED', 'PPT generation failed and was not charged.');
+      return sendApiError(res, 500, 'PPT_GENERATION_FAILED', 'PPT 生成失败，本次未扣费，请调整需求后重试');
     }
   });
 
@@ -115,7 +115,13 @@ export function registerPptAgentRoute(app: Express, deps: RegisterPptAgentRouteD
       if (billingPreflight.ok === false) return res.status(billingPreflight.status).json(billingPreflight.body);
       if (cfg?.enabled && (!cfg.apiKey || !cfg.baseUrl || !cfg.model)) return sendApiError(res, 503, 'SERVICE_UNAVAILABLE', 'PPT model configuration is incomplete.');
 
-      const revisedSnapshot = revisePptRevisionSnapshot(source.snapshot, { slideId, instruction });
+      const planner = cfg?.enabled && cfg.apiKey && cfg.baseUrl && cfg.model
+        ? async ({ systemPrompt, userPrompt }: { systemPrompt: string; userPrompt: string }) => generateAiText({
+            config: { provider: cfg.provider, baseUrl: cfg.baseUrl, apiKey: cfg.apiKey, model: cfg.model },
+            systemPrompt, userPrompt, maxTokens: 2500, temperature: 0.35, timeoutMs: 90000,
+          })
+        : null;
+      const revisedSnapshot = await planPptRevisionSnapshot(source.snapshot, { slideId, instruction }, planner);
       const delivery = await createPptAgentRevisionDelivery({ spec: revisedSnapshot.spec });
       const { pptxFile, previewFile } = await pptArtifacts.writeDeck({ projectId: req.params.id, metadata: owner.project.metadata, delivery });
       savedPptxName = pptxFile.name;

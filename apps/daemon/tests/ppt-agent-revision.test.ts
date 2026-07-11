@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   createPptRevisionSnapshot,
+  planPptRevisionSnapshot,
   revisePptRevisionSnapshot,
   withPptRevisionFiles,
 } from '../src/ai/ppt/revision.js';
@@ -42,6 +43,34 @@ describe('PPT revision snapshot helpers', () => {
       slideIds: snapshot.slideIds,
       spec: snapshot.spec,
     });
+  });
+
+  it('uses a planner result for only the selected slide while retaining all other slide objects and IDs', async () => {
+    const snapshot = createPptRevisionSnapshot({ artifactId: 'ppt_fixture', pptxFile: 'original.pptx', previewFile: 'original-preview.html', spec: fixtureSpec() });
+    const planner = vi.fn().mockResolvedValue(JSON.stringify({ type: 'content', title: 'Replanned slide', subtitle: 'Provider result', bullets: ['One concrete next action'] }));
+
+    const revised = await planPptRevisionSnapshot(snapshot, {
+      slideId: snapshot.slideIds[1]!,
+      instruction: 'Make the action concrete.',
+    }, planner);
+
+    expect(planner).toHaveBeenCalledOnce();
+    expect(planner.mock.calls[0]?.[0].userPrompt).toContain('Make the action concrete.');
+    expect(planner.mock.calls[0]?.[0].userPrompt).toContain('Selected');
+    expect(revised.slideIds).toEqual(snapshot.slideIds);
+    expect(revised.spec.slides[0]).toBe(snapshot.spec.slides[0]);
+    expect(revised.spec.slides[2]).toBe(snapshot.spec.slides[2]);
+    expect(revised.spec.slides[1]).toEqual({ type: 'content', title: 'Replanned slide', subtitle: 'Provider result', bullets: ['One concrete next action'] });
+  });
+
+  it('rejects malformed available-provider output instead of silently using the deterministic fallback', async () => {
+    const snapshot = createPptRevisionSnapshot({ artifactId: 'ppt_fixture', pptxFile: 'original.pptx', previewFile: 'original-preview.html', spec: fixtureSpec() });
+
+    await expect(planPptRevisionSnapshot(snapshot, {
+      slideId: snapshot.slideIds[1]!,
+      instruction: 'Make the action concrete.',
+    }, vi.fn().mockResolvedValue('{"slides":[]}'))).rejects.toThrow('PPT revision planner returned an invalid slide');
+    expect(snapshot.spec.slides[1]?.subtitle).toBeUndefined();
   });
 });
 

@@ -21,8 +21,10 @@ const pptAgentMock = vi.hoisted(() => ({
   createPptAgentDelivery: vi.fn(),
   createPptAgentRevisionDelivery: vi.fn(),
 }));
+const textProviderMock = vi.hoisted(() => ({ generateAiText: vi.fn() }));
 
 vi.mock('../src/ppt-agent.js', () => pptAgentMock);
+vi.mock('../src/ai/providers/text-provider.js', () => textProviderMock);
 
 type TestContext = {
   authHeader: string;
@@ -178,6 +180,7 @@ describe('POST /api/projects/:id/ppt-agent route guards', () => {
   beforeEach(async () => {
     pptAgentMock.createPptAgentDelivery.mockReset();
     pptAgentMock.createPptAgentRevisionDelivery.mockReset();
+    textProviderMock.generateAiText.mockReset();
     const started = (await startServer({ port: 0, returnServer: true })) as {
       url: string;
       server: http.Server;
@@ -329,6 +332,44 @@ describe('POST /api/projects/:id/ppt-agent route guards', () => {
     expect(revisedSnapshot.spec.slides[1]).not.toEqual(originalSnapshot.spec.slides[1]);
   });
 
+  it('calls the configured text provider to revise only the selected source slide', async () => {
+    const ctx = seedProjectWithUser(30);
+    seedAiConfig(7);
+    pptAgentMock.createPptAgentDelivery.mockResolvedValueOnce(mockDelivery());
+    const initial = await postPptAgent(baseUrl, ctx);
+    const artifact = ((await initial.json()) as { artifact: { id: string; revisionId: string } }).artifact;
+    const originalSnapshot = JSON.parse(artifactVersions(ctx.projectId, artifact.id)[0]!.snapshotJson) as { slideIds: string[]; spec: { slides: unknown[] } };
+    upsertAiConfig(getDb(), {
+      provider: 'openai', baseUrl: 'https://example.invalid/v1', apiKey: 'test-revision-key', model: 'revision-model', costPerCall: 7, enabled: true,
+    });
+    textProviderMock.generateAiText.mockResolvedValueOnce(JSON.stringify({
+      type: 'content', title: 'Provider-revised content', subtitle: 'A concrete action', bullets: ['Assign an owner this week'], speakerNotes: 'Provider notes', visualIntent: 'Action plan',
+    }));
+    pptAgentMock.createPptAgentRevisionDelivery.mockImplementationOnce(async ({ spec }: { spec: ReturnType<typeof mockSpec> }) => ({ ...mockDelivery('provider-revised-deck'), spec }));
+
+    const response = await postRevision(baseUrl, {
+      projectId: ctx.projectId, artifactId: artifact.id, authHeader: ctx.authHeader, revisionId: artifact.revisionId,
+      slideId: originalSnapshot.slideIds[1]!, instruction: 'Make the next action concrete.',
+    });
+
+    expect(response.status).toBe(200);
+    expect(textProviderMock.generateAiText).toHaveBeenCalledOnce();
+    expect(textProviderMock.generateAiText).toHaveBeenCalledWith(expect.objectContaining({
+      config: { provider: 'openai', baseUrl: 'https://example.invalid/v1', apiKey: 'test-revision-key', model: 'revision-model' },
+    }));
+    const providerInput = textProviderMock.generateAiText.mock.calls[0]?.[0] as { userPrompt: string };
+    expect(providerInput.userPrompt).toContain('Make the next action concrete.');
+    expect(providerInput.userPrompt).toContain('Selected content');
+    const revisions = artifactVersions(ctx.projectId, artifact.id);
+    const revisedSnapshot = JSON.parse(revisions[1]!.snapshotJson) as { slideIds: string[]; spec: { slides: unknown[] } };
+    expect(revisedSnapshot.slideIds).toEqual(originalSnapshot.slideIds);
+    expect(revisedSnapshot.spec.slides[0]).toEqual(originalSnapshot.spec.slides[0]);
+    expect(revisedSnapshot.spec.slides[2]).toEqual(originalSnapshot.spec.slides[2]);
+    expect(revisedSnapshot.spec.slides[1]).toEqual({
+      type: 'content', title: 'Provider-revised content', subtitle: 'A concrete action', bullets: ['Assign an owner this week'], speakerNotes: 'Provider notes', visualIntent: 'Action plan',
+    });
+  });
+
   it('does not create revision files, versions, or a charge when revision preflight fails', async () => {
     const ctx = seedProjectWithUser(20);
     seedAiConfig(7);
@@ -430,6 +471,7 @@ describe('POST /api/projects/:id/ppt-agent route guards', () => {
 
     expect(response.status).toBe(500);
     expect(body.error?.code).toBe('PPT_GENERATION_FAILED');
+    expect(body.error?.message).toBe('PPT 生成失败，本次未扣费，请调整需求后重试');
     expect(projectFiles(ctx.projectId)).toEqual([]);
     expect(consumeTransactions(ctx.userId)).toEqual([]);
     expect(userBalance(ctx.userId)).toBe(20);
@@ -469,9 +511,23 @@ describe('POST /api/projects/:id/ppt-agent route guards', () => {
 
     expect(response.status).toBe(503);
     expect(body.error?.code).toBe('SERVICE_UNAVAILABLE');
+    expect(body.error?.message).toBe('PPT 模型配置不完整，请联系管理员检查后重试');
     expect(pptAgentMock.createPptAgentDelivery).not.toHaveBeenCalled();
     expect(projectFiles(ctx.projectId)).toEqual([]);
     expect(consumeTransactions(ctx.userId)).toEqual([]);
     expect(userBalance(ctx.userId)).toBe(20);
+  });
+
+  it('preserves legacy generation validation and intent error strings', async () => {
+    const ctx = seedProjectWithUser(20);
+    const missingPrompt = await fetch(`${baseUrl}/api/projects/${encodeURIComponent(ctx.projectId)}/ppt-agent`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: ctx.authHeader }, body: JSON.stringify({ prompt: ' ' }),
+    });
+    await expect(missingPrompt.json()).resolves.toEqual({ error: { code: 'BAD_REQUEST', message: '请输入要生成 PPT 的需求' } });
+
+    seedAiConfig(7);
+    pptAgentMock.createPptAgentDelivery.mockRejectedValueOnce(new Error('This request is not a PPT generation task.'));
+    const invalidIntent = await postPptAgent(baseUrl, ctx);
+    await expect(invalidIntent.json()).resolves.toEqual({ error: { code: 'BAD_REQUEST', message: '请描述要生成的 PPT 主题、页数和风格' } });
   });
 });

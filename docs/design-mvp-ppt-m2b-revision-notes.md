@@ -9,14 +9,21 @@ was changed.
 - `GET /api/projects/:id/ppt-artifacts/:artifactId/revisions` lists only the
   current owner's matching revisions.
 - `POST /api/projects/:id/ppt-artifacts/:artifactId/revise` accepts
-  `revisionId`, `slideId`, and `instruction`. It updates one selected slide,
-  writes a new PPTX/preview pair, and creates a new snapshot.
+`revisionId`, `slideId`, and `instruction`. It updates one selected slide,
+writes a new PPTX/preview pair, and creates a new snapshot.
 - `POST /api/projects/:id/ppt-artifacts/:artifactId/revisions/:revisionId/rollback`
   creates a new version pointing to an existing snapshot. It does not render,
   call a model, or consume points.
 
 The legacy generation endpoint is unchanged except for its additive `artifact`
 response field after the initial revision snapshot persists successfully.
+
+When AI is configured, revision sends the selected source `SlideSpecSlide` and
+instruction to the existing text provider and accepts exactly one validated
+replacement slide. Unselected slide objects and all stable slide IDs are
+retained unchanged. The deterministic edit is used only when the provider is
+disabled or returns no result; invalid provider output fails safely before any
+files, snapshot, or charge are retained.
 
 ## Billing and cleanup
 

@@ -38,10 +38,22 @@ scoped delete helper.
   no retained just-created version, and no additional consume transaction.
 - Rollback appends a historical snapshot version without rendering or a charge.
 
+## P1 repair after `95535f0`
+
+- Revision now invokes the configured existing text provider with the selected
+  source slide and instruction. A valid provider result must be exactly one
+  `SlideSpecSlide`; only the selected snapshot entry is replaced. The
+  deterministic edit remains only for provider-disabled or no-result cases.
+- The route preserves all prior `POST /ppt-agent` user-visible response
+  strings from `c89ffb2`; new revision-endpoint strings remain additive.
+- Added focused pure and route coverage proving provider invocation, selected
+  slide-only replacement, stable IDs/unselected objects, rejection of malformed
+  provider output, and the restored legacy strings.
+
 ## Local checks
 
 - PASS: `corepack pnpm --filter @taolong/daemon exec vitest run -c vitest.config.ts tests/ppt-agent-revision.test.ts tests/ppt-agent-route.test.ts tests/ppt-revision-store.test.ts tests/ppt-billing.test.ts tests/ppt-agent-prompt-packs.test.ts tests/ppt-workflow.test.ts`
-  - 6 files, 37 tests passed.
+  - 6 files, 41 tests passed.
 - PASS: `corepack pnpm --dir apps/daemon exec tsc -p tsconfig.json --noEmit --pretty false`
 - PASS: `git diff --check c89ffb2...HEAD`
 - PASS WITH DOCUMENTED BASELINE ITEM: `git diff --name-only c89ffb2...HEAD`
@@ -62,3 +74,5 @@ scoped delete helper.
 - Existing test harness logs backup-scheduler database-close warnings after
   route tests; the focused suite still passed and this change does not touch
   scheduler or backup code.
+- Provider output is validated structurally in the backend test boundary; a
+  live configured provider was not called during tests.
