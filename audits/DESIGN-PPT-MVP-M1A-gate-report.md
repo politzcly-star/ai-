@@ -1,4 +1,4 @@
-﻿# DESIGN-PPT-MVP-M1A Gate Report
+# DESIGN-PPT-MVP-M1A Gate Report
 
 Contract: `DESIGN-PPT-MVP-P1-2026-07-10`
 Task Packet: `DESIGN-PPT-MVP-M1A`
@@ -320,3 +320,11 @@ Rerun results:
 Review Gate remains pending Luna read-only review. This repair does not add an
 adapter or begin M1B.
 
+## Final report-format repair
+
+Gate-script append output was mechanically normalized to LF with trailing
+whitespace removed; all prior Scope, CodeGraph, Local Gate, and failure/retry
+evidence is retained. Final status for this M1A repair is: Scope Gate PASS;
+CodeGraph SKIPPED because no project index is available; focused Vitest PASS
+(16 files, 83 tests); daemon typecheck PASS; and
+`git diff --check 0d07c2b...HEAD` PASS after this report-only commit.
