@@ -4,7 +4,7 @@ Task: `DESIGN-PPT-MVP-M2A`
 
 Base: `7cab5c6`
 
-## Scope Gate — PENDING FINAL CHECK
+## Scope Gate - PASS
 
 The implementation is limited to the Task Packet allowlist:
 
@@ -33,21 +33,32 @@ theme, scenario persona, template pack, and schema. The pure module keeps the
 same payload field order and does not append a pack identifier, raw model
 output, or chain-of-thought field.
 
-## Local Gate — PENDING FINAL CHECK
+## Local Gate - PASS
 
-The Task Packet focused test command and daemon typecheck are run before
-commit. Existing model-output, workflow, and legacy route tests are included.
+Parent reran the Task Packet checks after the implementation commit:
 
-## Luna Review — PENDING PARENT EXECUTION
+- `corepack pnpm --filter @taolong/daemon exec vitest run -c vitest.config.ts tests/ppt-agent-prompt-packs.test.ts tests/ppt-agent-model-output.test.ts tests/ppt-workflow.test.ts tests/ppt-agent-route.test.ts`
+  passed: 4 files, 26 tests.
+- `corepack pnpm --dir apps/daemon exec tsc -p tsconfig.json --noEmit --pretty false`
+  passed.
+- `git diff --check 7cab5c6...HEAD` passed.
+- `git diff --name-only 7cab5c6...HEAD` contains only the Task Packet and
+  the five implementation, test, and evidence files listed above.
 
-No independent Luna executor is available in this child session. This report
-does not claim a Luna decision; parent acceptance remains pending independent
-read-only review.
+## Luna Review - CONDITIONAL GO
 
-## Parent decision — PENDING
+Independent read-only Luna review was bound to
+`D:\taolong-ai-worktrees\design-mvp-ppt` and reviewed `ef304be..a72bb7c`.
+It found no P0 or P1 issue. The only required condition was recording the
+actual Local Gate evidence above. Luna confirmed prompt behavior equivalence,
+four pack identities and deterministic selection, and route/auth/billing/
+storage isolation.
 
-This M2A commit is prepared for parent review only. It does not authorize the
-next milestone.
+## Parent decision - GO
+
+The parent accepted M2A after the Local Gate evidence was recorded. M2A does
+not authorize M2B: the user must still decide the separate revision billing
+semantics before a revision API can be implemented.
 
 ## Skipped checks
 
@@ -60,5 +71,7 @@ next milestone.
 
 Prompt text governs model output quality, so focused tests prove stable
 selection and payload structure but cannot prove semantic equivalence for all
-provider responses. Independent read-only review remains required before
-parent acceptance.
+provider responses. There is also no direct integration test that asserts
+`createPptAgentDelivery` forwards the extracted prompts to its planner; the
+real wiring was independently inspected and existing route compatibility tests
+remain green. This is a non-blocking regression risk for a later M2 test pass.
