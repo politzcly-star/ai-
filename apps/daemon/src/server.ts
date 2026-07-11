@@ -70,7 +70,9 @@ import {
 } from './finalize-design.js';
 import { listPromptTemplates, readPromptTemplate } from './prompt-templates.js';
 import { buildDocumentPreview } from './document-preview.js';
+import { registerDesignRunRoute } from './ai/routes/design-run-route.js';
 import { registerPptAgentRoute } from './ai/routes/ppt-agent-route.js';
+import { createPptDesignRunService } from './ai/services/ppt-design-run-service.js';
 import { lintArtifact, renderFindingsForAgent } from './lint-artifact.js';
 import { loadCraftSections } from './craft.js';
 import { stageActiveSkill } from './cwd-aliases.js';
@@ -5187,6 +5189,11 @@ export async function startServer({
   });
 
   registerPptAgentRoute(app, { db, projectsRoot: PROJECTS_DIR, sendApiError });
+  registerDesignRunRoute(app, {
+    db,
+    sendApiError,
+    service: createPptDesignRunService({ db, projectsRoot: PROJECTS_DIR }),
+  });
 
   app.get('/api/projects/:id/search', async (req, res) => {
     try {

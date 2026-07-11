@@ -1,0 +1,247 @@
+import type http from 'node:http';
+import { randomUUID } from 'node:crypto';
+import { existsSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { hashToken } from '../src/auth.js';
+import { addPoints, closeDatabase, createSession, createUser, getDb, insertProject, upsertAiConfig } from '../src/db.js';
+import { startServer } from '../src/server.js';
+
+const pptAgentMock = vi.hoisted(() => ({
+  createPptAgentDelivery: vi.fn(),
+  createPptAgentRevisionDelivery: vi.fn(),
+}));
+
+vi.mock('../src/ppt-agent.js', () => pptAgentMock);
+
+type TestContext = { authHeader: string; projectId: string; userId: string };
+type WorkflowEvent = { runId: string; sequence: number; stage: string; kind: string; timestamp: string };
+
+function compactId(prefix: string): string {
+  return `${prefix}_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
+}
+
+function seedProjectWithUser(pointsBalance: number): TestContext {
+  const db = getDb();
+  const userId = compactId('usr_design_run');
+  const projectId = compactId('proj_design_run');
+  const token = compactId('tok_design_run');
+  const now = Date.now();
+  createUser(db, { id: userId, email: `${userId}@x.test`, passwordHash: 'h', displayName: 'Design run test' });
+  addPoints(db, userId, pointsBalance, 'design run test balance');
+  createSession(db, { id: compactId('sess_design_run'), userId, tokenHash: hashToken(token), expiresAt: now + 3_600_000 });
+  insertProject(db, { id: projectId, userId, name: 'Design run fixture', createdAt: now, updatedAt: now });
+  return { authHeader: `Bearer ${token}`, projectId, userId };
+}
+
+function seedAiConfig(costPerCall = 7): void {
+  upsertAiConfig(getDb(), {
+    provider: 'openai', baseUrl: null, apiKey: null, model: 'qwen-plus', costPerCall, enabled: false,
+  });
+}
+
+function mockDelivery(baseFileName = 'design-run-deck') {
+  return {
+    baseFileName,
+    pptxBuffer: Buffer.from('stub pptx bytes'),
+    previewHtml: '<!doctype html><title>stub preview</title>',
+    message: 'stub deck generated',
+    checks: { slideCount: 3 },
+    spec: {
+      title: 'Design run deck', language: 'en-US' as const, scenario: 'product' as const,
+      templatePack: { id: 'product-system' as const, name: 'Product', rhythm: 'clear', proofPattern: 'proof', preferredTypes: ['content' as const] },
+      theme: { id: 'enterprise-stable' as const, style: 'stable', primaryColor: '123456', accentColor: '654321', backgroundColor: 'FFFFFF', textColor: '111111', fontFamily: 'Arial' },
+      slides: [
+        { type: 'cover' as const, title: 'Cover', subtitle: 'Cover subtitle', bullets: ['cover point'], speakerNotes: 'cover notes' },
+        { type: 'content' as const, title: 'Content', subtitle: 'Content subtitle', bullets: ['content point'], speakerNotes: 'content notes' },
+        { type: 'closing' as const, title: 'Closing', subtitle: 'Closing subtitle', bullets: ['closing point'], speakerNotes: 'closing notes' },
+      ],
+    },
+    responseLanguage: 'en-US',
+    modelEnhanced: false,
+  };
+}
+
+async function startRun(baseUrl: string, ctx: Pick<TestContext, 'projectId'> & Partial<Pick<TestContext, 'authHeader'>>, body: unknown = { agentId: 'ppt', action: 'generate', prompt: 'Create a short executive deck.' }) {
+  return await fetch(`${baseUrl}/api/projects/${encodeURIComponent(ctx.projectId)}/design-runs`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(ctx.authHeader ? { Authorization: ctx.authHeader } : {}) },
+    body: JSON.stringify(body),
+  });
+}
+
+async function readEvents(baseUrl: string, runId: string, authHeader?: string): Promise<{ response: Response; events: WorkflowEvent[] }> {
+  const response = await fetch(`${baseUrl}/api/design-runs/${encodeURIComponent(runId)}/events`, {
+    headers: authHeader ? { Authorization: authHeader } : {},
+  });
+  const text = await response.text();
+  if (!response.ok) return { response, events: [] };
+  const events = text.split('\n\n').filter(Boolean).map((entry) => JSON.parse(entry.split('\n').find((line) => line.startsWith('data: '))!.slice(6)) as WorkflowEvent);
+  return { response, events };
+}
+
+async function cancelRun(baseUrl: string, runId: string, authHeader?: string) {
+  return await fetch(`${baseUrl}/api/design-runs/${encodeURIComponent(runId)}/cancel`, {
+    method: 'POST', headers: authHeader ? { Authorization: authHeader } : {},
+  });
+}
+
+function projectFiles(projectId: string): string[] {
+  const dataDir = process.env.OD_DATA_DIR;
+  if (!dataDir) throw new Error('OD_DATA_DIR is required for daemon route tests');
+  const dir = path.join(dataDir, 'projects', projectId);
+  return existsSync(dir) ? readdirSync(dir).sort() : [];
+}
+
+function consumes(userId: string) {
+  return getDb().prepare(`SELECT amount FROM point_transactions WHERE user_id = ? AND kind = 'consume'`).all(userId) as Array<{ amount: number }>;
+}
+
+function revisionCount(projectId: string): number {
+  return (getDb().prepare(`SELECT id FROM artifact_versions WHERE project_id = ?`).all(projectId) as unknown[]).length;
+}
+
+describe('Design Run v1 PPT route', () => {
+  let server: http.Server | null = null;
+  let baseUrl = '';
+
+  beforeEach(async () => {
+    pptAgentMock.createPptAgentDelivery.mockReset();
+    pptAgentMock.createPptAgentRevisionDelivery.mockReset();
+    const started = await startServer({ port: 0, returnServer: true }) as { url: string; server: http.Server };
+    baseUrl = started.url;
+    server = started.server;
+  });
+
+  afterEach(async () => {
+    if (server) await new Promise<void>((resolve) => server?.close(() => resolve()));
+    server = null;
+    closeDatabase();
+  });
+
+  it('enforces authentication and project/run ownership for start, events, and cancellation', async () => {
+    const owner = seedProjectWithUser(20);
+    const other = seedProjectWithUser(20);
+    seedAiConfig();
+    pptAgentMock.createPptAgentDelivery.mockResolvedValue(mockDelivery());
+
+    expect((await startRun(baseUrl, { projectId: owner.projectId })).status).toBe(401);
+    expect((await startRun(baseUrl, { projectId: owner.projectId, authHeader: other.authHeader })).status).toBe(404);
+    expect((await startRun(baseUrl, { projectId: compactId('missing'), authHeader: owner.authHeader })).status).toBe(404);
+    const started = await startRun(baseUrl, owner);
+    const { runId } = await started.json() as { runId: string };
+
+    expect((await readEvents(baseUrl, runId)).response.status).toBe(401);
+    expect((await readEvents(baseUrl, runId, other.authHeader)).response.status).toBe(404);
+    expect((await readEvents(baseUrl, compactId('run_missing'), owner.authHeader)).response.status).toBe(404);
+    expect((await cancelRun(baseUrl, runId)).status).toBe(401);
+    expect((await cancelRun(baseUrl, runId, other.authHeader)).status).toBe(404);
+    expect((await cancelRun(baseUrl, compactId('run_missing'), owner.authHeader)).status).toBe(404);
+  });
+
+  it('rejects unsupported design-run inputs before business work', async () => {
+    const ctx = seedProjectWithUser(20);
+    seedAiConfig();
+    for (const body of [
+      { agentId: 'image', action: 'generate', prompt: 'deck' },
+      { agentId: 'ppt', action: 'revise', prompt: 'deck' },
+      { agentId: 'ppt', action: 'generate', prompt: ' ' },
+      { agentId: 'ppt', action: 'generate', prompt: 'deck', extra: true },
+    ]) {
+      const response = await startRun(baseUrl, ctx, body);
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toMatchObject({ error: { code: 'BAD_REQUEST' } });
+    }
+    expect(pptAgentMock.createPptAgentDelivery).not.toHaveBeenCalled();
+  });
+
+  it('replays one monotonic safe event sequence without rerunning generation and persists one charged initial revision', async () => {
+    const ctx = seedProjectWithUser(20);
+    seedAiConfig();
+    pptAgentMock.createPptAgentDelivery.mockResolvedValueOnce(mockDelivery());
+    const started = await startRun(baseUrl, ctx);
+    expect(started.status).toBe(202);
+    const { runId, status } = await started.json() as { runId: string; status: string };
+    expect(status).toBe('created');
+
+    const first = await readEvents(baseUrl, runId, ctx.authHeader);
+    const replay = await readEvents(baseUrl, runId, ctx.authHeader);
+    expect(first.response.headers.get('content-type')).toContain('text/event-stream');
+    expect(replay.events).toEqual(first.events);
+    expect(first.events.map((event) => event.sequence)).toEqual(first.events.map((_, index) => index + 1));
+    expect(first.events.map((event) => event.stage)).toEqual([
+      'created', 'brief_analyzed', 'outline_planned', 'slides_planned', 'rendered', 'quality_checked', 'persisted', 'completed',
+    ]);
+    expect(first.events.filter((event) => ['completed', 'failed', 'cancelled'].includes(event.stage))).toHaveLength(1);
+    expect(first.events.every((event) => Object.keys(event).sort().join(',') === 'kind,runId,sequence,stage,timestamp')).toBe(true);
+    expect(pptAgentMock.createPptAgentDelivery).toHaveBeenCalledTimes(1);
+    expect(projectFiles(ctx.projectId)).toEqual(['design-run-deck-preview.html', 'design-run-deck.pptx']);
+    expect(revisionCount(ctx.projectId)).toBe(1);
+    expect(consumes(ctx.userId)).toEqual([{ amount: -7 }]);
+  });
+
+  it('emits a safe failed terminal event for insufficient points or provider failure without artifacts, revisions, or a charge', async () => {
+    const insufficient = seedProjectWithUser(3);
+    seedAiConfig();
+    const insufficientStart = await startRun(baseUrl, insufficient);
+    const insufficientRun = (await insufficientStart.json() as { runId: string }).runId;
+    const insufficientEvents = (await readEvents(baseUrl, insufficientRun, insufficient.authHeader)).events;
+    expect(insufficientEvents.at(-1)?.stage).toBe('failed');
+    expect(pptAgentMock.createPptAgentDelivery).not.toHaveBeenCalled();
+    expect(projectFiles(insufficient.projectId)).toEqual([]);
+    expect(revisionCount(insufficient.projectId)).toBe(0);
+    expect(consumes(insufficient.userId)).toEqual([]);
+
+    const failure = seedProjectWithUser(20);
+    pptAgentMock.createPptAgentDelivery.mockRejectedValueOnce(new Error('provider raw failure'));
+    const failureStart = await startRun(baseUrl, failure);
+    const failureRun = (await failureStart.json() as { runId: string }).runId;
+    const failureEvents = (await readEvents(baseUrl, failureRun, failure.authHeader)).events;
+    expect(failureEvents.at(-1)).toMatchObject({ stage: 'failed', kind: 'failed' });
+    expect(JSON.stringify(failureEvents)).not.toContain('provider raw failure');
+    expect(projectFiles(failure.projectId)).toEqual([]);
+    expect(revisionCount(failure.projectId)).toBe(0);
+    expect(consumes(failure.userId)).toEqual([]);
+  });
+
+  it('cancels idempotently before persistence and never creates an artifact, revision, or charge', async () => {
+    const ctx = seedProjectWithUser(20);
+    seedAiConfig();
+    let resolveDelivery: ((value: ReturnType<typeof mockDelivery>) => void) | null = null;
+    pptAgentMock.createPptAgentDelivery.mockImplementationOnce(() => new Promise((resolve) => { resolveDelivery = resolve; }));
+    const started = await startRun(baseUrl, ctx);
+    const runId = (await started.json() as { runId: string }).runId;
+    await vi.waitFor(() => expect(pptAgentMock.createPptAgentDelivery).toHaveBeenCalledOnce());
+
+    const firstCancel = await cancelRun(baseUrl, runId, ctx.authHeader);
+    const secondCancel = await cancelRun(baseUrl, runId, ctx.authHeader);
+    expect(await firstCancel.json()).toMatchObject({ runId, status: 'running' });
+    expect(await secondCancel.json()).toMatchObject({ runId, status: 'running' });
+    resolveDelivery?.(mockDelivery());
+
+    const events = (await readEvents(baseUrl, runId, ctx.authHeader)).events;
+    expect(events.at(-1)).toMatchObject({ stage: 'cancelled', kind: 'cancelled' });
+    expect(projectFiles(ctx.projectId)).toEqual([]);
+    expect(revisionCount(ctx.projectId)).toBe(0);
+    expect(consumes(ctx.userId)).toEqual([]);
+  });
+
+  it('cleans generated files and the initial revision when post-write point consumption races', async () => {
+    const ctx = seedProjectWithUser(7);
+    seedAiConfig();
+    pptAgentMock.createPptAgentDelivery.mockImplementationOnce(async () => {
+      getDb().prepare(`UPDATE users SET points_balance = 0 WHERE id = ?`).run(ctx.userId);
+      return mockDelivery('consume-race-design-run');
+    });
+    const started = await startRun(baseUrl, ctx);
+    const runId = (await started.json() as { runId: string }).runId;
+    const events = (await readEvents(baseUrl, runId, ctx.authHeader)).events;
+
+    expect(events.at(-1)).toMatchObject({ stage: 'failed', kind: 'failed' });
+    expect(projectFiles(ctx.projectId)).toEqual([]);
+    expect(revisionCount(ctx.projectId)).toBe(0);
+    expect(consumes(ctx.userId)).toEqual([]);
+  });
+});

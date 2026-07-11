@@ -8,6 +8,7 @@ import { createPptRevisionStore } from '../artifacts/ppt-revision-store.js';
 import { createPptRevisionSnapshot, planPptRevisionSnapshot, withPptRevisionFiles } from '../ppt/revision.js';
 import { createPptBillingPort } from '../billing/ppt-billing.js';
 import { generateAiText } from '../providers/text-provider.js';
+import { createPptDesignRunService } from '../services/ppt-design-run-service.js';
 import { createPptWorkflowRunner } from '../workflows/ppt-workflow.js';
 
 type SendApiError = (res: Response, status: number, code: string, message: string, init?: Record<string, unknown>) => Response;
@@ -24,59 +25,42 @@ export function registerPptAgentRoute(app: Express, deps: RegisterPptAgentRouteD
   const pptArtifacts = createPptArtifactStore({ projectsRoot });
   const pptRevisions = createPptRevisionStore({ db });
   const pptBilling = createPptBillingPort({ db });
+  const pptGeneration = createPptDesignRunService({
+    db,
+    projectsRoot,
+    workflow: pptWorkflow,
+    artifacts: pptArtifacts,
+    revisions: pptRevisions,
+    billing: pptBilling,
+  });
 
   app.post('/api/projects/:id/ppt-agent', async (req, res) => {
-    let savedPptxName: string | null = null;
-    let savedPreviewName: string | null = null;
-    let createdRevision: { artifactId: string; revisionId: string } | null = null;
     try {
       const owner = requireProjectOwner(req, res, db);
       if (!owner) return;
       const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
       if (!prompt) return sendApiError(res, 400, 'BAD_REQUEST', '请输入要生成 PPT 的需求');
 
-      const cfg = getAiConfig(db);
-      const billingPreflight = pptBilling.preflight(owner.user.userId, cfg);
-      if (billingPreflight.ok === false) return res.status(billingPreflight.status).json(billingPreflight.body);
-      if (cfg?.enabled && (!cfg.apiKey || !cfg.baseUrl || !cfg.model)) return sendApiError(res, 503, 'SERVICE_UNAVAILABLE', 'PPT 模型配置不完整，请联系管理员检查后重试');
-
-      const planner = cfg?.enabled && cfg.apiKey && cfg.baseUrl && cfg.model
-        ? async ({ systemPrompt, userPrompt }: { systemPrompt: string; userPrompt: string }) => generateAiText({
-            config: { provider: cfg.provider, baseUrl: cfg.baseUrl, apiKey: cfg.apiKey, model: cfg.model },
-            systemPrompt, userPrompt, maxTokens: 7000, temperature: 0.45, timeoutMs: 90000,
-          })
-        : null;
-      const delivery = await pptWorkflow.run({ prompt, projectName: owner.project.name, planner });
-      const { pptxFile, previewFile } = await pptArtifacts.writeDeck({ projectId: req.params.id, metadata: owner.project.metadata, delivery });
-      savedPptxName = pptxFile.name;
-      savedPreviewName = previewFile.name;
-
-      const artifactId = pptRevisions.createArtifactId();
-      const snapshot = createPptRevisionSnapshot({ artifactId, pptxFile: pptxFile.name, previewFile: previewFile.name, spec: delivery.spec });
-      const revision = pptRevisions.create({ projectId: req.params.id, artifactId, userId: owner.user.userId, snapshot });
-      createdRevision = { artifactId, revisionId: revision.id };
-
-      const billingConsumed = pptBilling.consumeAfterArtifacts(owner.user.userId, billingPreflight.cost, {
-        projectId: req.params.id, pptxFile: pptxFile.name, previewFile: previewFile.name,
-        slideCount: delivery.checks.slideCount, language: delivery.spec.language,
+      const generationPreflight = pptGeneration.preflight(owner.user.userId);
+      if (generationPreflight.ok === false) return res.status(generationPreflight.status).json(generationPreflight.body);
+      const generated = await pptGeneration.generate({
+        projectId: req.params.id,
+        userId: owner.user.userId,
+        projectName: owner.project.name,
+        metadata: owner.project.metadata,
+        prompt,
+        preflight: generationPreflight,
       });
-      if (billingConsumed.ok === false) {
-        await cleanupNewRevision({ projectId: req.params.id, metadata: owner.project.metadata, pptArtifacts, pptRevisions, savedPptxName, savedPreviewName, createdRevision });
-        savedPptxName = null;
-        savedPreviewName = null;
-        createdRevision = null;
-        return res.status(billingConsumed.status).json(billingConsumed.body);
-      }
-
+      if (generated.status === 'billing_failed') return res.status(generated.httpStatus).json(generated.body);
+      if (generated.status === 'cancelled') throw new Error('PPT generation cancelled unexpectedly');
       return res.json({
-        ok: true, message: delivery.message, slideCount: delivery.checks.slideCount, language: delivery.spec.language,
-        responseLanguage: delivery.responseLanguage, modelEnhanced: delivery.modelEnhanced,
-        files: { pptx: pptxFile, preview: previewFile }, checks: delivery.checks,
-        artifact: { id: artifactId, revisionId: revision.id },
+        ok: true, message: generated.delivery.message, slideCount: generated.delivery.checks.slideCount, language: generated.delivery.spec.language,
+        responseLanguage: generated.delivery.responseLanguage, modelEnhanced: generated.delivery.modelEnhanced,
+        files: { pptx: generated.pptxFile, preview: generated.previewFile }, checks: generated.delivery.checks,
+        artifact: { id: generated.artifactId, revisionId: generated.revisionId },
       });
+
     } catch (err) {
-      const owner = requireProjectOwner(req, res, db, { respond: false });
-      if (owner) await cleanupNewRevision({ projectId: req.params.id, metadata: owner.project.metadata, pptArtifacts, pptRevisions, savedPptxName, savedPreviewName, createdRevision });
       const message = String((err as Error)?.message || err || '');
       if (/not a PPT generation task/i.test(message)) return sendApiError(res, 400, 'BAD_REQUEST', '请描述要生成的 PPT 主题、页数和风格');
       console.error('[ppt-agent] generation failed:', message);
