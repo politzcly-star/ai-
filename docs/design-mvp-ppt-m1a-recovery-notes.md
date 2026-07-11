@@ -30,6 +30,16 @@ sequenced structured events and prevents emissions after a terminal event.
 The focused test covers fake-port success, planner/renderer failures without a
 result artifact, and cancellation after planning before renderer/artifact use.
 
+## Verification repair
+
+The first dependency-backed Local Gate exposed an incomplete success-path test
+expectation: the workflow correctly emits eight events, not seven. The eighth
+event is the single terminal `{ stage: 'completed', kind: 'completed' }`
+event after persistence completes. The test now declares every expected
+sequence/stage/kind tuple and separately asserts that the terminal-event set
+contains exactly that one event. No workflow behavior or adapter boundary was
+changed.
+
 ## Deferred work
 
 Legacy route/provider/artifact/billing adapters remain deferred to M1B. This

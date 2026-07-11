@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { PptGenerateWorkflow, type WorkflowCancellationSignal } from '../src/ai/agents/ppt/application/ppt-generate-workflow.js';
 import type { PptGenerateBrief, PptRenderedDeck } from '../src/ai/agents/ppt/domain/ppt-generate.js';
-import type { WorkflowEvent } from '../src/ai/shared/events/workflow-event.js';
+import { isTerminalWorkflowEvent, type WorkflowEvent } from '../src/ai/shared/events/workflow-event.js';
 
 const brief: PptGenerateBrief = {
   subject: '季度经营复盘',
@@ -39,8 +39,19 @@ describe('PptGenerateWorkflow', () => {
     expect(ports.planner.plan).toHaveBeenCalledTimes(1);
     expect(ports.renderer.render).toHaveBeenCalledTimes(1);
     expect(ports.artifactSink.persist).toHaveBeenCalledTimes(1);
-    expect(events.map((event) => event.sequence)).toEqual([1, 2, 3, 4, 5, 6, 7]);
-    expect(events[events.length - 1]).toMatchObject({ stage: 'completed', kind: 'completed' });
+    expect(events.map(({ sequence, stage, kind }) => ({ sequence, stage, kind }))).toEqual([
+      { sequence: 1, stage: 'created', kind: 'started' },
+      { sequence: 2, stage: 'outline_planned', kind: 'started' },
+      { sequence: 3, stage: 'outline_planned', kind: 'completed' },
+      { sequence: 4, stage: 'rendered', kind: 'started' },
+      { sequence: 5, stage: 'rendered', kind: 'completed' },
+      { sequence: 6, stage: 'persisted', kind: 'started' },
+      { sequence: 7, stage: 'persisted', kind: 'completed' },
+      { sequence: 8, stage: 'completed', kind: 'completed' },
+    ]);
+    const terminalEvents = events.filter(isTerminalWorkflowEvent);
+    expect(terminalEvents).toHaveLength(1);
+    expect(terminalEvents[0]).toMatchObject({ sequence: 8, stage: 'completed', kind: 'completed' });
   });
 
   it.each(['planner', 'renderer'] as const)('emits one failed terminal event without an artifact when the %s fails', async (port) => {
