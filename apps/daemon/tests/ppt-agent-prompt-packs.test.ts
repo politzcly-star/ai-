@@ -6,6 +6,7 @@ import {
   getPptPromptPack,
   selectPptPromptPack,
 } from '../src/ai/ppt/prompt-packs.js';
+import { createPptAgentDelivery } from '../src/ppt-agent.js';
 
 function buildInput(overrides: Partial<Parameters<typeof buildPptPlannerPrompt>[0]> = {}) {
   return {
@@ -142,5 +143,29 @@ describe('PPT prompt packs', () => {
       'rules',
       'schema',
     ]);
+  });
+
+  it('forwards the extracted prompt pack to the real delivery planner', async () => {
+    let captured: { systemPrompt: string; userPrompt: string } | null = null;
+
+    const delivery = await createPptAgentDelivery({
+      prompt: '\u4e3a\u7ba1\u7406\u5c42\u751f\u6210 6 \u9875\u5e74\u5ea6\u7ecf\u8425\u590d\u76d8 PPT',
+      planner: async ({ systemPrompt, userPrompt }) => {
+        captured = { systemPrompt, userPrompt };
+        return null;
+      },
+    });
+
+    expect(delivery.spec.scenario).toBe('annual');
+    expect(captured?.systemPrompt).toContain('\u6dd8\u9f99 AI \u5e73\u53f0\u7684 PPT \u7b56\u5212\u5e08');
+    expect(JSON.parse(captured?.userPrompt ?? '{}')).toMatchObject({
+      language: 'zh-CN',
+      responseLanguage: 'zh-CN',
+      scenario: 'annual',
+      slideCount: 6,
+      contentStrategyContract: {
+        instruction: expect.stringContaining('Do not expose chain-of-thought'),
+      },
+    });
   });
 });

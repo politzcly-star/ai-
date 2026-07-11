@@ -38,7 +38,7 @@ output, or chain-of-thought field.
 Parent reran the Task Packet checks after the implementation commit:
 
 - `corepack pnpm --filter @taolong/daemon exec vitest run -c vitest.config.ts tests/ppt-agent-prompt-packs.test.ts tests/ppt-agent-model-output.test.ts tests/ppt-workflow.test.ts tests/ppt-agent-route.test.ts`
-  passed: 4 files, 26 tests.
+  passed: 4 files, 27 tests.
 - `corepack pnpm --dir apps/daemon exec tsc -p tsconfig.json --noEmit --pretty false`
   passed.
 - `git diff --check 7cab5c6...HEAD` passed.
@@ -71,7 +71,7 @@ semantics before a revision API can be implemented.
 
 Prompt text governs model output quality, so focused tests prove stable
 selection and payload structure but cannot prove semantic equivalence for all
-provider responses. There is also no direct integration test that asserts
-`createPptAgentDelivery` forwards the extracted prompts to its planner; the
-real wiring was independently inspected and existing route compatibility tests
-remain green. This is a non-blocking regression risk for a later M2 test pass.
+provider responses. The suite includes a real `createPptAgentDelivery` call
+with a fake planner, proving the extracted system and user prompts are
+forwarded without calling an external model. Existing route compatibility
+tests remain green.
