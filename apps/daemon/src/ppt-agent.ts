@@ -1,5 +1,13 @@
 import { createRequire } from 'node:module';
 import JSZip from 'jszip';
+import { createDeterministicSlideSpec as createRecoveredSlideSpec, repairSlideSpec as repairRecoveredSlideSpec } from './ai/ppt/blueprint-repair.js';
+import { classifyIntent as classifyRecoveredIntent, detectLanguageAndOutputPolicy as detectRecoveredPolicy } from './ai/ppt/intent.js';
+import { renderPreview as renderRecoveredPreview } from './ai/ppt/preview.js';
+import { renderPptx as renderRecoveredPptx } from './ai/ppt/pptx-renderer.js';
+import { finalResponse as recoveredFinalResponse } from './ai/ppt/response-message.js';
+import { validateSlideSpec as validateRecoveredSlideSpec } from './ai/ppt/schema.js';
+import { slugify as recoveredSlugify } from './ai/ppt/text-utils.js';
+import { visualCheck as recoveredVisualCheck } from './ai/ppt/delivery-check.js';
 
 const require = createRequire(import.meta.url);
 const PptxGenJS = require('pptxgenjs');
@@ -540,12 +548,12 @@ export async function createPptAgentDelivery(input: {
   projectName?: string | null;
   planner?: SlideSpecPlanner | null;
 }): Promise<PptAgentDelivery> {
-  const intent = classifyIntent(input.prompt);
+  const intent = classifyRecoveredIntent(input.prompt);
   if (!intent.isPpt) {
     throw new Error('This request is not a PPT generation task.');
   }
 
-  const policy = detectLanguageAndOutputPolicy(input.prompt);
+  const policy = detectRecoveredPolicy(input.prompt);
   const requirements = collectRequirements(input.prompt, policy, input.projectName);
   let modelEnhanced = false;
   let spec: SlideSpec | null = null;
@@ -573,22 +581,22 @@ export async function createPptAgentDelivery(input: {
   }
 
   if (!spec) {
-    spec = createDeterministicSlideSpec(requirements);
+    spec = createRecoveredSlideSpec(requirements);
   }
 
-  validateSlideSpec(spec);
-  spec = repairSlideSpec(spec, requirements);
-  const pptxBuffer = await renderPptx(spec);
-  const previewHtml = renderPreview(spec);
-  const checks = await visualCheck(spec, pptxBuffer, previewHtml);
-  const baseFileName = slugify(spec.title, policy.pptLanguage === 'zh-CN' ? 'taolong-ai-ppt' : 'taolong-ai-deck');
+  validateRecoveredSlideSpec(spec);
+  spec = repairRecoveredSlideSpec(spec, requirements);
+  const pptxBuffer = await renderRecoveredPptx(spec);
+  const previewHtml = renderRecoveredPreview(spec);
+  const checks = await recoveredVisualCheck(spec, pptxBuffer, previewHtml);
+  const baseFileName = recoveredSlugify(spec.title, policy.pptLanguage === 'zh-CN' ? 'taolong-ai-ppt' : 'taolong-ai-deck');
   return {
     spec,
     pptxBuffer,
     previewHtml,
     baseFileName,
     responseLanguage: policy.responseLanguage,
-    message: finalResponse(spec, policy, checks, modelEnhanced),
+    message: recoveredFinalResponse(spec, policy, checks, modelEnhanced),
     modelEnhanced,
     checks,
   };
