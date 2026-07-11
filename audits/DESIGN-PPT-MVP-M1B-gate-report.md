@@ -66,6 +66,21 @@ git diff --name-only 85b6bcc...HEAD
 Independent Luna read-only review was not run in this environment. This
 commit is prepared for that review only; it does not authorize M2.
 
+## Luna Review Gate — CONDITIONAL GO (parent accepted for M1B)
+
+Luna independently reviewed the repair range `5a3e13d...a097d517` in the
+correct MVP worktree. It found no code-level blocker: literal-IP SSRF coverage
+includes IPv4 link-local, IPv6 restricted ranges, and IPv4-mapped literals;
+route tests cover unauthenticated 401 plus cross-owner/nonexistent-project
+404; cleanup attempts every requested file while preserving legacy best-effort
+semantics. The six repair paths are allowlisted and do not alter auth, DB,
+points implementation, contracts, packages, or production configuration.
+
+Parent decision: accept `CONDITIONAL GO` as `GO for M1B only`. This permits
+creation of the M2 Task Packet, not M2 implementation. Residual risk remains
+for hostname DNS/rebinding controls and irrecoverable filesystem deletion
+failures; neither is silently changed in this compatibility milestone.
+
 ## Residual risk
 
 The route compatibility evidence is focused and dependency-backed, but an
