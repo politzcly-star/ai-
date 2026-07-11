@@ -55,7 +55,17 @@ The focused Vitest command passed 6 files / 39 tests. Existing test harness
 stderr includes its known backup scheduler-after-database-close messages; the
 command still exited successfully and no M3A test failed.
 
-The packet's base-relative diff commands run after the implementation commit.
+The packet's base-relative diff checks passed:
+
+```powershell
+git diff --check 6b2eab9...HEAD
+git diff --name-only 6b2eab9...HEAD
+```
+
+The name list contains the eight implementation/gate files above plus
+`tasks/DESIGN-PPT-MVP-M3A.md`. That task packet was already present in commit
+`c214137` before this worker began (the implementation commit is `ca671de`),
+and was not modified by this delivery.
 
 ## Skips and residual risk
 
