@@ -75,7 +75,15 @@ and was not modified by this delivery.
   JavaScript files (`apps/daemon/esbuild.build.mjs`, service-worker files, and
   `evals/ppt-agent/*.mjs`) outside this packet's allowlist. The M3A files did
   not add a JavaScript file; no out-of-scope guard remediation was performed.
-- Luna review is intentionally not run by this Terra worker; parent owns it.
+- Luna review: GO after independent read-only review of the exact worktree and
+  `6b2eab9..07c1082`; no P0-P2 finding. It confirmed owner guards, safe
+  monotonic replay, single terminal events, cancellation/billing cleanup,
+  registration, and legacy compatibility.
 - Run history is intentionally volatile across daemon restart. A provider call
   cannot be physically aborted by this transport; cancellation prevents all
   later persistence and billing once observed before the commit boundary.
+
+## Parent Decision
+
+GO. M3A is accepted; M3B may consume only the Design Run v1 and project-owned
+PPT revision APIs.
