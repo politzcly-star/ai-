@@ -328,3 +328,18 @@ evidence is retained. Final status for this M1A repair is: Scope Gate PASS;
 CodeGraph SKIPPED because no project index is available; focused Vitest PASS
 (16 files, 83 tests); daemon typecheck PASS; and
 `git diff --check 0d07c2b...HEAD` PASS after this report-only commit.
+
+## Luna Review Gate — CONDITIONAL GO (parent accepted for M1A)
+
+Luna performed an independent read-only review of `0d07c2b...69cb1eb` after
+the focused test and typecheck reruns. It confirmed that all 41 M1A paths are
+within the Task Packet allowlist; the workflow has monotonic sequences, one
+terminal event, no artifact result on planner/renderer failure, and no later
+port call after cancellation. It also found no direct HTTP, Express, DB,
+auth, billing, project-file, artifact-store, provider/network, legacy
+`ppt-agent.ts`, or `server.ts` dependency.
+
+Parent decision: accept `CONDITIONAL GO` as `GO for M1A only`. This authorizes
+creation of an M1B Task Packet, not M1B implementation. M1B must add focused
+coverage for artifact-sink failure, cancellation before the first step, and
+event-sink failure before adapting any legacy route or infrastructure port.
