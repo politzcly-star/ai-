@@ -71,6 +71,10 @@ and was not modified by this delivery.
 
 - CodeGraph Gate skipped: executable/index unavailable; manual dependency
   tracing above compensates.
+- `corepack pnpm guard` was attempted and failed on pre-existing residual
+  JavaScript files (`apps/daemon/esbuild.build.mjs`, service-worker files, and
+  `evals/ppt-agent/*.mjs`) outside this packet's allowlist. The M3A files did
+  not add a JavaScript file; no out-of-scope guard remediation was performed.
 - Luna review is intentionally not run by this Terra worker; parent owns it.
 - Run history is intentionally volatile across daemon restart. A provider call
   cannot be physically aborted by this transport; cancellation prevents all
