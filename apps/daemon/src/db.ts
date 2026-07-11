@@ -4666,6 +4666,20 @@ export function getArtifactSnapshotByVersionId(db: SqliteDb, versionId: string):
   return row?.snapshot_json ?? null;
 }
 
+// This deliberately requires all three identifiers so a compensation path can
+// only remove the version it just created for the current project artifact.
+// It does not alter the artifact_versions schema or any existing version flow.
+export function deleteArtifactVersionForProjectArtifact(db: SqliteDb, input: {
+  id: string;
+  projectId: string;
+  artifactId: string;
+}): boolean {
+  const result = db
+    .prepare(`DELETE FROM artifact_versions WHERE id = ? AND project_id = ? AND artifact_id = ?`)
+    .run(input.id, input.projectId, input.artifactId);
+  return result.changes > 0;
+}
+
 // ---------- artifact_branches ----------
 
 export interface ArtifactBranch {

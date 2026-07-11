@@ -19,6 +19,7 @@ import { startServer } from '../src/server.js';
 
 const pptAgentMock = vi.hoisted(() => ({
   createPptAgentDelivery: vi.fn(),
+  createPptAgentRevisionDelivery: vi.fn(),
 }));
 
 vi.mock('../src/ppt-agent.js', () => pptAgentMock);
@@ -62,6 +63,12 @@ function userBalance(userId: string): number {
     .prepare(`SELECT points_balance AS pointsBalance FROM users WHERE id = ?`)
     .get(userId) as { pointsBalance: number };
   return row.pointsBalance;
+}
+
+function artifactVersions(projectId: string, artifactId: string) {
+  return getDb()
+    .prepare(`SELECT id, version_number AS versionNumber, snapshot_json AS snapshotJson FROM artifact_versions WHERE project_id = ? AND artifact_id = ? ORDER BY version_number ASC`)
+    .all(projectId, artifactId) as Array<{ id: string; versionNumber: number; snapshotJson: string }>;
 }
 
 function seedProjectWithUser(pointsBalance: number): TestContext {
@@ -117,9 +124,24 @@ function mockDelivery(baseFileName = 'route-test-deck') {
     previewHtml: '<!doctype html><title>stub preview</title>',
     message: 'stub deck generated',
     checks: { slideCount: 3 },
-    spec: { language: 'en-US' },
+    spec: mockSpec(),
     responseLanguage: 'en-US',
     modelEnhanced: false,
+  };
+}
+
+function mockSpec() {
+  return {
+    title: 'Route test deck',
+    language: 'en-US' as const,
+    scenario: 'product' as const,
+    templatePack: { id: 'product-system' as const, name: 'Product', rhythm: 'clear', proofPattern: 'proof', preferredTypes: ['content' as const] },
+    theme: { id: 'enterprise-stable' as const, style: 'stable', primaryColor: '123456', accentColor: '654321', backgroundColor: 'FFFFFF', textColor: '111111', fontFamily: 'Arial' },
+    slides: [
+      { type: 'cover' as const, title: 'Original cover', subtitle: 'Original cover subtitle', bullets: ['cover point'], speakerNotes: 'cover notes' },
+      { type: 'content' as const, title: 'Selected content', subtitle: 'Original selected subtitle', bullets: ['selected point', 'unchanged second'], speakerNotes: 'selected notes', visualIntent: 'original visual' },
+      { type: 'closing' as const, title: 'Original closing', subtitle: 'Original closing subtitle', bullets: ['closing point'], speakerNotes: 'closing notes' },
+    ],
   };
 }
 
@@ -134,12 +156,28 @@ async function postPptAgent(baseUrl: string, ctx: Pick<TestContext, 'projectId'>
   });
 }
 
+async function postRevision(baseUrl: string, input: { projectId: string; artifactId: string; authHeader?: string; revisionId?: string; slideId?: string; instruction?: string }) {
+  return await fetch(`${baseUrl}/api/projects/${encodeURIComponent(input.projectId)}/ppt-artifacts/${encodeURIComponent(input.artifactId)}/revise`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(input.authHeader ? { Authorization: input.authHeader } : {}) },
+    body: JSON.stringify({ revisionId: input.revisionId, slideId: input.slideId, instruction: input.instruction }),
+  });
+}
+
+async function postRollback(baseUrl: string, input: { projectId: string; artifactId: string; revisionId: string; authHeader?: string }) {
+  return await fetch(`${baseUrl}/api/projects/${encodeURIComponent(input.projectId)}/ppt-artifacts/${encodeURIComponent(input.artifactId)}/revisions/${encodeURIComponent(input.revisionId)}/rollback`, {
+    method: 'POST',
+    headers: input.authHeader ? { Authorization: input.authHeader } : {},
+  });
+}
+
 describe('POST /api/projects/:id/ppt-agent route guards', () => {
   let server: http.Server | null = null;
   let baseUrl = '';
 
   beforeEach(async () => {
     pptAgentMock.createPptAgentDelivery.mockReset();
+    pptAgentMock.createPptAgentRevisionDelivery.mockReset();
     const started = (await startServer({ port: 0, returnServer: true })) as {
       url: string;
       server: http.Server;
@@ -212,6 +250,8 @@ describe('POST /api/projects/:id/ppt-agent route guards', () => {
     expect(body.slideCount).toBe(3);
     expect(body.files?.pptx?.name).toBe('route-test-deck.pptx');
     expect(body.files?.preview?.name).toBe('route-test-deck-preview.html');
+    expect(body.artifact?.id).toMatch(/^ppt_/);
+    expect(body.artifact?.revisionId).toMatch(/^av_/);
     expect(projectFiles(ctx.projectId)).toEqual([
       'route-test-deck-preview.html',
       'route-test-deck.pptx',
@@ -233,6 +273,136 @@ describe('POST /api/projects/:id/ppt-agent route guards', () => {
       language: 'en-US',
     });
     expect(userBalance(ctx.userId)).toBe(13);
+    const revisions = artifactVersions(ctx.projectId, body.artifact!.id!);
+    expect(revisions).toHaveLength(1);
+    expect(JSON.parse(revisions[0]!.snapshotJson)).toMatchObject({
+      artifactId: body.artifact!.id,
+      pptxFile: 'route-test-deck.pptx',
+      previewFile: 'route-test-deck-preview.html',
+      slideIds: [`${body.artifact!.id}:slide:1`, `${body.artifact!.id}:slide:2`, `${body.artifact!.id}:slide:3`],
+    });
+  });
+
+  it('keeps project ownership, validation, and billing guards for revision requests', async () => {
+    const owner = seedProjectWithUser(20);
+    const other = seedProjectWithUser(20);
+    seedAiConfig(7);
+    pptAgentMock.createPptAgentDelivery.mockResolvedValueOnce(mockDelivery());
+    const initial = await postPptAgent(baseUrl, owner);
+    const artifact = ((await initial.json()) as { artifact: { id: string; revisionId: string } }).artifact;
+    const snapshot = JSON.parse(artifactVersions(owner.projectId, artifact.id)[0]!.snapshotJson) as { slideIds: string[] };
+
+    const unauthorized = await postRevision(baseUrl, { projectId: owner.projectId, artifactId: artifact.id, revisionId: artifact.revisionId, slideId: snapshot.slideIds[1]!, instruction: 'Make it clearer.' });
+    expect(unauthorized.status).toBe(401);
+    const crossOwner = await postRevision(baseUrl, { projectId: owner.projectId, artifactId: artifact.id, authHeader: other.authHeader, revisionId: artifact.revisionId, slideId: snapshot.slideIds[1]!, instruction: 'Make it clearer.' });
+    expect(crossOwner.status).toBe(404);
+    const missingProject = await postRevision(baseUrl, { projectId: compactId('missing'), artifactId: artifact.id, authHeader: owner.authHeader, revisionId: artifact.revisionId, slideId: snapshot.slideIds[1]!, instruction: 'Make it clearer.' });
+    expect(missingProject.status).toBe(404);
+    const malformed = await postRevision(baseUrl, { projectId: owner.projectId, artifactId: artifact.id, authHeader: owner.authHeader, revisionId: artifact.revisionId, slideId: snapshot.slideIds[1]! });
+    expect(malformed.status).toBe(400);
+    expect(pptAgentMock.createPptAgentRevisionDelivery).not.toHaveBeenCalled();
+  });
+
+  it('revises one slide, persists a fresh snapshot, and charges one complete-generation cost', async () => {
+    const ctx = seedProjectWithUser(30);
+    seedAiConfig(7);
+    pptAgentMock.createPptAgentDelivery.mockResolvedValueOnce(mockDelivery());
+    const initial = await postPptAgent(baseUrl, ctx);
+    const artifact = ((await initial.json()) as { artifact: { id: string; revisionId: string } }).artifact;
+    const originalSnapshot = JSON.parse(artifactVersions(ctx.projectId, artifact.id)[0]!.snapshotJson) as { slideIds: string[]; spec: { slides: unknown[] } };
+    pptAgentMock.createPptAgentRevisionDelivery.mockImplementationOnce(async ({ spec }: { spec: ReturnType<typeof mockSpec> }) => ({ ...mockDelivery('revised-deck'), spec }));
+
+    const response = await postRevision(baseUrl, { projectId: ctx.projectId, artifactId: artifact.id, authHeader: ctx.authHeader, revisionId: artifact.revisionId, slideId: originalSnapshot.slideIds[1]!, instruction: 'Emphasize the practical next action.' });
+    const body = (await response.json()) as { artifact: { revisionId: string }; files: { pptx: { name: string }; preview: { name: string } } };
+
+    expect(response.status).toBe(200);
+    expect(body.files.pptx.name).toBe('revised-deck.pptx');
+    expect(body.files.preview.name).toBe('revised-deck-preview.html');
+    expect(consumeTransactions(ctx.userId)).toHaveLength(2);
+    expect(userBalance(ctx.userId)).toBe(16);
+    const revisions = artifactVersions(ctx.projectId, artifact.id);
+    expect(revisions).toHaveLength(2);
+    const revisedSnapshot = JSON.parse(revisions[1]!.snapshotJson) as { slideIds: string[]; spec: { slides: unknown[] } };
+    expect(revisedSnapshot.slideIds).toEqual(originalSnapshot.slideIds);
+    expect(revisedSnapshot.spec.slides[0]).toEqual(originalSnapshot.spec.slides[0]);
+    expect(revisedSnapshot.spec.slides[2]).toEqual(originalSnapshot.spec.slides[2]);
+    expect(revisedSnapshot.spec.slides[1]).not.toEqual(originalSnapshot.spec.slides[1]);
+  });
+
+  it('does not create revision files, versions, or a charge when revision preflight fails', async () => {
+    const ctx = seedProjectWithUser(20);
+    seedAiConfig(7);
+    pptAgentMock.createPptAgentDelivery.mockResolvedValueOnce(mockDelivery());
+    const initial = await postPptAgent(baseUrl, ctx);
+    const artifact = ((await initial.json()) as { artifact: { id: string; revisionId: string } }).artifact;
+    const snapshot = JSON.parse(artifactVersions(ctx.projectId, artifact.id)[0]!.snapshotJson) as { slideIds: string[] };
+    getDb().prepare(`UPDATE users SET points_balance = 3 WHERE id = ?`).run(ctx.userId);
+
+    const response = await postRevision(baseUrl, { projectId: ctx.projectId, artifactId: artifact.id, authHeader: ctx.authHeader, revisionId: artifact.revisionId, slideId: snapshot.slideIds[1]!, instruction: 'Update this page.' });
+
+    expect(response.status).toBe(402);
+    expect(projectFiles(ctx.projectId)).toEqual(['route-test-deck-preview.html', 'route-test-deck.pptx']);
+    expect(artifactVersions(ctx.projectId, artifact.id)).toHaveLength(1);
+    expect(consumeTransactions(ctx.userId)).toHaveLength(1);
+    expect(pptAgentMock.createPptAgentRevisionDelivery).not.toHaveBeenCalled();
+  });
+
+  it('cleans revision files and does not charge when revision snapshot persistence fails', async () => {
+    const ctx = seedProjectWithUser(20);
+    seedAiConfig(7);
+    pptAgentMock.createPptAgentDelivery.mockResolvedValueOnce(mockDelivery());
+    const initial = await postPptAgent(baseUrl, ctx);
+    const artifact = ((await initial.json()) as { artifact: { id: string; revisionId: string } }).artifact;
+    const snapshot = JSON.parse(artifactVersions(ctx.projectId, artifact.id)[0]!.snapshotJson) as { slideIds: string[] };
+    pptAgentMock.createPptAgentRevisionDelivery.mockImplementationOnce(async ({ spec }: { spec: ReturnType<typeof mockSpec> }) => {
+      (spec as ReturnType<typeof mockSpec> & { self?: unknown }).self = spec;
+      return { ...mockDelivery('snapshot-failure-deck'), spec };
+    });
+
+    const response = await postRevision(baseUrl, { projectId: ctx.projectId, artifactId: artifact.id, authHeader: ctx.authHeader, revisionId: artifact.revisionId, slideId: snapshot.slideIds[1]!, instruction: 'Update this page.' });
+
+    expect(response.status).toBe(500);
+    expect(projectFiles(ctx.projectId)).toEqual(['route-test-deck-preview.html', 'route-test-deck.pptx']);
+    expect(artifactVersions(ctx.projectId, artifact.id)).toHaveLength(1);
+    expect(consumeTransactions(ctx.userId)).toHaveLength(1);
+  });
+
+  it('cleans the revision files and newly created version when post-write consumption races', async () => {
+    const ctx = seedProjectWithUser(14);
+    seedAiConfig(7);
+    pptAgentMock.createPptAgentDelivery.mockResolvedValueOnce(mockDelivery());
+    const initial = await postPptAgent(baseUrl, ctx);
+    const artifact = ((await initial.json()) as { artifact: { id: string; revisionId: string } }).artifact;
+    const snapshot = JSON.parse(artifactVersions(ctx.projectId, artifact.id)[0]!.snapshotJson) as { slideIds: string[] };
+    pptAgentMock.createPptAgentRevisionDelivery.mockImplementationOnce(async ({ spec }: { spec: ReturnType<typeof mockSpec> }) => {
+      getDb().prepare(`UPDATE users SET points_balance = 0 WHERE id = ?`).run(ctx.userId);
+      return { ...mockDelivery('consume-race-revision'), spec };
+    });
+
+    const response = await postRevision(baseUrl, { projectId: ctx.projectId, artifactId: artifact.id, authHeader: ctx.authHeader, revisionId: artifact.revisionId, slideId: snapshot.slideIds[1]!, instruction: 'Update this page.' });
+
+    expect(response.status).toBe(402);
+    expect(projectFiles(ctx.projectId)).toEqual(['route-test-deck-preview.html', 'route-test-deck.pptx']);
+    expect(artifactVersions(ctx.projectId, artifact.id)).toHaveLength(1);
+    expect(consumeTransactions(ctx.userId)).toHaveLength(1);
+    expect(userBalance(ctx.userId)).toBe(0);
+  });
+
+  it('lists project-owned revisions and rolls back by appending an uncharged snapshot version', async () => {
+    const ctx = seedProjectWithUser(20);
+    seedAiConfig(7);
+    pptAgentMock.createPptAgentDelivery.mockResolvedValueOnce(mockDelivery());
+    const initial = await postPptAgent(baseUrl, ctx);
+    const artifact = ((await initial.json()) as { artifact: { id: string; revisionId: string } }).artifact;
+    const list = await fetch(`${baseUrl}/api/projects/${encodeURIComponent(ctx.projectId)}/ppt-artifacts/${encodeURIComponent(artifact.id)}/revisions`, { headers: { Authorization: ctx.authHeader } });
+    expect(list.status).toBe(200);
+    await expect(list.json()).resolves.toMatchObject({ ok: true, revisions: [{ id: artifact.revisionId }] });
+
+    const rollback = await postRollback(baseUrl, { projectId: ctx.projectId, artifactId: artifact.id, revisionId: artifact.revisionId, authHeader: ctx.authHeader });
+    expect(rollback.status).toBe(200);
+    expect(artifactVersions(ctx.projectId, artifact.id)).toHaveLength(2);
+    expect(consumeTransactions(ctx.userId)).toHaveLength(1);
+    expect(pptAgentMock.createPptAgentRevisionDelivery).not.toHaveBeenCalled();
   });
 
   it('returns insufficient points without generating, writing files, or charging', async () => {

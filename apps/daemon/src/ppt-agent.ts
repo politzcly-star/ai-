@@ -613,6 +613,25 @@ export async function createPptAgentDelivery(input: {
   };
 }
 
+export async function createPptAgentRevisionDelivery(input: { spec: SlideSpec }): Promise<PptAgentDelivery> {
+  const spec = input.spec;
+  validateRecoveredSlideSpec(spec);
+  const pptxBuffer = await renderRecoveredPptx(spec);
+  const previewHtml = renderRecoveredPreview(spec);
+  const checks = await recoveredVisualCheck(spec, pptxBuffer, previewHtml);
+  const baseFileName = `${recoveredSlugify(spec.title, spec.language === 'zh-CN' ? 'taolong-ai-ppt' : 'taolong-ai-deck')}-revision`;
+  return {
+    spec,
+    pptxBuffer,
+    previewHtml,
+    baseFileName,
+    responseLanguage: spec.language,
+    message: spec.language === 'zh-CN' ? '已完成所选页面修订。' : 'The selected slide has been revised.',
+    modelEnhanced: false,
+    checks,
+  };
+}
+
 export function classifyIntent(prompt: string): { isPpt: boolean } {
   const text = prompt.toLowerCase();
   return {
