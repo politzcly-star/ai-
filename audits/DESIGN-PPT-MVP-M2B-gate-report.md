@@ -62,8 +62,13 @@ scoped delete helper.
 
 ## Review and decision
 
-- Luna review: pending parent-owned independent review, per parent direction.
-- Parent Go/No-Go: pending.
+- Luna review: GO after read-only verification of the exact worktree and
+  `c89ffb2..ca32fdf`. No P0/P1 finding. It confirmed provider-backed selected
+  slide replacement, stable IDs and unselected-object preservation, restored
+  legacy error strings, same-price billing/cleanup, ownership isolation,
+  rollback-without-charge/model, and no schema change.
+- Parent Go/No-Go: GO. M2B is accepted. M3 may consume only the project-owned
+  PPT revision API; it must not expose generic artifact routes.
 
 ## Skipped checks and residual risk
 
