@@ -14,6 +14,7 @@ const fetchLiveArtifacts = vi.fn();
 const fetchSkill = vi.fn();
 const fetchDesignSystem = vi.fn();
 const getTemplate = vi.fn();
+const listProjectDrafts = vi.fn();
 const fetchChatRunStatus = vi.fn();
 const listActiveChatRuns = vi.fn();
 const reattachDaemonRun = vi.fn();
@@ -64,6 +65,7 @@ vi.mock('../../src/state/projects', () => ({
   getTemplate: (...args: unknown[]) => getTemplate(...args),
   listConversations: (...args: unknown[]) => listConversations(...args),
   listMessages: (...args: unknown[]) => listMessages(...args),
+  listProjectDrafts: (...args: unknown[]) => listProjectDrafts(...args),
   loadTabs: (...args: unknown[]) => loadTabs(...args),
   patchConversation: (...args: unknown[]) => patchConversation(...args),
   patchProject: (...args: unknown[]) => patchProject(...args),
@@ -102,6 +104,7 @@ describe('ProjectView daemon cleanup', () => {
     let seenSignal: { aborted: boolean } | null = null;
 
     listConversations.mockResolvedValue([{ id: 'conv-1', title: 'Conversation' }]);
+    listProjectDrafts.mockResolvedValue([]);
     listMessages.mockResolvedValue([
       {
         id: 'msg-1',
@@ -142,7 +145,7 @@ describe('ProjectView daemon cleanup', () => {
         agents={[{ id: 'agent-1', name: 'OpenCode', models: [] } as never]}
         skills={[]}
         designSystems={[]}
-        daemonLive
+        daemonLive={true}
         onModeChange={() => {}}
         onAgentChange={() => {}}
         onAgentModelChange={() => {}}
