@@ -1,8 +1,8 @@
 # Gate Report: DESIGN-PPT-MVP-O1A
 
-Task: `DESIGN-PPT-MVP-O1A`  
-Branch: `feature/design-mvp-ppt`  
-Base: `30a8bc5d7cc2ff4b32acef3c12675b82677936a0`  
+Task: `DESIGN-PPT-MVP-O1A`
+Branch: `feature/design-mvp-ppt`
+Base: `30a8bc5d7cc2ff4b32acef3c12675b82677936a0`
 Implementation commits: `fc75112`, `7e2fd37`
 
 ## Scope Gate — PASS
