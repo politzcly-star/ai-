@@ -575,7 +575,7 @@ export function reconcileIncompleteAgentRuns(db: SqliteDb, now: number): number 
   for (const run of incomplete) {
     const id = String(run.id);
     const sequence = Number((db.prepare(`SELECT COALESCE(MAX(sequence), 0) + 1 AS sequence FROM agent_run_events WHERE run_id = ?`).get(id) as DbRow).sequence);
-    if (appendAgentRunEvent(db, { runId: id, sequence, timestamp: now, stage: 'failed', kind: 'failed', status: 'interrupted' })) count += 1;
+    if (appendAgentRunEvent(db, { runId: id, sequence, timestamp: now, stage: 'interrupted', kind: 'interrupted', status: 'interrupted' })) count += 1;
   }
   return count;
 }

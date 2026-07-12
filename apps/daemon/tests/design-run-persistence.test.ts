@@ -51,7 +51,7 @@ describe('persisted Design Run store', () => {
     expect(recreated.reconcile()).toBe(1);
     expect(recreated.reconcile()).toBe(0);
     expect(getAgentRun(db, incomplete.run.id)?.status).toBe('interrupted');
-    expect(recreated.get(incomplete.run.id)?.events.at(-1)).toMatchObject({ stage: 'failed', kind: 'failed', sequence: 2 });
+    expect(recreated.get(incomplete.run.id)?.events.at(-1)).toMatchObject({ stage: 'interrupted', kind: 'interrupted', sequence: 2 });
     expect(getAgentRun(db, completed.run.id)?.status).toBe('completed');
     expect(recreated.get(completed.run.id)?.events).toHaveLength(2);
   });

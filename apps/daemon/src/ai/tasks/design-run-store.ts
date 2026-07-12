@@ -14,9 +14,9 @@ import {
 
 export type DesignRunStage =
   | 'created' | 'brief_analyzed' | 'outline_planned' | 'slides_planned'
-  | 'rendered' | 'quality_checked' | 'persisted' | 'completed' | 'failed' | 'cancelled';
+  | 'rendered' | 'quality_checked' | 'persisted' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
 export type DesignRunStatus = AgentRunStatus;
-export type DesignRunEventKind = 'started' | 'completed' | 'failed' | 'cancelled';
+export type DesignRunEventKind = 'started' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
 
 // This intentionally contains no provider, prompt, artifact, or error payload.
 export interface WorkflowEvent {
@@ -130,6 +130,7 @@ function statusFor(event: WorkflowEvent, current: DesignRunStatus): DesignRunSta
   if (event.stage === 'completed') return 'completed';
   if (event.stage === 'failed') return 'failed';
   if (event.stage === 'cancelled') return 'cancelled';
+  if (event.stage === 'interrupted') return 'interrupted';
   return current === 'created' ? 'running' : current;
 }
 
