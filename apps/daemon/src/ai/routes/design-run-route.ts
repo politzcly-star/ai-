@@ -4,7 +4,13 @@ import { getAuthContext } from '../../auth-routes.js';
 import { getProject, type SqliteDb } from '../../db.js';
 import { createDisabledLangfuseAuditSink, createStructuredJsonAuditSink } from '../shared/audit/audit-event.js';
 import type { PptDesignRunService } from '../services/ppt-design-run-service.js';
-import { createDesignRunStore, type DesignRun, type DesignRunStore, type WorkflowEvent } from '../tasks/design-run-store.js';
+import {
+  createDesignRunStore,
+  type DesignRun,
+  type DesignRunStore,
+  type InputRejectionReason,
+  type WorkflowEvent,
+} from '../tasks/design-run-store.js';
 
 type SendApiError = (res: Response, status: number, code: string, message: string, init?: Record<string, unknown>) => Response;
 
@@ -20,15 +26,31 @@ export function registerDesignRunRoute(app: Express, deps: RegisterDesignRunRout
     auditSinks: [createStructuredJsonAuditSink(), createDisabledLangfuseAuditSink()],
   });
   store.reconcile();
-  store.cleanupTerminal();
 
   app.post('/api/projects/:id/design-runs', (req, res) => {
     const owner = requireProjectOwner(req, res, deps.db);
     if (!owner) return;
-    const input = parseGenerateInput(req.body);
-    if (!input) return deps.sendApiError(res, 400, 'BAD_REQUEST', 'agentId, action, and prompt are required.');
-
     const requestedTraceId = parseTraceId(req.get('x-trace-id'));
+    const parsed = parseGenerateInput(req.body);
+    if (parsed.ok === false) {
+      const rejected = store.createRejectedInput({
+        projectId: req.params.id,
+        userId: owner.user.userId,
+        ...(parsed.ticketId ? { ticketId: parsed.ticketId } : {}),
+        ...(requestedTraceId ? { traceId: requestedTraceId } : {}),
+        reason: parsed.reason,
+        promptChars: parsed.promptChars,
+        promptBytes: parsed.promptBytes,
+      });
+      res.setHeader('X-Trace-Id', rejected.run.traceId);
+      return res.status(400).json({
+        error: { code: 'BAD_REQUEST', message: 'Unsupported Design Run input.' },
+        runId: rejected.run.id,
+        ticketId: rejected.run.ticketId,
+        traceId: rejected.run.traceId,
+      });
+    }
+    const input = parsed.input;
     const created = store.create({
       projectId: req.params.id,
       userId: owner.user.userId,
@@ -225,16 +247,42 @@ function requireRunOwner(req: Request, res: Response, store: DesignRunStore): De
   return run;
 }
 
-function parseGenerateInput(value: unknown): { prompt: string; ticketId?: string } | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+type GenerateInputParseResult =
+  | { ok: true; input: { prompt: string; ticketId?: string } }
+  | {
+      ok: false;
+      reason: InputRejectionReason;
+      promptChars: number;
+      promptBytes: number;
+      ticketId?: string;
+    };
+
+function parseGenerateInput(value: unknown): GenerateInputParseResult {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return { ok: false, reason: 'unsupported_input', promptChars: 0, promptBytes: 0 };
+  }
   const input = value as Record<string, unknown>;
   const keys = Object.keys(input);
-  if ((keys.length !== 3 && keys.length !== 4) || input.agentId !== 'ppt' || input.action !== 'generate' || typeof input.prompt !== 'string') return null;
-  if (keys.some((key) => key !== 'agentId' && key !== 'action' && key !== 'prompt' && key !== 'ticketId')) return null;
-  if (input.ticketId !== undefined && (typeof input.ticketId !== 'string' || !input.ticketId.trim())) return null;
-  const prompt = input.prompt.trim();
-  if (!prompt || prompt.length > 20_000 || Buffer.byteLength(prompt, 'utf8') > 64 * 1024) return null;
-  return { prompt, ...(typeof input.ticketId === 'string' ? { ticketId: input.ticketId.trim() } : {}) };
+  const ticketId = typeof input.ticketId === 'string' && input.ticketId.trim() ? input.ticketId.trim() : undefined;
+  const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : '';
+  const promptChars = prompt.length;
+  const promptBytes = Buffer.byteLength(prompt, 'utf8');
+  const reject = (reason: InputRejectionReason): GenerateInputParseResult => ({
+    ok: false, reason, promptChars, promptBytes, ...(ticketId ? { ticketId } : {}),
+  });
+  if (keys.includes('attachments')) return reject('attachments_not_supported');
+  if (
+    (keys.length !== 3 && keys.length !== 4)
+    || input.agentId !== 'ppt'
+    || input.action !== 'generate'
+    || typeof input.prompt !== 'string'
+    || keys.some((key) => key !== 'agentId' && key !== 'action' && key !== 'prompt' && key !== 'ticketId')
+    || (input.ticketId !== undefined && ticketId === undefined)
+  ) return reject('unsupported_input');
+  if (!prompt) return reject('empty_prompt');
+  if (promptChars > 20_000) return reject('prompt_chars_exceeded');
+  if (promptBytes > 64 * 1024) return reject('prompt_bytes_exceeded');
+  return { ok: true, input: { prompt, ...(ticketId ? { ticketId } : {}) } };
 }
 
 function parseTraceId(value: string | undefined): string | null {

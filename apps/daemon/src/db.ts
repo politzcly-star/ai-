@@ -549,6 +549,7 @@ export function upgradeAgentRunAuditSchema(db: SqliteDb): void {
 }
 
 export type AgentRunStatus = 'created' | 'running' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
+export type AgentRunRejectionScope = 'user' | 'project' | 'input';
 export type AgentRunRow = {
   id: string;
   agentId: string;
@@ -558,7 +559,7 @@ export type AgentRunRow = {
   ticketId: string;
   traceId: string;
   status: AgentRunStatus;
-  rejectionScope: 'user' | 'project' | null;
+  rejectionScope: AgentRunRejectionScope | null;
   cancelRequested: boolean;
   persistenceStarted: boolean;
   createdAt: number;
@@ -580,7 +581,9 @@ function normalizeAgentRun(row: DbRow): AgentRunRow {
   return {
     id: String(row.id), agentId: String(row.agent_id), projectId: String(row.project_id), userId: String(row.user_id),
     action: String(row.action), ticketId: String(row.ticket_id), traceId: String(row.trace_id), status: row.status as AgentRunStatus,
-    rejectionScope: row.rejection_scope === 'user' || row.rejection_scope === 'project' ? row.rejection_scope : null,
+    rejectionScope: row.rejection_scope === 'user' || row.rejection_scope === 'project' || row.rejection_scope === 'input'
+      ? row.rejection_scope
+      : null,
     cancelRequested: Boolean(row.cancel_requested), persistenceStarted: Boolean(row.persistence_started),
     createdAt: Number(row.created_at), updatedAt: Number(row.updated_at), completedAt: row.completed_at == null ? null : Number(row.completed_at),
   };
@@ -589,7 +592,7 @@ function normalizeAgentRun(row: DbRow): AgentRunRow {
 export function createOrGetAgentRun(
   db: SqliteDb,
   input: Omit<AgentRunRow, 'status' | 'rejectionScope' | 'cancelRequested' | 'persistenceStarted' | 'updatedAt' | 'completedAt'>,
-): { run: AgentRunRow; created: boolean; rejection: 'user' | 'project' | null } {
+): { run: AgentRunRow; created: boolean; rejection: AgentRunRejectionScope | null } {
   const transaction = db.transaction(() => {
     const existing = db.prepare(`SELECT * FROM agent_runs WHERE agent_id = ? AND project_id = ? AND action = ? AND ticket_id = ?`)
       .get(input.agentId, input.projectId, input.action, input.ticketId) as DbRow | undefined;
@@ -629,6 +632,28 @@ export function createOrGetAgentRun(
     return { run: getAgentRun(db, input.id)!, created: true, rejection };
   });
   return transaction.immediate();
+}
+
+export function createOrGetRejectedAgentRun(
+  db: SqliteDb,
+  input: Omit<AgentRunRow, 'status' | 'rejectionScope' | 'cancelRequested' | 'persistenceStarted' | 'updatedAt' | 'completedAt'>,
+): { run: AgentRunRow; created: boolean; rejection: AgentRunRejectionScope | null } {
+  return db.transaction(() => {
+    const existing = db.prepare(`SELECT * FROM agent_runs
+      WHERE agent_id = ? AND project_id = ? AND action = ? AND ticket_id = ?`)
+      .get(input.agentId, input.projectId, input.action, input.ticketId) as DbRow | undefined;
+    if (existing) {
+      const run = normalizeAgentRun(existing);
+      return { run, created: false, rejection: run.rejectionScope };
+    }
+    db.prepare(`INSERT INTO agent_runs
+      (id, agent_id, project_id, user_id, action, ticket_id, trace_id, status, rejection_scope, created_at, updated_at, completed_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'failed', 'input', ?, ?, ?)`).run(
+      input.id, input.agentId, input.projectId, input.userId, input.action, input.ticketId,
+      input.traceId, input.createdAt, input.createdAt, input.createdAt,
+    );
+    return { run: getAgentRun(db, input.id)!, created: true, rejection: 'input' as const };
+  }).immediate();
 }
 
 export function getAgentRun(db: SqliteDb, runId: string): AgentRunRow | null {

@@ -174,19 +174,30 @@ describe('Design Run v1 PPT route', () => {
   it('rejects unsupported design-run inputs before business work', async () => {
     const ctx = seedProjectWithUser(20);
     seedAiConfig();
-    for (const body of [
-      { agentId: 'image', action: 'generate', prompt: 'deck' },
-      { agentId: 'ppt', action: 'revise', prompt: 'deck' },
-      { agentId: 'ppt', action: 'generate', prompt: ' ' },
-      { agentId: 'ppt', action: 'generate', prompt: 'deck', extra: true },
-      { agentId: 'ppt', action: 'generate', prompt: 'deck', attachments: [] },
-      { agentId: 'ppt', action: 'generate', prompt: 'x'.repeat(20_001) },
+    for (const [body, reason, rawPrompt] of [
+      [{ agentId: 'image', action: 'generate', prompt: 'deck' }, 'unsupported_input', 'deck'],
+      [{ agentId: 'ppt', action: 'revise', prompt: 'deck' }, 'unsupported_input', 'deck'],
+      [{ agentId: 'ppt', action: 'generate', prompt: ' ' }, 'empty_prompt', ' '],
+      [{ agentId: 'ppt', action: 'generate', prompt: 'deck', extra: true }, 'unsupported_input', 'deck'],
+      [{ agentId: 'ppt', action: 'generate', prompt: 'raw attachment prompt', attachments: [] }, 'attachments_not_supported', 'raw attachment prompt'],
+      [{ agentId: 'ppt', action: 'generate', prompt: 'x'.repeat(20_001) }, 'prompt_chars_exceeded', 'x'.repeat(20_001)],
     ]) {
       const response = await startRun(baseUrl, ctx, body);
       expect(response.status).toBe(400);
-      await expect(response.json()).resolves.toMatchObject({ error: { code: 'BAD_REQUEST' } });
+      const rejected = await response.json() as { runId: string; traceId: string };
+      expect(rejected).toMatchObject({ runId: expect.any(String), traceId: expect.any(String) });
+      const audit = listAgentRunAuditEvents(getDb(), rejected.runId);
+      expect(audit).toEqual([expect.objectContaining({
+        category: 'boundary',
+        eventName: 'boundary.input.rejected',
+        decision: 'rejected',
+        metadata: expect.objectContaining({ reason }),
+      })]);
+      if (rawPrompt.trim()) expect(JSON.stringify(audit)).not.toContain(rawPrompt);
     }
     expect(pptAgentMock.createPptAgentDelivery).not.toHaveBeenCalled();
+    expect(revisionCount(ctx.projectId)).toBe(0);
+    expect(consumes(ctx.userId)).toEqual([]);
   });
 
   it('replays one monotonic safe event sequence without rerunning generation and persists one charged initial revision', async () => {

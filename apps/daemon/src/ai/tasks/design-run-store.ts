@@ -6,6 +6,7 @@ import {
   appendAgentRunEvent,
   beginAgentRunPersistence,
   createOrGetAgentRun,
+  createOrGetRejectedAgentRun,
   deleteTerminalAgentRunsBefore,
   getAgentRun,
   getAgentRunByTicket,
@@ -13,6 +14,7 @@ import {
   reconcileIncompleteAgentRuns,
   requestAgentRunCancel,
   type AgentRunStatus,
+  type AgentRunRejectionScope,
   type SqliteDb,
 } from '../../db.js';
 import {
@@ -45,7 +47,7 @@ export interface DesignRun {
   ticketId: string;
   traceId: string;
   status: DesignRunStatus;
-  rejection: 'user' | 'project' | null;
+  rejection: AgentRunRejectionScope | null;
   readonly events: readonly WorkflowEvent[];
   readonly cancelRequested: boolean;
   readonly persistenceStarted: boolean;
@@ -56,12 +58,28 @@ export type DesignRunAuditDraft = Omit<AuditEventDraft, 'runId' | 'traceId' | 's
   timestamp?: number;
 };
 
+export type InputRejectionReason =
+  | 'empty_prompt'
+  | 'prompt_chars_exceeded'
+  | 'prompt_bytes_exceeded'
+  | 'attachments_not_supported'
+  | 'unsupported_input';
+
 export interface DesignRunStore {
   create(input: { projectId: string; userId: string; agentId: 'ppt'; action: 'generate'; ticketId?: string; traceId?: string }): {
     run: DesignRun;
     created: boolean;
-    rejection: 'user' | 'project' | null;
+    rejection: AgentRunRejectionScope | null;
   };
+  createRejectedInput(input: {
+    projectId: string;
+    userId: string;
+    ticketId?: string;
+    traceId?: string;
+    reason: InputRejectionReason;
+    promptChars: number;
+    promptBytes: number;
+  }): { run: DesignRun; created: boolean; rejection: AgentRunRejectionScope | null };
   get(runId: string): DesignRun | null;
   getByTicket(input: { projectId: string; ticketId: string }): DesignRun | null;
   append(runId: string, draft: { stage: DesignRunStage; kind: DesignRunEventKind }): WorkflowEvent;
@@ -120,6 +138,32 @@ export function createDesignRunStore(
           eventName: 'lifecycle.created',
           decision: 'completed',
           metadata: { agentId: input.agentId, action: input.action },
+        });
+      }
+      return { run: snapshot(db, result.run.id), created: result.created, rejection: result.rejection };
+    },
+
+    createRejectedInput(input) {
+      const result = createOrGetRejectedAgentRun(db, {
+        id: createId('dr', 20),
+        agentId: 'ppt',
+        projectId: input.projectId,
+        userId: input.userId,
+        action: 'generate',
+        ticketId: input.ticketId ?? createId('dt', 20),
+        traceId: input.traceId ?? createId('tr', 20),
+        createdAt: timestamp(),
+      });
+      if (result.created) {
+        appendAudit(result.run.id, {
+          category: 'boundary',
+          eventName: 'boundary.input.rejected',
+          decision: 'rejected',
+          metadata: {
+            reason: input.reason,
+            promptChars: input.promptChars,
+            promptBytes: input.promptBytes,
+          },
         });
       }
       return { run: snapshot(db, result.run.id), created: result.created, rejection: result.rejection };
