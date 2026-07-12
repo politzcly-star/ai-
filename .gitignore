@@ -79,6 +79,9 @@ uploads/
 storage/
 data/
 artifacts/
+# Frontend source modules, not daemon runtime artifact output.
+!apps/web/src/artifacts/
+!apps/web/src/artifacts/*.ts
 docker-images/
 *.local.*
 evals/ppt-agent/.artifacts/
