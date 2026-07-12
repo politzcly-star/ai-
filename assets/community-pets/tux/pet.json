@@ -1,7 +1,7 @@
 {
   "id": "tux",
-  "displayName": "Tux",
-  "description": "A tiny pixel-adjacent Linux mascot penguin for calm coding sessions.",
+  "displayName": "企鹅豆豆",
+  "description": "像素风企鹅伙伴，适合冷静陪伴每次创作。",
   "spritesheetPath": "spritesheet.webp",
   "author": "seymour",
   "tags": [],

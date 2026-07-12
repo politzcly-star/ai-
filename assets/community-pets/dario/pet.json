@@ -1,7 +1,7 @@
 {
   "id": "dario",
-  "displayName": "Dario",
-  "description": "A tiny frustrated Codex pet inspired by Dario, CEO of Anthropic, with curly dark hair, black glasses, furrowed brow, and skeptical grimace.",
+  "displayName": "达理",
+  "description": "有点较真的小助手，适合帮你盯住创作细节。",
   "spritesheetPath": "spritesheet.webp",
   "author": "user-6bb09cf5",
   "tags": [

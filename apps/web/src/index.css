@@ -1986,6 +1986,23 @@ code {
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
+
+.check-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 24px;
+  color: var(--text);
+}
+
+.check-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
 .settings-content {
   min-width: 0;
   min-height: 0;
@@ -10670,7 +10687,7 @@ button.ghost.mcp-copy-btn:hover:not(:disabled) {
 }
 .deploy-result-block.protected,
 .deploy-result-block.failed {
-  border-color: color-mix(in srgb, #c96442 38%, var(--border));
+  border-color: color-mix(in srgb, #ff6107 38%, var(--border));
 }
 .deploy-result-summary {
   display: flex;
@@ -10721,8 +10738,8 @@ button.ghost.mcp-copy-btn:hover:not(:disabled) {
 .deploy-result-link-state.protected,
 .deploy-result-link-state.failed {
   color: #a34828;
-  background: color-mix(in srgb, #c96442 14%, transparent);
-  border: 1px solid color-mix(in srgb, #c96442 30%, var(--border));
+  background: color-mix(in srgb, #ff6107 14%, transparent);
+  border: 1px solid color-mix(in srgb, #ff6107 30%, var(--border));
 }
 .deploy-result-label {
   font-size: 12px;
@@ -11371,9 +11388,9 @@ button.ghost.mcp-copy-btn:hover:not(:disabled) {
 .qf-card:hover { border-color: var(--border-strong); }
 .qf-card:active { transform: translateY(1px); }
 .qf-card-on {
-  border-color: var(--accent, #c96442);
-  background: color-mix(in oklch, var(--accent, #c96442) 4%, var(--bg));
-  box-shadow: 0 0 0 1px var(--accent, #c96442) inset;
+  border-color: var(--accent, #ff6107);
+  background: color-mix(in oklch, var(--accent, #ff6107) 4%, var(--bg));
+  box-shadow: 0 0 0 1px var(--accent, #ff6107) inset;
 }
 .qf-card-disabled { cursor: not-allowed; opacity: 0.6; }
 .qf-card-head {
@@ -11395,7 +11412,7 @@ button.ghost.mcp-copy-btn:hover:not(:disabled) {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   padding: 2px 6px;
-  background: var(--accent, #c96442);
+  background: var(--accent, #ff6107);
   color: #fff;
   border-radius: 999px;
   flex-shrink: 0;
@@ -14502,10 +14519,13 @@ body.entry-resizing { cursor: col-resize; user-select: none; }
 }
 .pet-swatches {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
   align-items: center;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
+.pet-swatches::-webkit-scrollbar { display: none; }
 .pet-swatch {
   width: 22px;
   height: 22px;
@@ -14618,7 +14638,7 @@ body.entry-resizing { cursor: col-resize; user-select: none; }
 }
 .pet-rail-collapse:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 2px rgba(201, 100, 66, 0.32);
+  box-shadow: 0 0 0 2px rgba(255, 97, 7, 0.32);
   border-color: var(--accent);
 }
 .pet-rail-hint {
@@ -22175,7 +22195,7 @@ body.entry-resizing { cursor: col-resize; user-select: none; }
   font-size: 1.75rem;
   font-weight: 700;
   margin: 0 0 8px;
-  background: linear-gradient(135deg, var(--accent, #c96442) 0%, var(--accent-2, #8b5cf6) 100%);
+  background: linear-gradient(135deg, var(--accent, #ff6107) 0%, var(--accent-2, #8b5cf6) 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -22267,7 +22287,7 @@ body.entry-resizing { cursor: col-resize; user-select: none; }
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, var(--accent, #c96442) 0%, var(--accent-2, #8b5cf6) 100%);
+  background: linear-gradient(135deg, var(--accent, #ff6107) 0%, var(--accent-2, #8b5cf6) 100%);
   opacity: 0.8;
 }
 .showcase-card-placeholder-icon {
@@ -24903,7 +24923,7 @@ html[data-od-selection-mode] [data-od-runtime-id]:hover {
   font-size: 14px;
   font-weight: 500;
   color: #ffffff;
-  background: #c96442;
+  background: #ff6107;
   border: none;
   border-radius: 6px;
   cursor: pointer;
@@ -30394,7 +30414,7 @@ html[data-od-selection-mode] [data-od-runtime-id]:hover {
 }
 
 .home-headline .highlight {
-  background: linear-gradient(135deg, #c96442 0%, #e88a6f 100%);
+  background: linear-gradient(135deg, #ff6107 0%, #ff9a57 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -30476,7 +30496,7 @@ html[data-od-selection-mode] [data-od-runtime-id]:hover {
 .price-large {
   font-size: 56px;
   font-weight: 800;
-  background: linear-gradient(135deg, #c96442 0%, #e88a6f 100%);
+  background: linear-gradient(135deg, #ff6107 0%, #ff9a57 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -30585,13 +30605,20 @@ html[data-od-selection-mode] [data-od-runtime-id]:hover {
   flex: 0 0 46px;
   display: grid;
   place-items: center;
-  background: linear-gradient(135deg, #fff4ec 0%, #ffe4d2 100%);
+  background: #fff;
   border: 1px solid rgba(255, 97, 7, 0.18);
   border-radius: 8px;
   overflow: hidden;
   color: var(--accent);
   font-size: 20px;
   font-weight: 800;
+}
+
+.home-partner-logo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .home-partner-copy {
@@ -30722,6 +30749,10 @@ html[data-od-selection-mode] [data-od-runtime-id]:hover {
   flex-direction: column;
 }
 
+.home-footer-wechat-group {
+  align-items: center;
+}
+
 .home-footer-link-title {
   font-size: 13px;
   font-weight: 700;
@@ -30754,6 +30785,7 @@ html[data-od-selection-mode] [data-od-runtime-id]:hover {
 .home-footer-wechat {
   display: flex;
   align-items: center;
+  justify-content: center;
 }
 
 .home-footer-wechat img {
@@ -31710,7 +31742,7 @@ html[data-od-selection-mode] [data-od-runtime-id]:hover {
 .auth-link-brand {
   display: inline-flex;
   margin-bottom: 14px;
-  color: #d46b08;
+  color: #e55706;
   font-size: 13px;
   font-weight: 800;
   letter-spacing: 0.08em;
@@ -31761,7 +31793,7 @@ html[data-od-selection-mode] [data-od-runtime-id]:hover {
   border: 0;
   border-radius: 10px;
   padding: 0 18px;
-  background: #f08a24;
+  background: #ff6107;
   color: #fff;
   font-size: 15px;
   font-weight: 800;

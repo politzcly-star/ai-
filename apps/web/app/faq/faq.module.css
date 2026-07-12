@@ -7,12 +7,17 @@
 /* Hero Section */
 .heroSection {
   text-align: center;
-  padding: 100px 24px 80px;
+  min-height: 346px;
+  padding: 80px 24px 60px;
   background: linear-gradient(135deg, #fff9f5 0%, #fef6f0 50%, #fdf5eb 100%);
   margin: 0 -24px;
   margin-bottom: 60px;
   position: relative;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
 }
 
 .heroSection::before {
@@ -197,7 +202,7 @@
 .quickLinkTitle {
   font-weight: 600;
   font-size: 15px;
-  margin-bottom: 2px;
+  margin-bottom: 0;
   color: var(--text-strong);
 }
 
@@ -206,6 +211,7 @@
 }
 
 .quickLinkDesc {
+  display: none;
   font-size: 13px;
   color: var(--text-muted);
 }

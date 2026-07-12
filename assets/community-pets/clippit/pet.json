@@ -1,7 +1,7 @@
 {
   "id": "clippit",
-  "displayName": "Clippy",
-  "description": "A classic paperclip assistant rebuilt from Microsoft Agent animation frames. Make your own from complete assets at https://github.com/Dimava/codex-clippy.",
+  "displayName": "小夹子",
+  "description": "经典回形针助手，陪你快速整理设计灵感。",
   "spritesheetPath": "spritesheet.webp",
   "author": "Dimava",
   "tags": [

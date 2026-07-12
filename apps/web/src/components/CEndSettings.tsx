@@ -469,18 +469,15 @@ function AccountSection({
       <form onSubmit={handleSaveProfile}>
         <label className="field">
           <span>{t('auth.email')}</span>
-          <input type="email" value={email} disabled aria-describedby="c-end-email-note" />
+          <input type="email" value={email} disabled />
         </label>
-        <p id="c-end-email-note" className="muted small">
-          {t('settings.cEnd.profileEmailNote')}
-        </p>
         <label className="field">
-          <span>{t('auth.name')}</span>
+          <span>昵称</span>
           <input
             type="text"
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
-            placeholder={t('auth.namePlaceholder')}
+            placeholder="请输入昵称"
           />
         </label>
         {profileMessage ? (
@@ -679,7 +676,7 @@ function PointsSection({
                 {tx.amount >= 0 ? '+' : ''}
                 {tx.amount.toLocaleString()}
               </span>
-              <span className="points-tx-desc">{tx.description ?? tx.kind}</span>
+              <span className="points-tx-desc">{formatTransactionDescription(tx.description ?? tx.kind)}</span>
               <span className="points-tx-time">{formatRelative(tx.createdAt)}</span>
             </li>
           ))}
@@ -974,7 +971,7 @@ const THEMES: Array<{ value: AppTheme; labelKey: 'settings.cEnd.appearance.theme
 ];
 
 const ACCENT_SWATCHES = [
-  '#c96442',
+  '#ff6107',
   '#2563eb',
   '#7c3aed',
   '#059669',
@@ -1100,7 +1097,6 @@ function AppearanceSection({
         <div className="lang-menu-wrap inline">
           <LanguageMenu />
           <span className="muted small">{LOCALE_LABEL[locale]}</span>
-          <p className="muted small">{LOCALES.length} languages</p>
         </div>
       </div>
 
@@ -1573,9 +1569,15 @@ function NotificationsSection({ open }: NotificationsSectionProps) {
 
 function formatRelative(epochMs: number): string {
   const delta = Date.now() - epochMs;
-  if (delta < 60_000) return 'just now';
-  if (delta < 60 * 60_000) return `${Math.round(delta / 60_000)}m`;
-  if (delta < 24 * 60 * 60_000) return `${Math.round(delta / (60 * 60_000))}h`;
+  if (delta < 10_000) return '刚刚';
+  if (delta < 60_000) return `${Math.max(1, Math.round(delta / 1000))}秒以前`;
+  if (delta < 60 * 60_000) return `${Math.round(delta / 60_000)}分钟以前`;
+  if (delta < 24 * 60 * 60_000) return `${Math.round(delta / (60 * 60_000))}小时以前`;
   const days = Math.round(delta / (24 * 60 * 60_000));
-  return `${days}d`;
+  return `${days}天以前`;
+}
+
+function formatTransactionDescription(description: string): string {
+  if (/ppt agent deck/i.test(description)) return '生成ppt';
+  return description;
 }

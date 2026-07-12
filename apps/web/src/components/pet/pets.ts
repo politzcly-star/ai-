@@ -89,10 +89,10 @@ export function resolveActivePet(pet: PetConfig | undefined): ResolvedPet | null
 function resolveCustomPet(c: PetCustom): ResolvedPet {
   return {
     id: CUSTOM_PET_ID,
-    name: c.name?.trim() || 'Buddy',
+    name: c.name?.trim() || '橙橙',
     glyph: c.glyph?.trim() || '🦄',
-    accent: c.accent?.trim() || '#c96442',
-    greeting: c.greeting?.trim() || 'Hi! I am here whenever you need me.',
+    accent: c.accent?.trim() || '#ff6107',
+    greeting: c.greeting?.trim() || '我会陪你一起把创意做出来。',
     // Custom pets get the gentle float animation by default. We could
     // expose this in the editor later; today's UX keeps the picker
     // focused on glyph + name + color.
@@ -254,10 +254,10 @@ export function ambientLines(name: string): string[] {
 
 export function defaultCustomPet(): PetCustom {
   return {
-    name: 'Buddy',
+    name: '橙橙',
     glyph: '🦄',
-    accent: '#c96442',
-    greeting: 'Hi! I am here whenever you need me.',
+    accent: '#ff6107',
+    greeting: '我会陪你一起把创意做出来。',
   };
 }
 

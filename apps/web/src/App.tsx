@@ -35,6 +35,8 @@ import {
   syncComposioConfigToDaemon,
   syncConfigToDaemon,
   syncMediaProvidersToDaemon,
+  fetchUserPetConfigFromDaemon,
+  syncUserPetConfigToDaemon,
 } from './state/config';
 import { applyAppearanceToDocument } from './state/appearance';
 import {
@@ -80,6 +82,11 @@ function shouldReplayRedirectIntent(intentPathname: string, currentPathname: str
 
 function cEndConfig(config: AppConfig, useCEndConfig: boolean): AppConfig {
   return useCEndConfig ? { ...config, agentId: null } : config;
+}
+
+function syncPersistedConfig(config: AppConfig): void {
+  syncConfigToDaemon(config);
+  syncUserPetConfigToDaemon(config.pet);
 }
 
 export default function App() {
@@ -173,7 +180,7 @@ export default function App() {
     const next: AppConfig = { ...config, agentId: first.id };
     setConfig(next);
     saveConfig(next);
-    syncConfigToDaemon(next);
+    syncPersistedConfig(next);
   }, [config, agents, isAdminUser]);
 
   // ------------------------------------------------------------------------
@@ -205,12 +212,16 @@ export default function App() {
       setSkills(sklls);
 
       if (!configLoaded) {
-        const daemonCfg = await fetchDaemonConfig().catch(() => null);
-        if (cancelled || !daemonCfg) return;
+        const [daemonCfg, userPet] = await Promise.all([
+          fetchDaemonConfig().catch(() => null),
+          fetchUserPetConfigFromDaemon().catch(() => null),
+        ]);
+        if (cancelled || (!daemonCfg && !userPet)) return;
         const localCfg = loadConfig();
         const merged = mergeDaemonConfig(localCfg, daemonCfg);
-        const mergedWithMedia = mergeDaemonMediaProviders(merged, daemonCfg.mediaProviders ?? {});
-        if (shouldSyncLocalMediaProvidersToDaemon(mergedWithMedia.mediaProviders, daemonCfg.mediaProviders ?? null)) {
+        const mergedWithPet = userPet ? { ...merged, pet: userPet } : merged;
+        const mergedWithMedia = mergeDaemonMediaProviders(mergedWithPet, daemonCfg?.mediaProviders ?? {});
+        if (shouldSyncLocalMediaProvidersToDaemon(mergedWithMedia.mediaProviders, daemonCfg?.mediaProviders ?? null)) {
           syncMediaProvidersToDaemon(mergedWithMedia.mediaProviders);
         }
         setConfig(mergedWithMedia);
@@ -368,7 +379,7 @@ export default function App() {
     const safeNext = cEndConfig(next, useCEndConfig);
     setConfig(safeNext);
     saveConfig(safeNext);
-    syncConfigToDaemon(safeNext);
+    syncPersistedConfig(safeNext);
     if (options?.forceMediaProviderSync) {
       await syncMediaProvidersToDaemon(safeNext.mediaProviders, { force: true, throwOnError: true });
     }
@@ -393,7 +404,7 @@ export default function App() {
       const base = prev ?? loadConfig();
       const next = cEndConfig(updater(base), useCEndConfig);
       saveConfig(next);
-      syncConfigToDaemon(next);
+      syncPersistedConfig(next);
       return next;
     });
   }, [useCEndConfig]);
@@ -663,7 +674,7 @@ export default function App() {
                 const safeNext = cEndConfig(next, useCEndConfig);
                 setConfig(safeNext);
                 saveConfig(safeNext);
-                syncConfigToDaemon(safeNext);
+                syncPersistedConfig(safeNext);
               }}
               onOpenRecharge={() => {
                 setPersonalCenterOpen(false);
@@ -686,7 +697,7 @@ export default function App() {
                 const safeNext = cEndConfig(next, useCEndConfig);
                 setConfig(safeNext);
                 saveConfig(safeNext);
-                syncConfigToDaemon(safeNext);
+                syncPersistedConfig(safeNext);
               }}
               onOpenRecharge={() => {
                 setCEndSettingsOpen(false);

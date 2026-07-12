@@ -1,4 +1,5 @@
 import type { AppConfigPrefs } from '@taolong/contracts';
+import { authFetch } from '../api/auth';
 import { MEDIA_PROVIDERS } from '../media/models';
 import { isOpenAICompatible } from '../providers/openai-compatible';
 import type {
@@ -36,12 +37,62 @@ export const DEFAULT_PET: PetConfig = {
   enabled: false,
   petId: 'mochi',
   custom: {
-    name: 'Buddy',
+    name: '橙橙',
     glyph: '🦄',
-    accent: '#c96442',
-    greeting: 'Hi! I am here whenever you need me.',
+    accent: '#ff6107',
+    greeting: '我会陪你一起把创意做出来。',
   },
 };
+
+const LEGACY_BUNDLED_PET_CUSTOMS: Array<{
+  oldName: string;
+  oldGreeting: string;
+  newName: string;
+  newGreeting: string;
+}> = [
+  {
+    oldName: 'Clippy',
+    oldGreeting: 'A classic paperclip assistant rebuilt from Microsoft Agent animation frames. Make your own from complete assets at https://github.com/Dimava/codex-clippy.',
+    newName: '小夹子',
+    newGreeting: '经典回形针助手，陪你快速整理设计灵感。',
+  },
+  {
+    oldName: 'Dario',
+    oldGreeting: 'A tiny frustrated Codex pet inspired by Dario, CEO of Anthropic, with curly dark hair, black glasses, furrowed brow, and skeptical grimace.',
+    newName: '达理',
+    newGreeting: '有点较真的小助手，适合帮你盯住创作细节。',
+  },
+  {
+    oldName: 'Nyako Shigure',
+    oldGreeting: 'A warm, composed mechanical catgirl dispatcher mascot with chibi cartoon pet proportions.',
+    newName: '小雨喵',
+    newGreeting: '温和稳定的创作伙伴，陪你安静完成设计。',
+  },
+  {
+    oldName: 'Slavik',
+    oldGreeting: 'A mischievous squat goblin in a black three-stripe tracksuit.',
+    newName: '小黑',
+    newGreeting: '调皮但可靠的小伙伴，随时准备陪你开工。',
+  },
+  {
+    oldName: 'Tux',
+    oldGreeting: 'A tiny pixel-adjacent Linux mascot penguin for calm coding sessions.',
+    newName: '企鹅豆豆',
+    newGreeting: '像素风企鹅伙伴，适合冷静陪伴每次创作。',
+  },
+  {
+    oldName: 'Yelling Dario',
+    oldGreeting: 'A tiny angry yelling Dario Amodei digital pet with tie.',
+    newName: '大嗓达达',
+    newGreeting: '精力充沛的小伙伴，会用气势提醒你继续推进。',
+  },
+  {
+    oldName: 'YoRHa Sit-2B',
+    oldGreeting: 'A calm seated chibi YoRHa-style coding companion with a tiny Emil head perched on her shoulder.',
+    newName: '悠哈小白',
+    newGreeting: '安静坐在身边的白发小伙伴，陪你专注设计。',
+  },
+];
 
 export const DEFAULT_ORBIT: OrbitConfig = {
   enabled: false,
@@ -251,10 +302,27 @@ function normalizePet(input: Partial<PetConfig> | undefined): PetConfig {
   if (!input) return { ...DEFAULT_PET, custom: { ...DEFAULT_PET.custom } };
   // Merge stored values onto defaults so newly-added fields land safely
   // when an older config is rehydrated.
+  const custom = { ...DEFAULT_PET.custom, ...(input.custom ?? {}) };
+  const legacyCustom = LEGACY_BUNDLED_PET_CUSTOMS.find((item) => (
+    custom.name === item.oldName ||
+    custom.greeting === item.oldGreeting ||
+    custom.greeting?.startsWith(item.oldGreeting) ||
+    item.oldGreeting.startsWith(custom.greeting ?? '')
+  ));
+  if (legacyCustom) {
+    if (custom.name === legacyCustom.oldName) custom.name = legacyCustom.newName;
+    if (
+      custom.greeting === legacyCustom.oldGreeting ||
+      custom.greeting?.startsWith(legacyCustom.oldGreeting) ||
+      legacyCustom.oldGreeting.startsWith(custom.greeting ?? '')
+    ) {
+      custom.greeting = legacyCustom.newGreeting;
+    }
+  }
   return {
     ...DEFAULT_PET,
     ...input,
-    custom: { ...DEFAULT_PET.custom, ...(input.custom ?? {}) },
+    custom,
   };
 }
 
@@ -703,6 +771,17 @@ export async function fetchDaemonConfig(): Promise<AppConfigPrefs | null> {
   }
 }
 
+export async function fetchUserPetConfigFromDaemon(): Promise<PetConfig | null> {
+  try {
+    const res = await authFetch('/api/user-pet');
+    if (!res.ok) return null;
+    const data = await res.json() as { pet?: Partial<PetConfig> | null };
+    return data?.pet ? normalizePet(data.pet) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function syncConfigToDaemon(
   config: AppConfig,
   options?: { throwOnError?: boolean },
@@ -731,5 +810,22 @@ export async function syncConfigToDaemon(
   } catch (error) {
     if (options?.throwOnError) throw error;
     // Daemon offline; localStorage keeps the user's copy for the next save.
+  }
+}
+
+export async function syncUserPetConfigToDaemon(
+  pet: PetConfig | undefined,
+  options?: { throwOnError?: boolean },
+): Promise<void> {
+  if (!pet) return;
+  try {
+    const response = await authFetch('/api/user-pet', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ pet: normalizePet(pet) }),
+    });
+    if (!response.ok) throw new Error(`Failed to sync pet config (${response.status})`);
+  } catch (error) {
+    if (options?.throwOnError) throw error;
   }
 }
