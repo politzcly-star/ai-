@@ -19,6 +19,45 @@ export interface OrbitConfigPrefs {
   templateSkillId?: string | null;
 }
 
+export interface PetAtlasRowPrefs {
+  index: number;
+  id: string;
+  frames: number;
+  fps: number;
+}
+
+export interface PetAtlasPrefs {
+  cols: number;
+  rows: number;
+  rowsDef: PetAtlasRowPrefs[];
+}
+
+export interface PetCustomPrefs {
+  name: string;
+  glyph: string;
+  accent: string;
+  greeting: string;
+  imageUrl?: string;
+  frames?: number;
+  fps?: number;
+  atlas?: PetAtlasPrefs;
+}
+
+export interface PetConfigPrefs {
+  adopted: boolean;
+  enabled: boolean;
+  petId: string;
+  custom: PetCustomPrefs;
+}
+
+export interface MediaProviderPrefs {
+  apiKey: string;
+  apiKeyConfigured?: boolean;
+  apiKeyTail?: string;
+  baseUrl: string;
+  model?: string;
+}
+
 export interface AppConfigPrefs {
   onboardingCompleted?: boolean;
   agentId?: string | null;
@@ -39,6 +78,7 @@ export interface AppConfigPrefs {
    */
   privacyDecisionAt?: number | null;
   orbit?: OrbitConfigPrefs;
+  mediaProviders?: Record<string, MediaProviderPrefs>;
 }
 
 export interface AppConfigResponse {
@@ -46,3 +86,11 @@ export interface AppConfigResponse {
 }
 
 export type UpdateAppConfigRequest = Partial<AppConfigPrefs>;
+
+export interface UserPetConfigResponse {
+  pet: PetConfigPrefs | null;
+}
+
+export interface UpdateUserPetConfigRequest {
+  pet: PetConfigPrefs;
+}

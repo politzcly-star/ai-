@@ -1756,12 +1756,10 @@ describe('SettingsDialog pets interactions', () => {
     });
     expect(screen.queryByText('Jade')).toBeNull();
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Community' }));
-    expect(screen.getByText('Recently hatched')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Download community pets' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy();
-    expect(screen.getByText('Jade')).toBeTruthy();
-    expect(screen.getByText('Voidling')).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: 'Community' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Download community pets' })).toBeNull();
+    expect(screen.queryByText('Jade')).toBeNull();
+    expect(screen.queryByText('Voidling')).toBeNull();
   });
 
   it('supports editing and persisting a custom pet', async () => {
@@ -1772,13 +1770,13 @@ describe('SettingsDialog pets interactions', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'Custom' }));
 
-    fireEvent.change(screen.getByDisplayValue('Buddy'), {
+    fireEvent.change(screen.getByDisplayValue('橙橙'), {
       target: { value: 'Scout' },
     });
     fireEvent.change(screen.getByDisplayValue('🦄'), {
       target: { value: '🤖' },
     });
-    fireEvent.change(screen.getByDisplayValue('Hi! I am here whenever you need me.'), {
+    fireEvent.change(screen.getByDisplayValue('我会陪你一起把创意做出来。'), {
       target: { value: 'Hi there, builder.' },
     });
     fireEvent.click(document.querySelector('.pet-swatch[title="#2348b8"]') as HTMLElement);
@@ -1817,10 +1815,10 @@ describe('SettingsDialog pets interactions', () => {
           enabled: true,
           petId: 'custom',
           custom: {
-            name: 'Buddy',
+            name: '橙橙',
             glyph: '🦄',
-            accent: '#c96442',
-            greeting: 'Hi! I am here whenever you need me.',
+            accent: '#ff6107',
+            greeting: '我会陪你一起把创意做出来。',
           },
         },
       },
@@ -1843,71 +1841,16 @@ describe('SettingsDialog pets interactions', () => {
     );
   });
 
-  it('refreshes and syncs community pets with inline status feedback', async () => {
-    fetchCodexPetsMock.mockResolvedValue({
-      pets: sampleCommunityPets,
-      rootDir: '/Users/test/.codex/pets',
-    });
-    syncCommunityPetsMock.mockResolvedValue({
-      wrote: 2,
-      skipped: 1,
-      failed: 0,
-      total: 5,
-      rootDir: '/Users/test/.codex/pets',
-      errors: [],
-    });
-
+  it('does not expose the removed community pet controls', async () => {
     renderSettingsDialog(
       { mode: 'daemon', agentId: 'codex' },
       { initialSection: 'pet' },
     );
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Community' }));
-    await waitFor(() => {
-      expect(fetchCodexPetsMock).toHaveBeenCalledTimes(1);
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-    await waitFor(() => {
-      expect(fetchCodexPetsMock).toHaveBeenCalledTimes(2);
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Download community pets' }));
-    await waitFor(() => {
-      expect(syncCommunityPetsMock).toHaveBeenCalledTimes(1);
-      expect(fetchCodexPetsMock).toHaveBeenCalledTimes(3);
-      expect(screen.getByText('Synced 2 new pets (5 total).')).toBeTruthy();
-    });
-  });
-
-  it('copies the hatch prompt with the current concept', async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(window.navigator, 'clipboard', {
-      configurable: true,
-      value: { writeText },
-    });
-
-    renderSettingsDialog(
-      { mode: 'daemon', agentId: 'codex' },
-      { initialSection: 'pet' },
-    );
-
-    fireEvent.click(screen.getByRole('tab', { name: 'Community' }));
-    fireEvent.change(screen.getByLabelText('Pet concept (optional)'), {
-      target: { value: 'a tiny pixel-art bee in a cozy sweater' },
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Copy prompt' }));
-
-    await waitFor(() => {
-      expect(writeText).toHaveBeenCalledWith(
-        expect.stringContaining('Concept: a tiny pixel-art bee in a cozy sweater.'),
-      );
-      expect(writeText).toHaveBeenCalledWith(
-        expect.stringContaining('Use the @hatch-pet skill end-to-end:'),
-      );
-      expect(screen.getByRole('button', { name: 'Copied!' })).toBeTruthy();
-    });
+    expect(screen.queryByRole('tab', { name: 'Community' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Download community pets' })).toBeNull();
+    expect(screen.queryByLabelText('Pet concept (optional)')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Copy prompt' })).toBeNull();
   });
 });
 

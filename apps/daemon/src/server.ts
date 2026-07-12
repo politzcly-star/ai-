@@ -225,6 +225,7 @@ import { buildUsageRouter } from './usage-routes.js';
 import { buildAdminRouter } from './admin-routes.js';
 import { buildAuditRouter } from './audit-routes.js';
 import { buildUserRouter } from './user-routes.js';
+import { buildUserPetRouter } from './user-pet-routes.js';
 import { buildUserSkillRouter } from './user-skill-routes.js';
 import { buildSkillFavoritesRouter } from './skill-favorites-routes.js';
 import { buildArtifactRouter } from './artifact-routes.js';
@@ -2434,6 +2435,7 @@ export async function startServer({
   app.use('/api/admin', buildAdminRouter(db));
   app.use('/api/admin', buildAuditRouter(db));
   app.use('/api/user', buildUserRouter(db));
+  app.use('/api', buildUserPetRouter(db));
   app.use('/api/user-skills', buildUserSkillRouter(db));
   app.use('/api', buildSkillFavoritesRouter(db));
   app.use('/api/backups', buildBackupRouter(db));
@@ -5265,7 +5267,7 @@ export async function startServer({
       savedPreviewName = previewFile.name;
 
       if (cost > 0) {
-        const consumed = consumePointsTracked(db, user.userId, cost, 'ppt agent deck', {
+        const consumed = consumePointsTracked(db, user.userId, cost, '生成ppt', {
           surface: 'ppt-agent',
           projectId: req.params.id,
           pptxFile: pptxFile.name,

@@ -452,6 +452,7 @@ function migrate(db: SqliteDb): void {
   addArtifactBranchesTable(db);
   addAuditLogTable(db);
   addShowcaseSubmissionsTable(db);
+  addUserPetPreferencesTable(db);
   migrateTestimonials(db);
   seedTestimonials(db);
 }
@@ -667,6 +668,54 @@ function addNotificationsTable(db: SqliteDb): void {
   `);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at DESC);`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_notifications_user_unread ON notifications(user_id, is_read, created_at DESC);`);
+}
+
+function addUserPetPreferencesTable(db: SqliteDb): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS user_pet_preferences (
+      id          TEXT PRIMARY KEY,
+      user_id     TEXT NOT NULL UNIQUE,
+      pet_json    TEXT NOT NULL,
+      created_at  INTEGER NOT NULL,
+      updated_at  INTEGER NOT NULL,
+      FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_user_pet_preferences_user
+      ON user_pet_preferences(user_id);
+  `);
+}
+
+export function getUserPetPreference(db: SqliteDb, userId: string): unknown | null {
+  const row = db.prepare(
+    `SELECT pet_json AS petJson FROM user_pet_preferences WHERE user_id = ?`,
+  ).get(userId) as { petJson?: string } | undefined;
+  if (!row?.petJson) return null;
+  try {
+    return JSON.parse(row.petJson) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+export function upsertUserPetPreference(
+  db: SqliteDb,
+  userId: string,
+  pet: unknown,
+): void {
+  const now = Date.now();
+  db.prepare(`
+    INSERT INTO user_pet_preferences (id, user_id, pet_json, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(user_id) DO UPDATE SET
+      pet_json = excluded.pet_json,
+      updated_at = excluded.updated_at
+  `).run(
+    `upp_${randomUUID()}`,
+    userId,
+    JSON.stringify(pet),
+    now,
+    now,
+  );
 }
 
 // ---------- notifications ----------

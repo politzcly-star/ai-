@@ -15,31 +15,37 @@ const partnerLinks = [
     name: '阿里云',
     tagline: '通义千问大模型',
     href: 'https://bailian.console.aliyun.com/cn-beijing?spm=5176.29597918.0.d_primary.6a7b133cSvbHcC&tab=model#/efm/model_experience_center/text?modelId=qwen3.7-max',
+    logo: 'https://registry.npmmirror.com/@lobehub/icons-static-svg/latest/files/icons/bailian.svg',
   },
   {
     name: '金沙Token',
     tagline: 'AI大模型供应商',
     href: 'https://jinshaxinxi.cn',
+    logo: 'https://jinshaxinxi.cn/logo.png?v=20260615-gold-logo',
   },
   {
     name: '云客服',
     tagline: '智能社交客服平台',
     href: 'https://yun800.com',
+    logo: 'https://yun800.com/brand-assets/logo.svg?v=20260703',
   },
   {
     name: '社交圈',
     tagline: '海外社媒达人建联工具',
     href: 'https://shejiao360.com',
+    logo: 'https://shejiao360.com/logo.png',
   },
   {
     name: '亚马逊选品',
     tagline: '亚马逊智能选品工具',
     href: 'https://weclaw.shop',
+    logo: '/home/partner-amazon.png',
   },
   {
     name: '龙虾市场',
     tagline: 'OpenClaw技能市场',
     href: 'https://www.iclawstore.com',
+    logo: 'https://www.iclawstore.com/clawd-logo.png',
   },
 ];
 
@@ -433,7 +439,7 @@ export function HomePartners() {
                   tabIndex={isDuplicate ? -1 : undefined}
                 >
                   <span className="home-partner-logo" aria-hidden="true">
-                    {partner.name.slice(0, 1)}
+                    <img src={partner.logo} alt="" loading="lazy" />
                   </span>
                   <span className="home-partner-copy">
                     <strong>{partner.name}</strong>
@@ -459,7 +465,6 @@ export function HomeFooter() {
     {
       title: '产品',
       links: [
-        { label: '首页', href: '/' },
         { label: '作品展示', href: '/showcase' },
         { label: '常见问题', href: '/faq' },
       ],
@@ -500,7 +505,7 @@ export function HomeFooter() {
             </div>
           ))}
 
-          <div className="home-footer-link-group">
+          <div className="home-footer-link-group home-footer-wechat-group">
             <h4 className="home-footer-link-title">微信公众号</h4>
             <div className="home-footer-wechat">
               <img src="/home/wechat-qr.png" alt="微信公众号二维码" loading="lazy" />

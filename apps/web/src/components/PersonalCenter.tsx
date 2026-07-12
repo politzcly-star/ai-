@@ -212,8 +212,19 @@ export function PersonalCenter({ onClose }: Props) {
   }
 
   function formatTime(ts: number): string {
-    const d = new Date(ts);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    const delta = Date.now() - ts;
+    if (delta < 10_000) return '刚刚';
+    if (delta < 60_000) return `${Math.max(1, Math.round(delta / 1000))}秒以前`;
+    if (delta < 60 * 60_000) return `${Math.round(delta / 60_000)}分钟以前`;
+    if (delta < 24 * 60 * 60_000) return `${Math.round(delta / (60 * 60_000))}小时以前`;
+    const days = Math.round(delta / (24 * 60 * 60_000));
+    return `${days}天以前`;
+  }
+
+  function formatTxDescription(description: string | null | undefined, kind: string): string {
+    const text = description || txTypeLabel(kind);
+    if (/ppt agent deck/i.test(text)) return '生成ppt';
+    return text;
   }
 
   return (
@@ -358,7 +369,7 @@ export function PersonalCenter({ onClose }: Props) {
                         <div key={tx.id} className="pc-tx-item">
                           <Icon name={txIcon(tx.kind) as any} size={14} className={txAmountClass(tx.kind)} />
                           <div className="pc-tx-info">
-                            <span className="pc-tx-desc">{tx.description || txTypeLabel(tx.kind)}</span>
+                            <span className="pc-tx-desc">{formatTxDescription(tx.description, tx.kind)}</span>
                             <span className="pc-tx-time">{formatTime(tx.createdAt)}</span>
                           </div>
                           <span className={`pc-tx-amount ${txAmountClass(tx.kind)}`}>

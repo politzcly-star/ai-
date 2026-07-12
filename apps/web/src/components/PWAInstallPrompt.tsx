@@ -107,7 +107,7 @@ export function PWAInstallPrompt() {
     <div className='pwa-install-prompt' role='region' aria-label={t('pwa.installTitle')}>
       <div className='pwa-install-prompt-icon'>
         <svg width='40' height='40' viewBox='0 0 192 192' fill='none' xmlns='http://www.w3.org/2000/svg'>
-          <rect width='192' height='192' fill='#c96442' rx='24' />
+          <rect width='192' height='192' fill='#ff6107' rx='24' />
           <text x='96' y='120' fontFamily='Arial, sans-serif' fontSize='80' fontWeight='bold' fill='#ffffff' textAnchor='middle'>淘</text>
         </svg>
       </div>

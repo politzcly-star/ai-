@@ -6,6 +6,7 @@ await build({
   entryPoints: [
     "./src/index.ts",
     "./src/critique.ts",
+    "./src/api/app-config.ts",
     "./src/api/connectionTest.ts",
     "./src/api/orbit.ts",
     "./src/api/finalize.ts",

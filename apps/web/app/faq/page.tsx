@@ -11,25 +11,21 @@ const QUICK_LINKS = [
   {
     icon: '💰',
     title: '积分充值',
-    desc: '了解积分获取方式',
     href: '#credits',
   },
   {
     icon: '🔒',
     title: '隐私安全',
-    desc: '数据安全与隐私保护',
     href: '#privacy',
   },
   {
     icon: '📝',
     title: '使用指南',
-    desc: '快速上手教程',
     href: '#usage',
   },
   {
     icon: '💬',
     title: '联系客服',
-    desc: '7×24 小时支持',
     href: '#contact',
   },
 ];
@@ -66,7 +62,6 @@ export default function FAQPage() {
               <div className={styles.quickLinkIcon}>{link.icon}</div>
               <div className={styles.quickLinkText}>
                 <div className={styles.quickLinkTitle}>{link.title}</div>
-                <div className={styles.quickLinkDesc}>{link.desc}</div>
               </div>
             </a>
           ))}

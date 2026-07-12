@@ -6,10 +6,15 @@
 /* Hero Section */
 .heroSection {
   text-align: center;
+  min-height: 346px;
   padding: 80px 24px 60px;
   background: linear-gradient(135deg, #fff9f5 0%, #fef6f0 50%, #fdf5eb 100%);
   position: relative;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
 }
 
 .heroSection::before {
@@ -497,6 +502,7 @@
 /* Responsive */
 @media (max-width: 768px) {
   .heroSection {
+    min-height: 346px;
     padding: 60px 20px 40px;
   }
 

@@ -3,6 +3,7 @@ import {
   buildMediaProvidersForDaemonSave,
   DEFAULT_CONFIG,
   fetchMediaProvidersFromDaemon,
+  fetchUserPetConfigFromDaemon,
   isStoredMediaProviderEntryEmpty,
   isStoredMediaProviderEntryPresent,
   loadConfig,
@@ -13,6 +14,7 @@ import {
   syncComposioConfigToDaemon,
   syncConfigToDaemon,
   syncMediaProvidersToDaemon,
+  syncUserPetConfigToDaemon,
 } from '../../src/state/config';
 import type { AppConfig } from '../../src/types';
 
@@ -123,6 +125,140 @@ describe('syncConfigToDaemon', () => {
       installationId: 'install-1',
       privacyDecisionAt: 1778244000000,
       telemetry: { metrics: true, content: true, artifactManifest: false },
+    });
+  });
+});
+
+describe('user pet daemon config', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.stubGlobal('fetch', originalFetch);
+  });
+
+  it('fetches the authenticated user pet config from the daemon', async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          pet: {
+            adopted: true,
+            enabled: true,
+            petId: 'custom',
+            custom: {
+              name: 'Pixel',
+              glyph: 'P',
+              accent: '#123456',
+              greeting: 'hi',
+            },
+          },
+        }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(fetchUserPetConfigFromDaemon()).resolves.toMatchObject({
+      adopted: true,
+      enabled: true,
+      petId: 'custom',
+      custom: { name: 'Pixel', glyph: 'P' },
+    });
+    expect(fetchMock).toHaveBeenCalledWith('/api/user-pet', { headers: {} });
+  });
+
+  it('migrates legacy bundled pet custom text to Chinese when fetched', async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          pet: {
+            adopted: true,
+            enabled: true,
+            petId: 'custom',
+            custom: {
+              name: 'Clippy',
+              glyph: '🦄',
+              accent: '#ff6107',
+              greeting:
+                'A classic paperclip assistant rebuilt from Microsoft Agent animation frames. Make your own from complete assets at https://github.com/Dimava/codex-clippy.',
+            },
+          },
+        }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(fetchUserPetConfigFromDaemon()).resolves.toMatchObject({
+      adopted: true,
+      enabled: true,
+      petId: 'custom',
+      custom: {
+        name: '小夹子',
+        greeting: '经典回形针助手，陪你快速整理设计灵感。',
+      },
+    });
+  });
+
+  it('migrates truncated legacy bundled pet custom greetings', async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          pet: {
+            adopted: true,
+            enabled: true,
+            petId: 'custom',
+            custom: {
+              name: 'Clippy',
+              glyph: '🦄',
+              accent: '#ff6107',
+              greeting: 'A classic paperclip assistant rebu',
+            },
+          },
+        }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(fetchUserPetConfigFromDaemon()).resolves.toMatchObject({
+      custom: {
+        name: '小夹子',
+        greeting: '经典回形针助手，陪你快速整理设计灵感。',
+      },
+    });
+  });
+
+  it('syncs pet state to the authenticated user pet endpoint', async () => {
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await syncUserPetConfigToDaemon({
+      adopted: true,
+      enabled: false,
+      petId: 'custom',
+      custom: {
+        name: 'Pixel',
+        glyph: 'P',
+        accent: '#123456',
+        greeting: 'hi',
+      },
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/user-pet', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        pet: {
+          adopted: true,
+          enabled: false,
+          petId: 'custom',
+          custom: {
+            name: 'Pixel',
+            glyph: 'P',
+            accent: '#123456',
+            greeting: 'hi',
+          },
+        },
+      }),
     });
   });
 });

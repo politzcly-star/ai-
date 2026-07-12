@@ -133,7 +133,7 @@ function normalizeSuggestions(parsed: Record<string, unknown>): ParameterSuggest
     suggestions.push({
       id: 'primaryColor',
       label: 'Primary Color',
-      currentValue: '#c96442',
+      currentValue: '#ff6107',
       suggestedValue: parsed.primaryColor,
       type: 'color',
     });

@@ -20,6 +20,7 @@ import {
   syncComposioConfigToDaemon,
   syncConfigToDaemon,
   syncMediaProvidersToDaemon,
+  syncUserPetConfigToDaemon,
 } from '../state/config';
 import type { KnownProvider } from '../state/config';
 import { navigate as navigateRoute } from '../router';
@@ -2614,6 +2615,7 @@ export async function persistConfigAndRunOrbit(
     });
   }
   await syncConfigToDaemon(config, { throwOnError: true });
+  await syncUserPetConfigToDaemon(config.pet, { throwOnError: true });
   const response = await fetch('/api/orbit/run', { method: 'POST' });
   if (!response.ok) throw new Error('Orbit run failed');
   return await response.json() as OrbitRunStartResponse;
@@ -4242,7 +4244,7 @@ const THEMES: Array<{ value: AppTheme; labelKey: 'settings.themeSystem' | 'setti
   { value: 'dark', labelKey: 'settings.themeDark' },
 ];
 
-const DEFAULT_ACCENT_COLOR = '#c96442';
+const DEFAULT_ACCENT_COLOR = '#ff6107';
 const ACCENT_SWATCHES = [
   DEFAULT_ACCENT_COLOR,
   '#2563eb',
