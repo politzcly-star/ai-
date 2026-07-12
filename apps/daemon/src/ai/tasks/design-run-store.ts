@@ -5,6 +5,7 @@ import {
   beginAgentRunPersistence,
   createOrGetAgentRun,
   getAgentRun,
+  getAgentRunByTicket,
   listAgentRunEvents,
   reconcileIncompleteAgentRuns,
   requestAgentRunCancel,
@@ -42,6 +43,7 @@ export interface DesignRun {
 export interface DesignRunStore {
   create(input: { projectId: string; userId: string; agentId: 'ppt'; action: 'generate'; ticketId?: string; traceId?: string }): { run: DesignRun; created: boolean };
   get(runId: string): DesignRun | null;
+  getByTicket(input: { projectId: string; ticketId: string }): DesignRun | null;
   append(runId: string, draft: { stage: DesignRunStage; kind: DesignRunEventKind }): WorkflowEvent;
   requestCancel(runId: string): DesignRun | null;
   beginPersistence(runId: string): boolean;
@@ -71,6 +73,11 @@ export function createDesignRunStore(db: SqliteDb, now: () => Date = () => new D
 
     get(runId) {
       return getAgentRun(db, runId) ? snapshot(db, runId) : null;
+    },
+
+    getByTicket(input) {
+      const run = getAgentRunByTicket(db, { agentId: 'ppt', projectId: input.projectId, action: 'generate', ticketId: input.ticketId });
+      return run ? snapshot(db, run.id) : null;
     },
 
     append(runId, draft) {

@@ -44,6 +44,18 @@ export function registerDesignRunRoute(app: Express, deps: RegisterDesignRunRout
     return res.json({ runId: run.id, status: run.status, ticketId: run.ticketId, traceId: run.traceId });
   });
 
+  app.get('/api/projects/:id/design-runs', (req, res) => {
+    const owner = requireProjectOwner(req, res, deps.db);
+    if (!owner) return;
+    const ticketId = typeof req.query.ticketId === 'string' ? req.query.ticketId.trim() : '';
+    if (!ticketId) return deps.sendApiError(res, 400, 'BAD_REQUEST', 'ticketId is required.');
+    const run = store.getByTicket({ projectId: owner.project.id, ticketId });
+    if (!run || run.userId !== owner.user.userId) {
+      return res.status(404).json({ error: 'design run not found' });
+    }
+    return res.json({ runId: run.id, status: run.status, ticketId: run.ticketId, traceId: run.traceId });
+  });
+
   app.get('/api/design-runs/:runId/events', (req, res) => {
     const run = requireRunOwner(req, res, store);
     if (!run) return;

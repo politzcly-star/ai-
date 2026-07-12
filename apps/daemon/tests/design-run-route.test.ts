@@ -94,6 +94,12 @@ async function getRun(baseUrl: string, runId: string, authHeader?: string) {
   });
 }
 
+async function getRunByTicket(baseUrl: string, projectId: string, ticketId: string, authHeader?: string) {
+  return await fetch(`${baseUrl}/api/projects/${encodeURIComponent(projectId)}/design-runs?ticketId=${encodeURIComponent(ticketId)}`, {
+    headers: authHeader ? { Authorization: authHeader } : {},
+  });
+}
+
 function projectFiles(projectId: string): string[] {
   const dataDir = process.env.OD_DATA_DIR;
   if (!dataDir) throw new Error('OD_DATA_DIR is required for daemon route tests');
@@ -148,6 +154,9 @@ describe('Design Run v1 PPT route', () => {
     expect((await getRun(baseUrl, runId)).status).toBe(401);
     expect((await getRun(baseUrl, runId, other.authHeader)).status).toBe(404);
     expect((await getRun(baseUrl, compactId('run_missing'), owner.authHeader)).status).toBe(404);
+    expect((await getRunByTicket(baseUrl, owner.projectId, 'ticket_1')).status).toBe(401);
+    expect((await getRunByTicket(baseUrl, owner.projectId, 'ticket_1', other.authHeader)).status).toBe(404);
+    expect((await getRunByTicket(baseUrl, owner.projectId, 'ticket_missing', owner.authHeader)).status).toBe(404);
   });
 
   it('rejects unsupported design-run inputs before business work', async () => {
@@ -207,6 +216,9 @@ describe('Design Run v1 PPT route', () => {
     resolveDelivery?.(mockDelivery('ticketed-deck'));
     await readEvents(baseUrl, firstBody.runId, ctx.authHeader);
     await expect(getRun(baseUrl, firstBody.runId, ctx.authHeader).then((response) => response.json())).resolves.toEqual({
+      runId: firstBody.runId, status: 'completed', ticketId: 'ticket_retry_1', traceId: firstBody.traceId,
+    });
+    await expect(getRunByTicket(baseUrl, ctx.projectId, 'ticket_retry_1', ctx.authHeader).then((response) => response.json())).resolves.toEqual({
       runId: firstBody.runId, status: 'completed', ticketId: 'ticket_retry_1', traceId: firstBody.traceId,
     });
     expect(consumes(ctx.userId)).toEqual([{ amount: -7 }]);

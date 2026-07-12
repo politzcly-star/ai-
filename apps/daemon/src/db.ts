@@ -540,6 +540,13 @@ export function getAgentRun(db: SqliteDb, runId: string): AgentRunRow | null {
   return value ? normalizeAgentRun(value) : null;
 }
 
+export function getAgentRunByTicket(db: SqliteDb, input: { agentId: string; projectId: string; action: string; ticketId: string }): AgentRunRow | null {
+  const value = db.prepare(`SELECT * FROM agent_runs WHERE agent_id = ? AND project_id = ? AND action = ? AND ticket_id = ?`).get(
+    input.agentId, input.projectId, input.action, input.ticketId,
+  ) as DbRow | undefined;
+  return value ? normalizeAgentRun(value) : null;
+}
+
 export function listAgentRunEvents(db: SqliteDb, runId: string): AgentRunEventRow[] {
   return (db.prepare(`SELECT run_id, sequence, timestamp, stage, kind FROM agent_run_events WHERE run_id = ? ORDER BY sequence ASC`).all(runId) as DbRow[])
     .map((event) => ({ runId: String(event.run_id), sequence: Number(event.sequence), timestamp: Number(event.timestamp), stage: String(event.stage), kind: String(event.kind) }));
