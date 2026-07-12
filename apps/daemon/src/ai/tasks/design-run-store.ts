@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  AGENT_RUN_RETENTION_DAYS,
+  appendAgentRunAuditEvent,
   appendAgentRunEvent,
   beginAgentRunPersistence,
   createOrGetAgentRun,
+  deleteTerminalAgentRunsBefore,
   getAgentRun,
   getAgentRunByTicket,
   listAgentRunEvents,
@@ -12,6 +15,13 @@ import {
   type AgentRunStatus,
   type SqliteDb,
 } from '../../db.js';
+import {
+  createAuditEventPort,
+  type AuditEvent,
+  type AuditEventDraft,
+  type AuditEventPort,
+  type AuditEventSink,
+} from '../shared/audit/audit-event.js';
 
 export type DesignRunStage =
   | 'created' | 'brief_analyzed' | 'outline_planned' | 'slides_planned'
@@ -35,40 +45,84 @@ export interface DesignRun {
   ticketId: string;
   traceId: string;
   status: DesignRunStatus;
+  rejection: 'user' | 'project' | null;
   readonly events: readonly WorkflowEvent[];
   readonly cancelRequested: boolean;
   readonly persistenceStarted: boolean;
 }
 
+export type DesignRunAuditDraft = Omit<AuditEventDraft, 'runId' | 'traceId' | 'spanId' | 'timestamp'> & {
+  spanId?: string;
+  timestamp?: number;
+};
+
 export interface DesignRunStore {
-  create(input: { projectId: string; userId: string; agentId: 'ppt'; action: 'generate'; ticketId?: string; traceId?: string }): { run: DesignRun; created: boolean };
+  create(input: { projectId: string; userId: string; agentId: 'ppt'; action: 'generate'; ticketId?: string; traceId?: string }): {
+    run: DesignRun;
+    created: boolean;
+    rejection: 'user' | 'project' | null;
+  };
   get(runId: string): DesignRun | null;
   getByTicket(input: { projectId: string; ticketId: string }): DesignRun | null;
   append(runId: string, draft: { stage: DesignRunStage; kind: DesignRunEventKind }): WorkflowEvent;
+  auditPort(runId: string): AuditEventPort;
+  appendAudit(runId: string, draft: DesignRunAuditDraft): AuditEvent;
   requestCancel(runId: string): DesignRun | null;
   beginPersistence(runId: string): boolean;
   subscribe(runId: string, listener: (event: WorkflowEvent) => void): (() => void) | null;
   reconcile(): number;
+  cleanupTerminal(retentionDays?: number): { runs: number; events: number };
 }
 
-export function createDesignRunStore(db: SqliteDb, now: () => Date = () => new Date()): DesignRunStore {
+export function createDesignRunStore(
+  db: SqliteDb,
+  now: () => Date = () => new Date(),
+  options: { auditSinks?: readonly AuditEventSink[] } = {},
+): DesignRunStore {
   const subscribers = new Map<string, Set<(event: WorkflowEvent) => void>>();
   const timestamp = () => now().getTime();
+  const createId = (prefix: string, length: number) => `${prefix}_${randomUUID().replace(/-/g, '').slice(0, length)}`;
+  const auditPort = (runId: string): AuditEventPort => createAuditEventPort({
+    persist(event) {
+      if (event.runId !== runId) throw new Error('Audit run mismatch');
+      return appendAgentRunAuditEvent(db, event);
+    },
+    sinks: options.auditSinks,
+  });
+  const appendAudit = (runId: string, draft: DesignRunAuditDraft): AuditEvent => {
+    const run = getAgentRun(db, runId);
+    if (!run) throw new Error('Design run not found');
+    return auditPort(runId).record({
+      ...draft,
+      runId,
+      traceId: run.traceId,
+      spanId: draft.spanId ?? createId('sp', 16),
+      timestamp: draft.timestamp ?? timestamp(),
+    });
+  };
 
   return {
     create(input) {
       const createdAt = timestamp();
       const result = createOrGetAgentRun(db, {
-        id: `dr_${randomUUID().replace(/-/g, '').slice(0, 20)}`,
+        id: createId('dr', 20),
         agentId: input.agentId,
         projectId: input.projectId,
         userId: input.userId,
         action: input.action,
-        ticketId: input.ticketId ?? `dt_${randomUUID().replace(/-/g, '').slice(0, 20)}`,
-        traceId: input.traceId ?? `tr_${randomUUID().replace(/-/g, '').slice(0, 20)}`,
+        ticketId: input.ticketId ?? createId('dt', 20),
+        traceId: input.traceId ?? createId('tr', 20),
         createdAt,
       });
-      return { run: snapshot(db, result.run.id), created: result.created };
+      if (result.created && !result.rejection) {
+        appendAudit(result.run.id, {
+          category: 'lifecycle',
+          eventName: 'lifecycle.created',
+          decision: 'completed',
+          metadata: { agentId: input.agentId, action: input.action },
+        });
+      }
+      return { run: snapshot(db, result.run.id), created: result.created, rejection: result.rejection };
     },
 
     get(runId) {
@@ -94,6 +148,13 @@ export function createDesignRunStore(db: SqliteDb, now: () => Date = () => new D
       return event;
     },
 
+    auditPort(runId) {
+      if (!getAgentRun(db, runId)) throw new Error('Design run not found');
+      return auditPort(runId);
+    },
+
+    appendAudit,
+
     requestCancel(runId) {
       const updated = requestAgentRunCancel(db, runId, timestamp());
       return updated ? snapshot(db, runId) : null;
@@ -117,6 +178,11 @@ export function createDesignRunStore(db: SqliteDb, now: () => Date = () => new D
     reconcile() {
       return reconcileIncompleteAgentRuns(db, timestamp());
     },
+
+    cleanupTerminal(retentionDays = AGENT_RUN_RETENTION_DAYS) {
+      if (!Number.isInteger(retentionDays) || retentionDays < 1) throw new Error('Invalid agent run retention');
+      return deleteTerminalAgentRunsBefore(db, timestamp() - retentionDays * 24 * 60 * 60 * 1000);
+    },
   };
 }
 
@@ -124,7 +190,8 @@ function snapshot(db: SqliteDb, runId: string): DesignRun {
   const run = getAgentRun(db, runId);
   if (!run) throw new Error('Design run not found');
   return {
-    id: run.id, projectId: run.projectId, userId: run.userId, ticketId: run.ticketId, traceId: run.traceId, status: run.status,
+    id: run.id, projectId: run.projectId, userId: run.userId, ticketId: run.ticketId, traceId: run.traceId,
+    status: run.status, rejection: run.rejectionScope,
     events: listAgentRunEvents(db, runId).map((event) => ({
       runId: event.runId, sequence: event.sequence, timestamp: new Date(event.timestamp).toISOString(),
       stage: event.stage as DesignRunStage, kind: event.kind as DesignRunEventKind,

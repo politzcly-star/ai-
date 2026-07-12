@@ -6,7 +6,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { hashToken } from '../src/auth.js';
-import { addPoints, closeDatabase, createSession, createUser, getDb, insertProject, upsertAiConfig } from '../src/db.js';
+import { addPoints, closeDatabase, createSession, createUser, getDb, insertProject, listAgentRunAuditEvents, upsertAiConfig } from '../src/db.js';
 import { startServer } from '../src/server.js';
 
 const pptAgentMock = vi.hoisted(() => ({
@@ -34,6 +34,13 @@ function seedProjectWithUser(pointsBalance: number): TestContext {
   createSession(db, { id: compactId('sess_design_run'), userId, tokenHash: hashToken(token), expiresAt: now + 3_600_000 });
   insertProject(db, { id: projectId, userId, name: 'Design run fixture', createdAt: now, updatedAt: now });
   return { authHeader: `Bearer ${token}`, projectId, userId };
+}
+
+function seedProjectForUser(ctx: Pick<TestContext, 'userId'>): string {
+  const projectId = compactId('proj_design_run');
+  const now = Date.now();
+  insertProject(getDb(), { id: projectId, userId: ctx.userId, name: 'Second design run fixture', createdAt: now, updatedAt: now });
+  return projectId;
 }
 
 function seedAiConfig(costPerCall = 7): void {
@@ -64,10 +71,15 @@ function mockDelivery(baseFileName = 'design-run-deck') {
   };
 }
 
-async function startRun(baseUrl: string, ctx: Pick<TestContext, 'projectId'> & Partial<Pick<TestContext, 'authHeader'>>, body: unknown = { agentId: 'ppt', action: 'generate', prompt: 'Create a short executive deck.' }) {
+async function startRun(
+  baseUrl: string,
+  ctx: Pick<TestContext, 'projectId'> & Partial<Pick<TestContext, 'authHeader'>>,
+  body: unknown = { agentId: 'ppt', action: 'generate', prompt: 'Create a short executive deck.' },
+  requestHeaders: Record<string, string> = {},
+) {
   return await fetch(`${baseUrl}/api/projects/${encodeURIComponent(ctx.projectId)}/design-runs`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(ctx.authHeader ? { Authorization: ctx.authHeader } : {}) },
+    headers: { 'Content-Type': 'application/json', ...(ctx.authHeader ? { Authorization: ctx.authHeader } : {}), ...requestHeaders },
     body: JSON.stringify(body),
   });
 }
@@ -167,6 +179,8 @@ describe('Design Run v1 PPT route', () => {
       { agentId: 'ppt', action: 'revise', prompt: 'deck' },
       { agentId: 'ppt', action: 'generate', prompt: ' ' },
       { agentId: 'ppt', action: 'generate', prompt: 'deck', extra: true },
+      { agentId: 'ppt', action: 'generate', prompt: 'deck', attachments: [] },
+      { agentId: 'ppt', action: 'generate', prompt: 'x'.repeat(20_001) },
     ]) {
       const response = await startRun(baseUrl, ctx, body);
       expect(response.status).toBe(400);
@@ -179,10 +193,18 @@ describe('Design Run v1 PPT route', () => {
     const ctx = seedProjectWithUser(20);
     seedAiConfig();
     pptAgentMock.createPptAgentDelivery.mockResolvedValueOnce(mockDelivery());
-    const started = await startRun(baseUrl, ctx);
+    const prompt = 'Create a short executive deck. raw_prompt_must_not_persist';
+    const started = await startRun(
+      baseUrl,
+      ctx,
+      { agentId: 'ppt', action: 'generate', prompt },
+      { 'x-trace-id': 'trace_client_safe_1' },
+    );
     expect(started.status).toBe(202);
-    const { runId, status } = await started.json() as { runId: string; status: string };
+    expect(started.headers.get('x-trace-id')).toBe('trace_client_safe_1');
+    const { runId, status, traceId } = await started.json() as { runId: string; status: string; traceId: string };
     expect(status).toBe('created');
+    expect(traceId).toBe('trace_client_safe_1');
 
     const first = await readEvents(baseUrl, runId, ctx.authHeader);
     const replay = await readEvents(baseUrl, runId, ctx.authHeader);
@@ -198,6 +220,57 @@ describe('Design Run v1 PPT route', () => {
     expect(projectFiles(ctx.projectId)).toEqual(['design-run-deck-preview.html', 'design-run-deck.pptx']);
     expect(revisionCount(ctx.projectId)).toBe(1);
     expect(consumes(ctx.userId)).toEqual([{ amount: -7 }]);
+
+    const audit = listAgentRunAuditEvents(getDb(), runId);
+    expect(new Set(audit.map((event) => event.category))).toEqual(new Set([
+      'lifecycle', 'boundary', 'sop', 'tool_permission', 'model_call', 'artifact', 'billing',
+    ]));
+    expect(JSON.stringify(audit)).not.toContain(prompt);
+    expect(audit.every((event) => event.traceId === 'trace_client_safe_1')).toBe(true);
+    const modelCall = getDb().prepare(`SELECT decision, input_tokens, output_tokens, cached_tokens, metadata_json
+      FROM agent_run_events WHERE run_id = ? AND event_name = 'model_call.ppt_planner'`).get(runId) as {
+      decision: string;
+      input_tokens: number | null;
+      output_tokens: number | null;
+      cached_tokens: number | null;
+      metadata_json: string;
+    };
+    expect(modelCall).toMatchObject({
+      decision: 'skipped', input_tokens: null, output_tokens: null, cached_tokens: null,
+    });
+    expect(JSON.parse(modelCall.metadata_json)).toMatchObject({ provider: null, model: null });
+  });
+
+  it('returns a stable 409 for a second project owned by the same active user without second business work', async () => {
+    const ctx = seedProjectWithUser(20);
+    const secondProjectId = seedProjectForUser(ctx);
+    seedAiConfig();
+    let resolveDelivery: ((value: ReturnType<typeof mockDelivery>) => void) | null = null;
+    pptAgentMock.createPptAgentDelivery.mockImplementationOnce(() => new Promise((resolve) => { resolveDelivery = resolve; }));
+    const first = await startRun(baseUrl, ctx, {
+      agentId: 'ppt', action: 'generate', prompt: 'First active deck.', ticketId: 'ticket_active_first',
+    });
+    const firstBody = await first.json() as { runId: string };
+    await vi.waitFor(() => expect(pptAgentMock.createPptAgentDelivery).toHaveBeenCalledOnce());
+
+    const blockedBody = {
+      agentId: 'ppt', action: 'generate', prompt: 'Blocked second deck.', ticketId: 'ticket_user_blocked',
+    };
+    const blocked = await startRun(baseUrl, { ...ctx, projectId: secondProjectId }, blockedBody);
+    expect(blocked.status).toBe(409);
+    const rejected = await blocked.json() as { runId: string };
+    const retry = await startRun(baseUrl, { ...ctx, projectId: secondProjectId }, blockedBody);
+    expect(retry.status).toBe(409);
+    await expect(retry.json()).resolves.toMatchObject({ runId: rejected.runId });
+    expect(pptAgentMock.createPptAgentDelivery).toHaveBeenCalledOnce();
+    expect(projectFiles(secondProjectId)).toEqual([]);
+    expect(revisionCount(secondProjectId)).toBe(0);
+    expect(consumes(ctx.userId)).toEqual([]);
+
+    resolveDelivery?.(mockDelivery('first-active-deck'));
+    await readEvents(baseUrl, firstBody.runId, ctx.authHeader);
+    expect(consumes(ctx.userId)).toEqual([{ amount: -7 }]);
+    expect(revisionCount(ctx.projectId)).toBe(1);
   });
 
   it('reuses a ticketed run without a second generation or charge', async () => {
@@ -247,6 +320,29 @@ describe('Design Run v1 PPT route', () => {
     expect(projectFiles(failure.projectId)).toEqual([]);
     expect(revisionCount(failure.projectId)).toBe(0);
     expect(consumes(failure.userId)).toEqual([]);
+  });
+
+  it('rejects a 41-slide delivery before persistence, revision creation, or charging', async () => {
+    const ctx = seedProjectWithUser(20);
+    seedAiConfig();
+    pptAgentMock.createPptAgentDelivery.mockResolvedValueOnce({
+      ...mockDelivery('oversized-deck'),
+      checks: { slideCount: 41 },
+    });
+    const started = await startRun(baseUrl, ctx);
+    const runId = (await started.json() as { runId: string }).runId;
+    const events = (await readEvents(baseUrl, runId, ctx.authHeader)).events;
+
+    expect(events.at(-1)).toMatchObject({ stage: 'failed', kind: 'failed' });
+    expect(projectFiles(ctx.projectId)).toEqual([]);
+    expect(revisionCount(ctx.projectId)).toBe(0);
+    expect(consumes(ctx.userId)).toEqual([]);
+    expect(listAgentRunAuditEvents(getDb(), runId)).toContainEqual(expect.objectContaining({
+      category: 'boundary',
+      eventName: 'boundary.slide_count.rejected',
+      decision: 'rejected',
+      metadata: expect.objectContaining({ slideCount: 41, reason: 'slide_count_out_of_range' }),
+    }));
   });
 
   it('cancels idempotently before persistence and never creates an artifact, revision, or charge', async () => {

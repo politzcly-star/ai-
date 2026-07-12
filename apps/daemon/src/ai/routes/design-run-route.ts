@@ -2,6 +2,7 @@ import type { Express, Request, Response } from 'express';
 
 import { getAuthContext } from '../../auth-routes.js';
 import { getProject, type SqliteDb } from '../../db.js';
+import { createDisabledLangfuseAuditSink, createStructuredJsonAuditSink } from '../shared/audit/audit-event.js';
 import type { PptDesignRunService } from '../services/ppt-design-run-service.js';
 import { createDesignRunStore, type DesignRun, type DesignRunStore, type WorkflowEvent } from '../tasks/design-run-store.js';
 
@@ -15,8 +16,11 @@ export interface RegisterDesignRunRouteDeps {
 }
 
 export function registerDesignRunRoute(app: Express, deps: RegisterDesignRunRouteDeps): void {
-  const store = deps.store ?? createDesignRunStore(deps.db);
+  const store = deps.store ?? createDesignRunStore(deps.db, undefined, {
+    auditSinks: [createStructuredJsonAuditSink(), createDisabledLangfuseAuditSink()],
+  });
   store.reconcile();
+  store.cleanupTerminal();
 
   app.post('/api/projects/:id/design-runs', (req, res) => {
     const owner = requireProjectOwner(req, res, deps.db);
@@ -24,8 +28,40 @@ export function registerDesignRunRoute(app: Express, deps: RegisterDesignRunRout
     const input = parseGenerateInput(req.body);
     if (!input) return deps.sendApiError(res, 400, 'BAD_REQUEST', 'agentId, action, and prompt are required.');
 
-    const created = store.create({ projectId: req.params.id, userId: owner.user.userId, agentId: 'ppt', action: 'generate', ticketId: input.ticketId });
+    const requestedTraceId = parseTraceId(req.get('x-trace-id'));
+    const created = store.create({
+      projectId: req.params.id,
+      userId: owner.user.userId,
+      agentId: 'ppt',
+      action: 'generate',
+      ticketId: input.ticketId,
+      ...(requestedTraceId ? { traceId: requestedTraceId } : {}),
+    });
+    res.setHeader('X-Trace-Id', created.run.traceId);
+    if (created.rejection) {
+      return res.status(409).json({
+        error: { code: 'DESIGN_RUN_CONFLICT', message: 'Another PPT design run is active.' },
+        runId: created.run.id,
+        ticketId: created.run.ticketId,
+        traceId: created.run.traceId,
+      });
+    }
     if (created.created) {
+      store.appendAudit(created.run.id, {
+        category: 'boundary',
+        eventName: 'boundary.input.accepted',
+        decision: 'accepted',
+        metadata: {
+          promptChars: input.prompt.length,
+          promptBytes: Buffer.byteLength(input.prompt, 'utf8'),
+        },
+      });
+      store.appendAudit(created.run.id, {
+        category: 'sop',
+        eventName: 'sop.ppt_generate',
+        decision: 'accepted',
+        metadata: { sopVersion: 'ppt_generate_v1' },
+      });
       void executeRun({
         run: created.run,
         input,
@@ -96,9 +132,21 @@ async function executeRun(input: {
   const { run, service, store } = input;
   try {
     store.append(run.id, { stage: 'created', kind: 'started' });
+    store.appendAudit(run.id, {
+      category: 'lifecycle',
+      eventName: 'lifecycle.started',
+      decision: 'started',
+      metadata: { agentId: 'ppt', action: 'generate' },
+    });
     const preflight = service.preflight(run.userId);
     if (preflight.ok === false) {
       store.append(run.id, { stage: 'failed', kind: 'failed' });
+      store.appendAudit(run.id, {
+        category: 'lifecycle',
+        eventName: 'lifecycle.failed',
+        decision: 'failed',
+        metadata: { reason: 'preflight_rejected' },
+      });
       return;
     }
     const result = await service.generate({
@@ -111,16 +159,37 @@ async function executeRun(input: {
       isCancelled: () => store.get(run.id)?.cancelRequested === true,
       beginPersistence: () => store.beginPersistence(run.id),
       onStage: (stage) => store.append(run.id, { stage, kind: 'completed' }),
+      audit: (event) => store.appendAudit(run.id, event),
     });
-    if (result.status === 'completed') store.append(run.id, { stage: 'completed', kind: 'completed' });
-    else if (result.status === 'cancelled') store.append(run.id, { stage: 'cancelled', kind: 'cancelled' });
-    else store.append(run.id, { stage: 'failed', kind: 'failed' });
+    if (result.status === 'completed') {
+      store.append(run.id, { stage: 'completed', kind: 'completed' });
+      store.appendAudit(run.id, { category: 'lifecycle', eventName: 'lifecycle.completed', decision: 'completed' });
+    } else if (result.status === 'cancelled') {
+      store.append(run.id, { stage: 'cancelled', kind: 'cancelled' });
+      store.appendAudit(run.id, { category: 'lifecycle', eventName: 'lifecycle.cancelled', decision: 'cancelled' });
+    } else {
+      store.append(run.id, { stage: 'failed', kind: 'failed' });
+      store.appendAudit(run.id, {
+        category: 'lifecycle',
+        eventName: 'lifecycle.failed',
+        decision: 'failed',
+        metadata: { reason: 'billing_failed' },
+      });
+    }
   } catch {
     // A daemon shutdown can close SQLite while an in-flight provider promise
     // settles. There is no safe recovery write after that boundary.
     try {
       const current = store.get(run.id);
-      if (current && !isTerminal(current)) store.append(run.id, { stage: 'failed', kind: 'failed' });
+      if (current && !isTerminal(current)) {
+        store.append(run.id, { stage: 'failed', kind: 'failed' });
+        store.appendAudit(run.id, {
+          category: 'lifecycle',
+          eventName: 'lifecycle.failed',
+          decision: 'failed',
+          metadata: { reason: 'execution_failed' },
+        });
+      }
     } catch {
       // Store teardown is intentionally a no-op; boot reconciliation records
       // any incomplete persisted run on the next daemon start.
@@ -164,7 +233,14 @@ function parseGenerateInput(value: unknown): { prompt: string; ticketId?: string
   if (keys.some((key) => key !== 'agentId' && key !== 'action' && key !== 'prompt' && key !== 'ticketId')) return null;
   if (input.ticketId !== undefined && (typeof input.ticketId !== 'string' || !input.ticketId.trim())) return null;
   const prompt = input.prompt.trim();
-  return prompt ? { prompt, ...(typeof input.ticketId === 'string' ? { ticketId: input.ticketId.trim() } : {}) } : null;
+  if (!prompt || prompt.length > 20_000 || Buffer.byteLength(prompt, 'utf8') > 64 * 1024) return null;
+  return { prompt, ...(typeof input.ticketId === 'string' ? { ticketId: input.ticketId.trim() } : {}) };
+}
+
+function parseTraceId(value: string | undefined): string | null {
+  if (!value) return null;
+  const traceId = value.trim();
+  return /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(traceId) ? traceId : null;
 }
 
 function writeEvent(res: Response, event: WorkflowEvent): void {

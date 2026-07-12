@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { closeDatabase, getAgentRun, listAgentRunEvents, openDatabase } from '../src/db.js';
+import { closeDatabase, getAgentRun, listAgentRunAuditEvents, listAgentRunEvents, openDatabase } from '../src/db.js';
 import { createDesignRunStore } from '../src/ai/tasks/design-run-store.js';
 
 let dataDir: string | null = null;
@@ -30,19 +30,33 @@ describe('persisted Design Run store', () => {
     expect(second).toMatchObject({ created: false, run: { id: first.run.id, traceId: 'trace_1' } });
 
     store.append(first.run.id, { stage: 'created', kind: 'started' });
+    store.appendAudit(first.run.id, {
+      category: 'sop',
+      eventName: 'sop.ppt_generate',
+      decision: 'accepted',
+      metadata: { sopVersion: 'ppt_generate_v1' },
+    });
     store.append(first.run.id, { stage: 'brief_analyzed', kind: 'completed' });
     expect(listAgentRunEvents(db, first.run.id)).toHaveLength(2);
+    expect(listAgentRunAuditEvents(db, first.run.id).map((event) => event.eventName)).toEqual([
+      'lifecycle.created', 'sop.ppt_generate',
+    ]);
+    expect((db.prepare(`SELECT sequence FROM agent_run_events WHERE run_id = ? ORDER BY sequence`).all(first.run.id) as Array<{ sequence: number }>)
+      .map((event) => event.sequence)).toEqual([1, 2, 3, 4]);
     closeDatabase();
     const reopened = openDatabase(process.cwd(), { dataDir: dataDir! });
     const replayed = createDesignRunStore(reopened).get(first.run.id);
     expect(replayed?.events.map((event) => event.sequence)).toEqual([1, 2]);
     expect(replayed?.events.map((event) => event.stage)).toEqual(['created', 'brief_analyzed']);
+    expect(listAgentRunAuditEvents(reopened, first.run.id).map((event) => event.eventName)).toEqual([
+      'lifecycle.created', 'sop.ppt_generate',
+    ]);
   });
 
   it('reconciles incomplete runs exactly once without changing terminal runs', () => {
     const { db, store } = freshStore();
     const incomplete = store.create({ projectId: 'project_1', userId: 'user_1', agentId: 'ppt', action: 'generate', ticketId: 'ticket_1' });
-    const completed = store.create({ projectId: 'project_1', userId: 'user_1', agentId: 'ppt', action: 'generate', ticketId: 'ticket_2' });
+    const completed = store.create({ projectId: 'project_2', userId: 'user_2', agentId: 'ppt', action: 'generate', ticketId: 'ticket_2' });
     store.append(incomplete.run.id, { stage: 'created', kind: 'started' });
     store.append(completed.run.id, { stage: 'created', kind: 'started' });
     store.append(completed.run.id, { stage: 'completed', kind: 'completed' });
