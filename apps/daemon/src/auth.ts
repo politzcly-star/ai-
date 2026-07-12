@@ -389,13 +389,13 @@ function buildBrandedEmail(params: {
                 <p style="margin:0 0 24px;font-size:16px;line-height:1.8;color:#26364d;">${escapeHtml(params.body)}</p>
                 <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px;">
                   <tr>
-                    <td style="border-radius:999px;background:#f08a24;">
+                    <td style="border-radius:999px;background:#ff6107;">
                       <a href="${escapedUrl}" style="display:inline-block;padding:14px 28px;color:#ffffff;text-decoration:none;font-size:16px;font-weight:800;border-radius:999px;">${escapeHtml(params.buttonLabel)}</a>
                     </td>
                   </tr>
                 </table>
                 <p style="margin:0 0 10px;font-size:14px;line-height:1.7;color:#607089;">如果按钮无法打开，请复制下面的链接到浏览器：</p>
-                <p style="margin:0 0 24px;font-size:13px;line-height:1.7;word-break:break-all;color:#d46b08;"><a href="${escapedUrl}" style="color:#d46b08;text-decoration:underline;">${escapedUrl}</a></p>
+                <p style="margin:0 0 24px;font-size:13px;line-height:1.7;word-break:break-all;color:#e55706;"><a href="${escapedUrl}" style="color:#e55706;text-decoration:underline;">${escapedUrl}</a></p>
                 <div style="padding:16px 18px;border-radius:12px;background:#fff8ef;border:1px solid #f4dfc4;color:#6f5a3c;font-size:14px;line-height:1.7;">${escapeHtml(params.notice)}</div>
               </td>
             </tr>

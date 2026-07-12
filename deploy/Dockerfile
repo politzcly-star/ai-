@@ -36,7 +36,8 @@ RUN corepack enable && \
 COPY apps ./apps
 # Build with SSR standalone mode
 ENV OD_WEB_OUTPUT_MODE=standalone
-RUN pnpm --filter @taolong/daemon build && \
+RUN pnpm --filter @taolong/contracts build && \
+    pnpm --filter @taolong/daemon build && \
     pnpm --filter @taolong/web build && \
     pnpm --filter @taolong/daemon deploy --legacy --prod /app/deploy/daemon && \
     pnpm store prune && \
