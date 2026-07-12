@@ -5,7 +5,7 @@ import path from 'node:path';
 import { BLIND_REVIEW_CONTRACT, OPENCLIP_V2_CONTRACT, PUBLIC_REFERENCES, validateFrozenContract } from './contract.js';
 import { assessReproducibility, evaluateV2Availability, inspectV0, inspectV1, readFixtureSet, splitPreviewIntoPages, structuralHash, writeBlindReviewPack } from './evaluator.js';
 import { adaptLegacySlideSpec } from './planning-contract.js';
-import { renderQualitySvg, sanitizeSvg } from './quality-render.js';
+import { probeQualitySvg, renderQualitySvg, sanitizeSvg } from './quality-render.js';
 
 const q1Root = path.resolve(import.meta.dirname);
 
@@ -102,6 +102,30 @@ describe('PPT Q1 quality evaluator contract', () => {
       '<svg><foreignObject><div/></foreignObject></svg>',
     ];
     for (const value of unsafe) expect(() => sanitizeSvg(value)).toThrow('unsafe SVG rejected');
+  });
+
+  it('derives probe facts from SVG bytes and rejects schema-trusting mutations', () => {
+    const rendered = renderQualitySvg({ type: 'content', title: 'Probe source of truth', bullets: ['One', 'Two', 'Three'] }, 0);
+    const mutations = [
+      rendered.svg.replace('x="64" y="190"', 'x="-999" y="190"'),
+      rendered.svg.replace('x="830" y="190"', 'x="64" y="190"'),
+      rendered.svg.replace('</svg>', '<rect x="64" y="64" width="10" height="10" fill="#FFFFFF"/></svg>'),
+      rendered.svg.replace('</svg>', '<text x="64" y="180" font-family="Arial" font-size="18" font-weight="400" fill="#172033">injected</text></svg>'),
+      rendered.svg.replace('font-size="36"', 'font-size="12"'),
+      rendered.svg.replace('fill="#172033"', 'fill="#FFFFFF"'),
+      rendered.svg.replace('fill="#172033"', 'fill="url(#paint)"'),
+    ];
+    for (const svg of mutations) expect(Object.values(probeQualitySvg(svg, rendered.schema).checks).every(Boolean)).toBe(false);
+    const offCanvas = probeQualitySvg(mutations[0]!, rendered.schema);
+    expect(offCanvas.checks.safeMargin48px).toBe(false);
+    const overlap = probeQualitySvg(mutations[1]!, rendered.schema);
+    expect(overlap.checks.noOverlapOrClipping).toBe(false);
+    expect(probeQualitySvg(mutations[2]!, rendered.schema).checks.sanitizedSvg).toBe(false);
+    expect(probeQualitySvg(mutations[3]!, rendered.schema).checks.sanitizedSvg).toBe(false);
+    expect(probeQualitySvg(mutations[4]!, rendered.schema).checks.hierarchy).toBe(false);
+    expect(probeQualitySvg(mutations[5]!, rendered.schema).checks.contrastThreshold).toBe(false);
+    expect(probeQualitySvg(mutations[6]!, rendered.schema).checks.sanitizedSvg).toBe(false);
+    expect(probeQualitySvg(rendered.svg.replace('data-q1-role="layout"', 'data-q1-role="text"'), rendered.schema).checks.sanitizedSvg).toBe(false);
   });
 
   it('does not upgrade a partial page probe to a V1 pass', () => {

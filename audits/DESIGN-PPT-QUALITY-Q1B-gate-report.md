@@ -10,8 +10,8 @@ The runtime change is confined to `apps/daemon/src/ai/ppt/`: deterministic quali
 
 - Five safe bento families are selected from unchanged legacy slide types: focus, comparison, path, ecosystem, data.
 - The PPTX renderer consumes the plan before its legacy type renderer; the preview consumes the same family decision.
-- The fixed runner generated 5 decks/50 pages with two-run replay equality and 50 local 1280x720 sanitized SVG pages. It persists individual page schemas, checks, and probe evidence; V1 aggregates all ten pages of every deck.
-- Q1 V1 geometry/typography/focus probes parse emitted `data-q1-id` records and validate declared generated-element schema, rails, gaps, layout intersections, text metadata, contrast, and primary focal treatment. This remains deterministic source/layout evidence, not a screenshot or Office rendering claim.
+- The fixed runner generated 5 decks/50 pages with two-run replay equality and 50 local 1280x720 sanitized SVG pages. All five deck-level V1 conjunctions pass after actual-SVG parsing; it persists individual page schemas, checks, and probe evidence. V0 remains false because no local 1920x1080 PNG renderer is installed.
+- Q1 V1 geometry/typography/focus probes treat emitted SVG markup as the only geometry/style source of truth. A strict allow-list parser verifies every visible element has a unique `data-q1-id` and matching `data-q1-role`/tag in the schema, then derives actual bounds, font sizes, fills and containing backgrounds from SVG attributes before checking rails, gaps, intersections, text collisions, clipping, contrast and primary focal treatment. This remains deterministic source/layout evidence, not a screenshot or Office rendering claim.
 - SVG sanitizer tests default-deny all URL-bearing `href`/`xlink:href`/`src` attributes and style markup, in addition to scripts, foreign objects, embedded images, and event handlers.
 
 ## Checks
@@ -25,6 +25,8 @@ corepack pnpm --filter @taolong/daemon exec vitest run -c vitest.config.ts tests
 corepack pnpm exec tsx evals/ppt-agent/run-q1-baseline.ts
 git diff --check
 ```
+
+The focused regression suite additionally mutates emitted bytes (off-canvas `rect`, overlapping layout, inserted visible `rect`/`text` without Q1 identity, font size, fill, role, and `url()` presentation value). Each mutation fails the relevant probe rather than inheriting a pass from the external schema.
 
 Unavailable without downloading tooling:
 
