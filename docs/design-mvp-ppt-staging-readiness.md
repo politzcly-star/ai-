@@ -7,7 +7,8 @@ Release branch: `origin/release/design-mvp-ppt`
 - Contracts build: pass.
 - Daemon production build: pass.
 - Web production build: pass when `NEXT_DISABLE_TURBOPACK=1` is set in PowerShell before invoking Next. The package script uses POSIX inline environment syntax and therefore does not run directly from Windows `cmd`; the Docker/Linux build is unaffected.
-- Docker image build: not run locally because Docker CLI/Desktop and WSL2 are unavailable on this Windows host.
+- Docker image build: pass. `taolong-ppt:release-acbf530` built successfully on 2026-07-12 after excluding nested workspace `node_modules` from the build context. Image digest: `sha256:17180caad13ac5eec692d8a7924ebc984f09fe01dba5fee40b1eb0a482ac1c49`; revision label: `acbf5309c46aebc5ce608a87b675ab66ae98bc90`; image user: `taolong`.
+- Runtime-image smoke: pass. `docker run --rm --entrypoint node taolong-ppt:release-acbf530 --version` returned `v24.18.0`; it did not start the application, write SQLite data, or contact a server.
 
 ## Required staging inputs
 
@@ -27,9 +28,9 @@ Daemon startup executes additive SQLite initialization, including the new `agent
 
 The image expects Node 24 Alpine, daemon port `7456`, standalone web on `3000`, persistent `/app/.od`, and `OD_BIND_HOST=0.0.0.0`. For nginx, `/api/` must set `proxy_buffering off`, `gzip off`, and long `proxy_read_timeout` / `proxy_send_timeout`; SSE must not be cached or transformed.
 
-## Docker Desktop prerequisite on this workstation
+## Docker build-context protection
 
-Windows needs elevated enablement of WSL and VirtualMachinePlatform, followed by a reboot if requested. Then install Docker Desktop with WSL2 backend and verify `docker version` before attempting the local image build. This remains a local toolchain task; it does not authorize a server deployment.
+The Dockerfile installs Linux dependencies before it copies application source. The Windows worktree can contain nested `apps/**/node_modules` junctions; copying them after installation can overwrite the container dependency links. `.dockerignore` therefore excludes both root `node_modules` and `**/node_modules`. Keep this protection when changing Docker build inputs.
 
 ## Human decisions before staging GO
 
