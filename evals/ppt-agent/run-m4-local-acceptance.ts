@@ -14,7 +14,7 @@ const CASES = [
   {
     slug: 'zh-business-review',
     label: 'Chinese business review',
-    prompt: 'Create a 12-slide Chinese annual business review PPT.',
+    prompt: 'Create a 10-slide Chinese annual business review PPT.',
     expectedLanguage: 'zh-CN',
     expectedScenario: 'annual',
     expectedSlides: 10,

@@ -40,3 +40,11 @@
 ## 5. 本地验收工件说明
 
 运行 `corepack pnpm exec tsx evals/ppt-agent/run-m4-local-acceptance.ts` 后，工件位于 `evals/ppt-agent/.artifacts/m4-local-acceptance/<timestamp>/`。每个 fixture 有 `.pptx` 和 `-preview.html`：它们证明本地结构和预览非空，不替代人工 PowerPoint/WPS 打开验收。
+
+## 6. 浏览器截图 smoke 的环境边界
+
+本机可找到 Microsoft Edge 可执行文件：`C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe`。这只证明浏览器二进制存在，**不**构成已完成的浏览器自动化或截图验收。
+
+M4 的 `run-preview-screenshot-smoke.mjs` 只接受 Playwright/Chromium；在本 worktree 根目录中无法解析 `playwright` 或 `playwright-chromium`，因此该截图 smoke 在本次本地验收中明确跳过。不得为此安装新依赖、下载浏览器二进制，或把 Edge 手工打开当作自动化截图证据。
+
+daemon 的既有 `puppeteer` 依赖属于 PDF 导出实现，M4 没有获准把它改作 Edge 自动化 runner，也没有运行其浏览器启动路径；它不能替代本次缺失的 Playwright 截图证据。补偿证据为 `run-m4-local-acceptance.ts` 写出的每个 `-preview.html`、PPTX ZIP/XML 结构检查，以及已有 Web/daemon 定向测试。若以后提供已配置的 CI/browser-test runner，可在不改依赖清单的前提下重跑截图脚本并单独记录结果。
