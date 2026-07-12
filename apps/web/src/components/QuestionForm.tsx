@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useT } from '../i18n';
 import type { DirectionCard, QuestionForm } from '../artifacts/question-form';
 import { formatFormAnswers } from '../artifacts/question-form';
