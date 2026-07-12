@@ -7,7 +7,7 @@ Status: feature branch published; not integrated or deployed.
 `feature/design-mvp-ppt` contains M0 through M4, including persistent Design Runs, the O1 audit/protection boundary, PPT Studio, and local M4 acceptance. The authoritative evidence is the Task Packet and Gate Report pair under `tasks/` and `audits/`.
 
 M4 evidence checkpoint: `51b506e2129a4366f69b025dca3eb053c918b216`.
-Current published release candidate: `f3c9697a811e5bd1a1b8dec98f86317220a3eab3`.
+Current published release candidate: `origin/feature/design-mvp-ppt`; release verification requires it to resolve to the local feature HEAD.
 Base main: `47705e907b505eb7d0362c9a9fb66bb4d89915ca`.
 
 ## Publication decision
