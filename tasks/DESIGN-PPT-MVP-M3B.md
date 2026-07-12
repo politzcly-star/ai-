@@ -1,6 +1,6 @@
 # Task Packet: DESIGN-PPT-MVP-M3B
 
-Status: FROZEN — Human GO received 2026-07-12  
+Status: FROZEN — Human GO received 2026-07-12
 Goal: deliver the PPT Studio MVP web surface on the existing Design Run and revision APIs.
 
 ## S-level and route
