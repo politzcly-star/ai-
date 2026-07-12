@@ -394,5 +394,8 @@ describe('Design Run v1 PPT route', () => {
     expect(projectFiles(ctx.projectId)).toEqual([]);
     expect(revisionCount(ctx.projectId)).toBe(0);
     expect(consumes(ctx.userId)).toEqual([]);
+    const failedRun = await getRun(baseUrl, runId, ctx.authHeader).then((response) => response.json()) as { status: string; output?: unknown };
+    expect(failedRun.status).toBe('failed');
+    expect(failedRun.output).toBeUndefined();
   });
 });

@@ -45,6 +45,17 @@ describe('PPT revision store', () => {
     expect(store.delete({ projectId: 'project_one', artifactId: 'ppt_two', revisionId: one.id })).toBe(false);
     expect(store.list({ projectId: 'project_two', artifactId: 'ppt_two' })).toHaveLength(1);
   });
+
+  it('lists only valid PPT artifacts when another artifact snapshot is not a PPT revision', () => {
+    const store = createPptRevisionStore({ db });
+    const snapshot = createPptRevisionSnapshot({ artifactId: 'ppt_one', pptxFile: 'one.pptx', previewFile: 'one.html', spec: fixtureSpec() });
+    const stored = store.create({ projectId: 'project_one', artifactId: 'ppt_one', userId: 'user_one', snapshot });
+    createArtifactVersion(db, {
+      projectId: 'project_one', artifactId: 'non_ppt_artifact', snapshotJson: JSON.stringify({ document: 'not a ppt revision' }), source: 'manual-edit', createdBy: 'user_one',
+    });
+
+    expect(store.listArtifacts({ projectId: 'project_one' })).toEqual([{ artifactId: 'ppt_one', revision: stored }]);
+  });
 });
 
 function fixtureSpec() {

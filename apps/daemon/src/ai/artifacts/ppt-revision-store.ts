@@ -54,10 +54,12 @@ export function createPptRevisionStore({ db }: { db: SqliteDb }): PptRevisionSto
     listArtifacts(input) {
       const rows = db.prepare(`SELECT artifact_id AS artifactId, MAX(version_number) AS versionNumber
         FROM artifact_versions WHERE project_id = ? GROUP BY artifact_id ORDER BY MAX(created_at) DESC`).all(input.projectId) as Array<{ artifactId: string; versionNumber: number }>;
-      return rows.flatMap(({ artifactId, versionNumber }) => {
-        const version = listArtifactVersions(db, artifactId)
-          .find((candidate) => candidate.projectId === input.projectId && candidate.versionNumber === Number(versionNumber));
-        return version ? [{ artifactId, revision: toStoredRevision(version, input.projectId, artifactId) }] : [];
+      return rows.flatMap(({ artifactId }) => {
+        const revision = listArtifactVersions(db, artifactId)
+          .filter((candidate) => candidate.projectId === input.projectId)
+          .map((candidate) => toValidStoredRevision(candidate, input.projectId, artifactId))
+          .find((candidate): candidate is PptStoredRevision => candidate !== null);
+        return revision ? [{ artifactId, revision }] : [];
       });
     },
     delete(input) {
@@ -68,6 +70,14 @@ export function createPptRevisionStore({ db }: { db: SqliteDb }): PptRevisionSto
       });
     },
   };
+}
+
+function toValidStoredRevision(version: ArtifactVersion, projectId: string, artifactId: string): PptStoredRevision | null {
+  try {
+    return toStoredRevision(version, projectId, artifactId);
+  } catch {
+    return null;
+  }
 }
 
 function toStoredRevision(version: ArtifactVersion, projectId: string, artifactId: string): PptStoredRevision {

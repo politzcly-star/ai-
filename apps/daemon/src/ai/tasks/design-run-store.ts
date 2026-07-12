@@ -9,6 +9,7 @@ import {
   createOrGetRejectedAgentRun,
   deleteTerminalAgentRunsBefore,
   getAgentRun,
+  getArtifactVersion,
   getAgentRunByTicket,
   listAgentRunAuditEvents,
   listAgentRunEvents,
@@ -18,6 +19,7 @@ import {
   type AgentRunRejectionScope,
   type SqliteDb,
 } from '../../db.js';
+import { parsePptRevisionSnapshot } from '../ppt/revision.js';
 import {
   createAuditEventPort,
   type AuditEvent,
@@ -254,10 +256,20 @@ function snapshot(db: SqliteDb, runId: string): DesignRun {
 }
 
 function readOutput(db: SqliteDb, runId: string): DesignRunOutput | null {
+  const run = getAgentRun(db, runId);
+  if (!run || run.status !== 'completed') return null;
   const persisted = listAgentRunAuditEvents(db, runId)
     .find((event) => event.eventName === 'artifact.persisted' && event.decision === 'completed');
   const metadata = persisted?.metadata;
   if (!metadata || typeof metadata.artifactId !== 'string' || typeof metadata.revisionId !== 'string') return null;
+  const version = getArtifactVersion(db, metadata.revisionId);
+  if (!version || version.projectId !== run.projectId || version.artifactId !== metadata.artifactId) return null;
+  try {
+    const snapshot = parsePptRevisionSnapshot(JSON.parse(version.snapshotJson));
+    if (!snapshot || snapshot.artifactId !== metadata.artifactId) return null;
+  } catch {
+    return null;
+  }
   return { artifactId: metadata.artifactId, revisionId: metadata.revisionId };
 }
 

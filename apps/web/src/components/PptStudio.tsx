@@ -66,12 +66,14 @@ export function PptStudio({ projectId, onDeckChanged }: { projectId: string; onD
     const trimmed = prompt.trim();
     if (!trimmed || status === 'starting' || status === 'running') return;
     setError(null); setEvents([]); setStatus('starting');
+    let runId: string | null = null;
     try {
       const created = await startPptDesignRun(projectId, trimmed, `studio_${globalThis.crypto.randomUUID()}`);
+      runId = created.runId;
       setRun(created); setStatus(normalizeStatus(created.status));
       await streamPptDesignRun(created.runId, (event) => {
         setEvents((previous) => previous.some((item) => item.sequence === event.sequence) ? previous : [...previous, event]);
-        setStatus(normalizeStatus(event.stage));
+        setStatus(isTerminalStatus(event.stage) ? normalizeStatus(event.stage) : 'running');
       });
       const final = await getPptDesignRun(created.runId);
       setRun(final); setStatus(normalizeStatus(final.status));
@@ -79,11 +81,29 @@ export function PptStudio({ projectId, onDeckChanged }: { projectId: string; onD
         await loadArtifacts(final.output.artifactId, final.output.revisionId);
         onDeckChanged();
       }
-    } catch (cause) { setError(messageOf(cause)); setStatus('failed'); }
+    } catch (cause) {
+      if (!runId) {
+        setError(messageOf(cause));
+        setStatus('failed');
+        return;
+      }
+      try {
+        const current = await getPptDesignRun(runId);
+        setRun(current); setStatus(normalizeStatus(current.status));
+        if (current.output) {
+          await loadArtifacts(current.output.artifactId, current.output.revisionId);
+          onDeckChanged();
+        }
+        setError(messageOf(cause));
+      } catch (refreshCause) {
+        setError(`连接状态未知：${messageOf(refreshCause)}`);
+        setStatus((current) => current === 'starting' || current === 'running' ? current : 'running');
+      }
+    }
   }, [loadArtifacts, onDeckChanged, projectId, prompt, status]);
 
   const cancel = useCallback(async () => {
-    if (!run || status !== 'running') return;
+    if (!run || (status !== 'starting' && status !== 'running')) return;
     setError(null);
     try {
       const updated = await cancelPptDesignRun(run.runId);
@@ -127,6 +147,7 @@ export function PptStudio({ projectId, onDeckChanged }: { projectId: string; onD
   const summary = useMemo(() => `${revision?.slideIds.length ?? 0} 页 · ${revisions.length} 个版本`, [revision, revisions]);
 
   return <section className="ppt-studio" aria-label="PPT Studio">
+    {status === 'starting' ? <button type="button" className="ppt-studio-quiet" aria-label="Cancel PPT design run" onClick={() => void cancel()}>取消本次运行</button> : null}
     <div className="ppt-studio-head">
       <div><p className="ppt-studio-kicker">PPT STUDIO / 审阅台</p><h2>从构思到页级修订</h2></div>
       <output className={`ppt-studio-status is-${status}`} aria-live="polite">{statusLabel(status, currentStage)}</output>
@@ -150,6 +171,7 @@ export function PptStudio({ projectId, onDeckChanged }: { projectId: string; onD
 }
 
 function normalizeStatus(value: string): StudioStatus { return value === 'created' ? 'starting' : (['running', 'completed', 'failed', 'cancelled', 'interrupted'].includes(value) ? value : 'idle') as StudioStatus; }
+function isTerminalStatus(value: string): boolean { return value === 'completed' || value === 'failed' || value === 'cancelled' || value === 'interrupted'; }
 function messageOf(cause: unknown): string { return cause instanceof Error ? cause.message : 'PPT Studio 请求失败。'; }
 function statusLabel(status: StudioStatus, stage: string): string { if (status === 'running' || status === 'starting') return `进行中 · ${stageLabel(stage)}`; return ({ idle: '待命', completed: '已完成', failed: '未完成', cancelled: '已取消', interrupted: '已中断' } as const)[status] ?? '进行中'; }
 function stageLabel(value: string): string { return ({ created: '已创建', brief_analyzed: '解析简报', outline_planned: '规划大纲', slides_planned: '编排页面', rendered: '渲染演示', quality_checked: '质量检查', persisted: '保存文件', completed: '已完成', failed: '失败', cancelled: '已取消', interrupted: '已中断' } as Record<string, string>)[value] ?? value; }
