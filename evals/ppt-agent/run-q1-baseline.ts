@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { assessReproducibility, inspectV0, inspectV1, readFixtureSet, replayHash, splitPreviewIntoPages, structuralHash, writeBaselineReport, writeBlindReviewPack, writeContactSheet, type BaselineDeck, type BaselinePage } from './q1/evaluator.js';
+import { assessReproducibility, inspectV0, inspectV1, previewHash, readFixtureSet, replayHash, splitPreviewIntoPages, structuralHash, writeBaselineReport, writeBlindReviewPack, writeContactSheet, type BaselineDeck, type BaselinePage } from './q1/evaluator.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, 'q1');
@@ -28,7 +28,7 @@ async function run() {
     const sections = splitPreviewIntoPages(delivery.previewHtml);
     const reproducibility = assessReproducibility(fixture, delivery, replayDelivery);
     const assetManifest = JSON.parse(readFileSync(path.join(root, 'fixtures', fixture.assetManifest), 'utf8')) as { fixture?: string; assets?: unknown[]; provenance?: string };
-    writeFileSync(path.join(deckDir, 'raw-structured-replay.json'), JSON.stringify({ fixtureId: fixture.id, actualRuntimeInputs: { prompt: fixture.prompt, projectName: fixture.projectName }, first: { structuralHash: structuralHash(delivery), normalizedReplayHash: replayHash(fixture, delivery), spec: delivery.spec }, second: { structuralHash: structuralHash(replayDelivery), normalizedReplayHash: replayHash(fixture, replayDelivery), spec: replayDelivery.spec }, reproducibility }, null, 2));
+    writeFileSync(path.join(deckDir, 'raw-structured-replay.json'), JSON.stringify({ fixtureId: fixture.id, actualRuntimeInputs: { prompt: fixture.prompt, projectName: fixture.projectName }, first: { structuralHash: structuralHash(delivery), normalizedReplayHash: replayHash(fixture, delivery), normalizedPreviewHash: previewHash(delivery.previewHtml), spec: delivery.spec }, second: { structuralHash: structuralHash(replayDelivery), normalizedReplayHash: replayHash(fixture, replayDelivery), normalizedPreviewHash: previewHash(replayDelivery.previewHtml), spec: replayDelivery.spec }, reproducibility }, null, 2));
     if (!reproducibility.rawReplayBound) throw new Error(`raw structured replay mismatch: ${fixture.id}`);
     const deckPages = sections.map((section, index) => {
       const file = path.join('pages', `${fixture.id}-${String(index + 1).padStart(2, '0')}.html`).replace(/\\/g, '/');

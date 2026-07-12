@@ -49,6 +49,8 @@ export interface ReproducibilityEvidence {
   runtimeConfigBinding: { pass: false; actualInputs: ['prompt', 'projectName']; unboundFixtureFields: string[] };
   firstNormalizedHash: string;
   secondNormalizedHash: string;
+  firstPreviewHash: string;
+  secondPreviewHash: string;
   twoRunEqual: boolean;
 }
 
@@ -90,16 +92,37 @@ export function replayHash(fixture: Q1Fixture, delivery: { spec: unknown }): str
   return sha256(stableJson({ fixture, spec: delivery.spec }));
 }
 
+/**
+ * Preserve all preview content while removing only transport-level differences
+ * that do not change an HTML document: a leading BOM, CRLF versus LF, and
+ * surrounding file whitespace. In particular, CSS, text, attributes, and
+ * intra-document whitespace stay in the hash so a visual/body drift cannot be
+ * mistaken for a reproducible structured replay.
+ */
+export function normalizedPreviewHtml(previewHtml: string): string {
+  return previewHtml.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim();
+}
+
+export function previewHash(previewHtml: string): string {
+  return sha256(normalizedPreviewHtml(previewHtml));
+}
+
 export function assessReproducibility(fixture: Q1Fixture, first: { spec: unknown; previewHtml: string }, second: { spec: unknown; previewHtml: string }): ReproducibilityEvidence {
   const firstNormalizedHash = replayHash(fixture, first);
   const secondNormalizedHash = replayHash(fixture, second);
-  const twoRunEqual = firstNormalizedHash === secondNormalizedHash && structuralHash(first) === structuralHash(second);
+  const firstPreviewHash = previewHash(first.previewHtml);
+  const secondPreviewHash = previewHash(second.previewHtml);
+  const twoRunEqual = firstNormalizedHash === secondNormalizedHash
+    && structuralHash(first) === structuralHash(second)
+    && firstPreviewHash === secondPreviewHash;
   return {
     mode: 'raw-structured-replay',
     rawReplayBound: twoRunEqual,
     runtimeConfigBinding: { pass: false, actualInputs: ['prompt', 'projectName'], unboundFixtureFields: ['seed', 'model', 'temperature', 'canvas'] },
     firstNormalizedHash,
     secondNormalizedHash,
+    firstPreviewHash,
+    secondPreviewHash,
     twoRunEqual,
   };
 }

@@ -62,4 +62,24 @@ describe('PPT Q1 quality evaluator contract', () => {
     expect(v0.checks.normalizedSvgPages1280x720).toBe(false);
     expect(v0.checks.normalizedPngPages1920x1080).toBe(false);
   });
+
+  it('rejects a two-run replay when full normalized preview content drifts despite identical specs and markers', () => {
+    const fixture = readFixtureSet(q1Root).fixtures[0]!;
+    const first = {
+      spec: { slides: [{ type: 'cover', title: 'Stable spec' }] },
+      previewHtml: '<!doctype html>\n<head><style>.slide{color:#111}</style></head><body><section class="slide" data-layout="hero">Stable body</section></body>',
+    };
+    const second = {
+      spec: first.spec,
+      previewHtml: '<!doctype html>\r\n<head><style>.slide{color:#f60}</style></head><body><section class="slide" data-layout="hero">Stable body</section></body>\r\n',
+    };
+
+    const reproducibility = assessReproducibility(fixture, first, second);
+
+    expect(structuralHash(first)).toBe(structuralHash(second));
+    expect(reproducibility.firstNormalizedHash).toBe(reproducibility.secondNormalizedHash);
+    expect(reproducibility.firstPreviewHash).not.toBe(reproducibility.secondPreviewHash);
+    expect(reproducibility.twoRunEqual).toBe(false);
+    expect(reproducibility.rawReplayBound).toBe(false);
+  });
 });
