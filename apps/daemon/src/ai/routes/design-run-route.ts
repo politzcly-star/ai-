@@ -15,7 +15,8 @@ export interface RegisterDesignRunRouteDeps {
 }
 
 export function registerDesignRunRoute(app: Express, deps: RegisterDesignRunRouteDeps): void {
-  const store = deps.store ?? createDesignRunStore();
+  const store = deps.store ?? createDesignRunStore(deps.db);
+  store.reconcile();
 
   app.post('/api/projects/:id/design-runs', (req, res) => {
     const owner = requireProjectOwner(req, res, deps.db);
@@ -23,16 +24,24 @@ export function registerDesignRunRoute(app: Express, deps: RegisterDesignRunRout
     const input = parseGenerateInput(req.body);
     if (!input) return deps.sendApiError(res, 400, 'BAD_REQUEST', 'agentId, action, and prompt are required.');
 
-    const run = store.create({ projectId: req.params.id, userId: owner.user.userId });
-    void executeRun({
-      run,
-      input,
-      projectName: owner.project.name,
-      metadata: owner.project.metadata,
-      service: deps.service,
-      store,
-    });
-    return res.status(202).json({ runId: run.id, status: 'created' });
+    const created = store.create({ projectId: req.params.id, userId: owner.user.userId, agentId: 'ppt', action: 'generate', ticketId: input.ticketId });
+    if (created.created) {
+      void executeRun({
+        run: created.run,
+        input,
+        projectName: owner.project.name,
+        metadata: owner.project.metadata,
+        service: deps.service,
+        store,
+      });
+    }
+    return res.status(202).json({ runId: created.run.id, status: created.run.status, ticketId: created.run.ticketId, traceId: created.run.traceId });
+  });
+
+  app.get('/api/design-runs/:runId', (req, res) => {
+    const run = requireRunOwner(req, res, store);
+    if (!run) return;
+    return res.json({ runId: run.id, status: run.status, ticketId: run.ticketId, traceId: run.traceId });
   });
 
   app.get('/api/design-runs/:runId/events', (req, res) => {
@@ -95,8 +104,15 @@ async function executeRun(input: {
     else if (result.status === 'cancelled') store.append(run.id, { stage: 'cancelled', kind: 'cancelled' });
     else store.append(run.id, { stage: 'failed', kind: 'failed' });
   } catch {
-    const current = store.get(run.id);
-    if (current && !isTerminal(current)) store.append(run.id, { stage: 'failed', kind: 'failed' });
+    // A daemon shutdown can close SQLite while an in-flight provider promise
+    // settles. There is no safe recovery write after that boundary.
+    try {
+      const current = store.get(run.id);
+      if (current && !isTerminal(current)) store.append(run.id, { stage: 'failed', kind: 'failed' });
+    } catch {
+      // Store teardown is intentionally a no-op; boot reconciliation records
+      // any incomplete persisted run on the next daemon start.
+    }
   }
 }
 
@@ -128,12 +144,15 @@ function requireRunOwner(req: Request, res: Response, store: DesignRunStore): De
   return run;
 }
 
-function parseGenerateInput(value: unknown): { prompt: string } | null {
+function parseGenerateInput(value: unknown): { prompt: string; ticketId?: string } | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const input = value as Record<string, unknown>;
-  if (Object.keys(input).length !== 3 || input.agentId !== 'ppt' || input.action !== 'generate' || typeof input.prompt !== 'string') return null;
+  const keys = Object.keys(input);
+  if ((keys.length !== 3 && keys.length !== 4) || input.agentId !== 'ppt' || input.action !== 'generate' || typeof input.prompt !== 'string') return null;
+  if (keys.some((key) => key !== 'agentId' && key !== 'action' && key !== 'prompt' && key !== 'ticketId')) return null;
+  if (input.ticketId !== undefined && (typeof input.ticketId !== 'string' || !input.ticketId.trim())) return null;
   const prompt = input.prompt.trim();
-  return prompt ? { prompt } : null;
+  return prompt ? { prompt, ...(typeof input.ticketId === 'string' ? { ticketId: input.ticketId.trim() } : {}) } : null;
 }
 
 function writeEvent(res: Response, event: WorkflowEvent): void {
@@ -145,5 +164,5 @@ function isTerminal(run: DesignRun): boolean {
 }
 
 function isTerminalStage(value: string): boolean {
-  return value === 'completed' || value === 'failed' || value === 'cancelled';
+  return value === 'completed' || value === 'failed' || value === 'cancelled' || value === 'interrupted';
 }

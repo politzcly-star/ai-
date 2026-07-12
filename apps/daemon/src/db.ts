@@ -451,9 +451,137 @@ function migrate(db: SqliteDb): void {
   addReviewTables(db);
   addArtifactBranchesTable(db);
   addAuditLogTable(db);
+  addAgentRunTables(db);
   addShowcaseSubmissionsTable(db);
   migrateTestimonials(db);
   seedTestimonials(db);
+}
+
+// Agent runtime audit is deliberately separate from admin_audit_log and
+// usage_logs. It stores lifecycle metadata only: never prompts, model output,
+// credentials, or arbitrary request configuration.
+function addAgentRunTables(db: SqliteDb): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS agent_runs (
+      id TEXT PRIMARY KEY,
+      agent_id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      action TEXT NOT NULL,
+      ticket_id TEXT NOT NULL,
+      trace_id TEXT NOT NULL,
+      status TEXT NOT NULL,
+      cancel_requested INTEGER NOT NULL DEFAULT 0,
+      persistence_started INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      completed_at INTEGER,
+      UNIQUE(agent_id, project_id, action, ticket_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_agent_runs_owner
+      ON agent_runs(user_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_agent_runs_project
+      ON agent_runs(project_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS agent_run_events (
+      run_id TEXT NOT NULL,
+      sequence INTEGER NOT NULL,
+      timestamp INTEGER NOT NULL,
+      stage TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      PRIMARY KEY(run_id, sequence),
+      FOREIGN KEY(run_id) REFERENCES agent_runs(id) ON DELETE CASCADE
+    );
+  `);
+}
+
+export type AgentRunStatus = 'created' | 'running' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
+export type AgentRunRow = {
+  id: string;
+  agentId: string;
+  projectId: string;
+  userId: string;
+  action: string;
+  ticketId: string;
+  traceId: string;
+  status: AgentRunStatus;
+  cancelRequested: boolean;
+  persistenceStarted: boolean;
+  createdAt: number;
+  updatedAt: number;
+  completedAt: number | null;
+};
+
+export type AgentRunEventRow = { runId: string; sequence: number; timestamp: number; stage: string; kind: string };
+
+function normalizeAgentRun(row: DbRow): AgentRunRow {
+  return {
+    id: String(row.id), agentId: String(row.agent_id), projectId: String(row.project_id), userId: String(row.user_id),
+    action: String(row.action), ticketId: String(row.ticket_id), traceId: String(row.trace_id), status: row.status as AgentRunStatus,
+    cancelRequested: Boolean(row.cancel_requested), persistenceStarted: Boolean(row.persistence_started),
+    createdAt: Number(row.created_at), updatedAt: Number(row.updated_at), completedAt: row.completed_at == null ? null : Number(row.completed_at),
+  };
+}
+
+export function createOrGetAgentRun(db: SqliteDb, input: Omit<AgentRunRow, 'status' | 'cancelRequested' | 'persistenceStarted' | 'updatedAt' | 'completedAt'>): { run: AgentRunRow; created: boolean } {
+  const transaction = db.transaction(() => {
+    const existing = db.prepare(`SELECT * FROM agent_runs WHERE agent_id = ? AND project_id = ? AND action = ? AND ticket_id = ?`).get(input.agentId, input.projectId, input.action, input.ticketId) as DbRow | undefined;
+    if (existing) return { run: normalizeAgentRun(existing), created: false };
+    db.prepare(`INSERT INTO agent_runs (id, agent_id, project_id, user_id, action, ticket_id, trace_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'created', ?, ?)`).run(
+      input.id, input.agentId, input.projectId, input.userId, input.action, input.ticketId, input.traceId, input.createdAt, input.createdAt,
+    );
+    return { run: getAgentRun(db, input.id)! , created: true };
+  });
+  return transaction();
+}
+
+export function getAgentRun(db: SqliteDb, runId: string): AgentRunRow | null {
+  const value = db.prepare(`SELECT * FROM agent_runs WHERE id = ?`).get(runId) as DbRow | undefined;
+  return value ? normalizeAgentRun(value) : null;
+}
+
+export function listAgentRunEvents(db: SqliteDb, runId: string): AgentRunEventRow[] {
+  return (db.prepare(`SELECT run_id, sequence, timestamp, stage, kind FROM agent_run_events WHERE run_id = ? ORDER BY sequence ASC`).all(runId) as DbRow[])
+    .map((event) => ({ runId: String(event.run_id), sequence: Number(event.sequence), timestamp: Number(event.timestamp), stage: String(event.stage), kind: String(event.kind) }));
+}
+
+export function appendAgentRunEvent(db: SqliteDb, input: AgentRunEventRow & { status: AgentRunStatus }): boolean {
+  const transaction = db.transaction(() => {
+    const current = getAgentRun(db, input.runId);
+    if (!current || isAgentRunTerminal(current.status)) return false;
+    const next = db.prepare(`SELECT COALESCE(MAX(sequence), 0) + 1 AS sequence FROM agent_run_events WHERE run_id = ?`).get(input.runId) as DbRow;
+    if (Number(next.sequence) !== input.sequence) throw new Error('Agent run event sequence conflict');
+    db.prepare(`INSERT INTO agent_run_events (run_id, sequence, timestamp, stage, kind) VALUES (?, ?, ?, ?, ?)`).run(input.runId, input.sequence, input.timestamp, input.stage, input.kind);
+    const terminal = isAgentRunTerminal(input.status);
+    db.prepare(`UPDATE agent_runs SET status = ?, updated_at = ?, completed_at = ? WHERE id = ?`).run(input.status, input.timestamp, terminal ? input.timestamp : null, input.runId);
+    return true;
+  });
+  return transaction();
+}
+
+export function requestAgentRunCancel(db: SqliteDb, runId: string, now: number): AgentRunRow | null {
+  db.prepare(`UPDATE agent_runs SET cancel_requested = 1, updated_at = ? WHERE id = ? AND persistence_started = 0 AND status NOT IN ('completed', 'failed', 'cancelled', 'interrupted')`).run(now, runId);
+  return getAgentRun(db, runId);
+}
+
+export function beginAgentRunPersistence(db: SqliteDb, runId: string, now: number): boolean {
+  const result = db.prepare(`UPDATE agent_runs SET persistence_started = 1, updated_at = ? WHERE id = ? AND cancel_requested = 0 AND status NOT IN ('completed', 'failed', 'cancelled', 'interrupted')`).run(now, runId);
+  return result.changes === 1;
+}
+
+export function reconcileIncompleteAgentRuns(db: SqliteDb, now: number): number {
+  const incomplete = db.prepare(`SELECT id FROM agent_runs WHERE status IN ('created', 'running')`).all() as DbRow[];
+  let count = 0;
+  for (const run of incomplete) {
+    const id = String(run.id);
+    const sequence = Number((db.prepare(`SELECT COALESCE(MAX(sequence), 0) + 1 AS sequence FROM agent_run_events WHERE run_id = ?`).get(id) as DbRow).sequence);
+    if (appendAgentRunEvent(db, { runId: id, sequence, timestamp: now, stage: 'failed', kind: 'failed', status: 'interrupted' })) count += 1;
+  }
+  return count;
+}
+
+function isAgentRunTerminal(status: AgentRunStatus): boolean {
+  return status === 'completed' || status === 'failed' || status === 'cancelled' || status === 'interrupted';
 }
 
 function addReferralTables(db: SqliteDb): void {

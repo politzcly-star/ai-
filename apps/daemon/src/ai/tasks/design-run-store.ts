@@ -1,18 +1,21 @@
 import { randomUUID } from 'node:crypto';
 
-export type DesignRunStage =
-  | 'created'
-  | 'brief_analyzed'
-  | 'outline_planned'
-  | 'slides_planned'
-  | 'rendered'
-  | 'quality_checked'
-  | 'persisted'
-  | 'completed'
-  | 'failed'
-  | 'cancelled';
+import {
+  appendAgentRunEvent,
+  beginAgentRunPersistence,
+  createOrGetAgentRun,
+  getAgentRun,
+  listAgentRunEvents,
+  reconcileIncompleteAgentRuns,
+  requestAgentRunCancel,
+  type AgentRunStatus,
+  type SqliteDb,
+} from '../../db.js';
 
-export type DesignRunStatus = 'created' | 'running' | 'completed' | 'failed' | 'cancelled';
+export type DesignRunStage =
+  | 'created' | 'brief_analyzed' | 'outline_planned' | 'slides_planned'
+  | 'rendered' | 'quality_checked' | 'persisted' | 'completed' | 'failed' | 'cancelled';
+export type DesignRunStatus = AgentRunStatus;
 export type DesignRunEventKind = 'started' | 'completed' | 'failed' | 'cancelled';
 
 // This intentionally contains no provider, prompt, artifact, or error payload.
@@ -28,116 +31,108 @@ export interface DesignRun {
   id: string;
   projectId: string;
   userId: string;
+  ticketId: string;
+  traceId: string;
   status: DesignRunStatus;
   readonly events: readonly WorkflowEvent[];
   readonly cancelRequested: boolean;
   readonly persistenceStarted: boolean;
 }
 
-interface MutableDesignRun {
-  id: string;
-  projectId: string;
-  userId: string;
-  status: DesignRunStatus;
-  events: WorkflowEvent[];
-  cancelRequested: boolean;
-  persistenceStarted: boolean;
-  subscribers: Set<(event: WorkflowEvent) => void>;
-}
-
 export interface DesignRunStore {
-  create(input: { projectId: string; userId: string }): DesignRun;
+  create(input: { projectId: string; userId: string; agentId: 'ppt'; action: 'generate'; ticketId?: string; traceId?: string }): { run: DesignRun; created: boolean };
   get(runId: string): DesignRun | null;
   append(runId: string, draft: { stage: DesignRunStage; kind: DesignRunEventKind }): WorkflowEvent;
   requestCancel(runId: string): DesignRun | null;
   beginPersistence(runId: string): boolean;
   subscribe(runId: string, listener: (event: WorkflowEvent) => void): (() => void) | null;
+  reconcile(): number;
 }
 
-export function createDesignRunStore(now: () => Date = () => new Date()): DesignRunStore {
-  const runs = new Map<string, MutableDesignRun>();
+export function createDesignRunStore(db: SqliteDb, now: () => Date = () => new Date()): DesignRunStore {
+  const subscribers = new Map<string, Set<(event: WorkflowEvent) => void>>();
+  const timestamp = () => now().getTime();
 
   return {
-    create({ projectId, userId }) {
-      const run: MutableDesignRun = {
+    create(input) {
+      const createdAt = timestamp();
+      const result = createOrGetAgentRun(db, {
         id: `dr_${randomUUID().replace(/-/g, '').slice(0, 20)}`,
-        projectId,
-        userId,
-        status: 'created',
-        events: [],
-        cancelRequested: false,
-        persistenceStarted: false,
-        subscribers: new Set(),
-      };
-      runs.set(run.id, run);
-      return snapshot(run);
+        agentId: input.agentId,
+        projectId: input.projectId,
+        userId: input.userId,
+        action: input.action,
+        ticketId: input.ticketId ?? `dt_${randomUUID().replace(/-/g, '').slice(0, 20)}`,
+        traceId: input.traceId ?? `tr_${randomUUID().replace(/-/g, '').slice(0, 20)}`,
+        createdAt,
+      });
+      return { run: snapshot(db, result.run.id), created: result.created };
     },
 
     get(runId) {
-      const run = runs.get(runId);
-      return run ? snapshot(run) : null;
+      return getAgentRun(db, runId) ? snapshot(db, runId) : null;
     },
 
     append(runId, draft) {
-      const run = requireRun(runs, runId);
+      const run = snapshot(db, runId);
       if (isTerminalStatus(run.status)) throw new Error('Cannot emit an event after a terminal design run event');
       const event: WorkflowEvent = {
-        runId,
-        sequence: run.events.length + 1,
-        timestamp: now().toISOString(),
-        stage: draft.stage,
-        kind: draft.kind,
+        runId, sequence: run.events.length + 1, timestamp: now().toISOString(), stage: draft.stage, kind: draft.kind,
       };
-      run.events.push(event);
-      if (event.stage === 'completed') run.status = 'completed';
-      else if (event.stage === 'failed') run.status = 'failed';
-      else if (event.stage === 'cancelled') run.status = 'cancelled';
-      else if (run.status === 'created') run.status = 'running';
-      for (const subscriber of run.subscribers) subscriber(event);
+      const status = statusFor(event, run.status);
+      if (!appendAgentRunEvent(db, { runId, sequence: event.sequence, timestamp: Date.parse(event.timestamp), stage: event.stage, kind: event.kind, status })) {
+        throw new Error('Cannot append design run event');
+      }
+      for (const listener of subscribers.get(runId) ?? []) listener(event);
       return event;
     },
 
     requestCancel(runId) {
-      const run = runs.get(runId);
-      if (!run) return null;
-      if (!isTerminalStatus(run.status) && !run.persistenceStarted) run.cancelRequested = true;
-      return snapshot(run);
+      const updated = requestAgentRunCancel(db, runId, timestamp());
+      return updated ? snapshot(db, runId) : null;
     },
 
     beginPersistence(runId) {
-      const run = requireRun(runs, runId);
-      if (run.cancelRequested || isTerminalStatus(run.status)) return false;
-      run.persistenceStarted = true;
-      return true;
+      return beginAgentRunPersistence(db, runId, timestamp());
     },
 
     subscribe(runId, listener) {
-      const run = runs.get(runId);
-      if (!run) return null;
-      run.subscribers.add(listener);
-      return () => run.subscribers.delete(listener);
+      if (!getAgentRun(db, runId)) return null;
+      const listeners = subscribers.get(runId) ?? new Set<(event: WorkflowEvent) => void>();
+      listeners.add(listener);
+      subscribers.set(runId, listeners);
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size === 0) subscribers.delete(runId);
+      };
+    },
+
+    reconcile() {
+      return reconcileIncompleteAgentRuns(db, timestamp());
     },
   };
 }
 
-function snapshot(run: MutableDesignRun): DesignRun {
+function snapshot(db: SqliteDb, runId: string): DesignRun {
+  const run = getAgentRun(db, runId);
+  if (!run) throw new Error('Design run not found');
   return {
-    id: run.id,
-    projectId: run.projectId,
-    userId: run.userId,
-    status: run.status,
-    events: [...run.events],
-    cancelRequested: run.cancelRequested,
-    persistenceStarted: run.persistenceStarted,
+    id: run.id, projectId: run.projectId, userId: run.userId, ticketId: run.ticketId, traceId: run.traceId, status: run.status,
+    events: listAgentRunEvents(db, runId).map((event) => ({
+      runId: event.runId, sequence: event.sequence, timestamp: new Date(event.timestamp).toISOString(),
+      stage: event.stage as DesignRunStage, kind: event.kind as DesignRunEventKind,
+    })),
+    cancelRequested: run.cancelRequested, persistenceStarted: run.persistenceStarted,
   };
 }
 
-function requireRun(runs: Map<string, MutableDesignRun>, runId: string): MutableDesignRun {
-  const run = runs.get(runId);
-  if (!run) throw new Error('Design run not found');
-  return run;
+function statusFor(event: WorkflowEvent, current: DesignRunStatus): DesignRunStatus {
+  if (event.stage === 'completed') return 'completed';
+  if (event.stage === 'failed') return 'failed';
+  if (event.stage === 'cancelled') return 'cancelled';
+  return current === 'created' ? 'running' : current;
 }
 
 function isTerminalStatus(status: DesignRunStatus): boolean {
-  return status === 'completed' || status === 'failed' || status === 'cancelled';
+  return status === 'completed' || status === 'failed' || status === 'cancelled' || status === 'interrupted';
 }

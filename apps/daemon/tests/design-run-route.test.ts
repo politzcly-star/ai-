@@ -88,6 +88,12 @@ async function cancelRun(baseUrl: string, runId: string, authHeader?: string) {
   });
 }
 
+async function getRun(baseUrl: string, runId: string, authHeader?: string) {
+  return await fetch(`${baseUrl}/api/design-runs/${encodeURIComponent(runId)}`, {
+    headers: authHeader ? { Authorization: authHeader } : {},
+  });
+}
+
 function projectFiles(projectId: string): string[] {
   const dataDir = process.env.OD_DATA_DIR;
   if (!dataDir) throw new Error('OD_DATA_DIR is required for daemon route tests');
@@ -139,6 +145,9 @@ describe('Design Run v1 PPT route', () => {
     expect((await cancelRun(baseUrl, runId)).status).toBe(401);
     expect((await cancelRun(baseUrl, runId, other.authHeader)).status).toBe(404);
     expect((await cancelRun(baseUrl, compactId('run_missing'), owner.authHeader)).status).toBe(404);
+    expect((await getRun(baseUrl, runId)).status).toBe(401);
+    expect((await getRun(baseUrl, runId, other.authHeader)).status).toBe(404);
+    expect((await getRun(baseUrl, compactId('run_missing'), owner.authHeader)).status).toBe(404);
   });
 
   it('rejects unsupported design-run inputs before business work', async () => {
@@ -180,6 +189,28 @@ describe('Design Run v1 PPT route', () => {
     expect(projectFiles(ctx.projectId)).toEqual(['design-run-deck-preview.html', 'design-run-deck.pptx']);
     expect(revisionCount(ctx.projectId)).toBe(1);
     expect(consumes(ctx.userId)).toEqual([{ amount: -7 }]);
+  });
+
+  it('reuses a ticketed run without a second generation or charge', async () => {
+    const ctx = seedProjectWithUser(20);
+    seedAiConfig();
+    let resolveDelivery: ((value: ReturnType<typeof mockDelivery>) => void) | null = null;
+    pptAgentMock.createPptAgentDelivery.mockImplementationOnce(() => new Promise((resolve) => { resolveDelivery = resolve; }));
+    const body = { agentId: 'ppt', action: 'generate', prompt: 'Create a short executive deck.', ticketId: 'ticket_retry_1' };
+    const first = await startRun(baseUrl, ctx, body);
+    const firstBody = await first.json() as { runId: string; ticketId: string; traceId: string };
+    await vi.waitFor(() => expect(pptAgentMock.createPptAgentDelivery).toHaveBeenCalledOnce());
+    const retry = await startRun(baseUrl, ctx, body);
+    expect(retry.status).toBe(202);
+    await expect(retry.json()).resolves.toMatchObject({ runId: firstBody.runId, ticketId: 'ticket_retry_1', traceId: firstBody.traceId });
+    expect(pptAgentMock.createPptAgentDelivery).toHaveBeenCalledOnce();
+    resolveDelivery?.(mockDelivery('ticketed-deck'));
+    await readEvents(baseUrl, firstBody.runId, ctx.authHeader);
+    await expect(getRun(baseUrl, firstBody.runId, ctx.authHeader).then((response) => response.json())).resolves.toEqual({
+      runId: firstBody.runId, status: 'completed', ticketId: 'ticket_retry_1', traceId: firstBody.traceId,
+    });
+    expect(consumes(ctx.userId)).toEqual([{ amount: -7 }]);
+    expect(revisionCount(ctx.projectId)).toBe(1);
   });
 
   it('emits a safe failed terminal event for insufficient points or provider failure without artifacts, revisions, or a charge', async () => {
