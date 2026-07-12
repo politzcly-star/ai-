@@ -52,4 +52,3 @@ export function validateHtmlArtifact(content: string): HtmlArtifactValidationRes
   }
   return { ok: true };
 }
-

@@ -177,4 +177,3 @@ export function createArtifactParser() {
 
   return { feed, flush };
 }
-

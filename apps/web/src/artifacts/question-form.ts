@@ -275,4 +275,3 @@ export function formatFormAnswers(
   }
   return lines.join('\n');
 }
-

@@ -106,4 +106,3 @@ export const artifactRendererRegistry = new RendererRegistry([
   MarkdownRenderer,
   SvgRenderer,
 ]);
-

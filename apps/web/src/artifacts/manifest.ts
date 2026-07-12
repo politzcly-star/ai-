@@ -92,7 +92,6 @@ export function createHtmlArtifactManifest(input: {
     metadata: input.metadata,
   };
 }
-
 export function serializeArtifactManifest(manifest: ArtifactManifest): string {
   return JSON.stringify(manifest, null, 2);
 }
@@ -181,4 +180,3 @@ export function inferLegacyManifest(input: {
     metadata: input.metadata,
   };
 }
-

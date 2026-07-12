@@ -160,4 +160,3 @@ export function renderMarkdownToSafeHtml(markdown: string): string {
 
   return out.join('\n');
 }
-

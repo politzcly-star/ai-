@@ -53,4 +53,3 @@ export interface ArtifactManifest {
   designSystemId?: string | null;
   metadata?: Record<string, unknown>;
 }
-
