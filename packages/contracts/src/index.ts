@@ -15,6 +15,7 @@ export * from './api/orbit';
 export * from './api/points';
 export * from './api/providerModels';
 export * from './api/projects';
+export * from './api/ppt-studio';
 export * from './api/proxy';
 export * from './api/routines';
 export * from './api/auth';

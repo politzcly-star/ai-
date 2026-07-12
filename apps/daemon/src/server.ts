@@ -70,8 +70,9 @@ import {
 } from './finalize-design.js';
 import { listPromptTemplates, readPromptTemplate } from './prompt-templates.js';
 import { buildDocumentPreview } from './document-preview.js';
-import { createPptAgentDelivery } from './ppt-agent.js';
-import { generateAiText } from './ai-text.js';
+import { registerDesignRunRoute } from './ai/routes/design-run-route.js';
+import { registerPptAgentRoute } from './ai/routes/ppt-agent-route.js';
+import { createPptDesignRunService } from './ai/services/ppt-design-run-service.js';
 import { lintArtifact, renderFindingsForAgent } from './lint-artifact.js';
 import { loadCraftSections } from './craft.js';
 import { stageActiveSkill } from './cwd-aliases.js';
@@ -5189,131 +5190,11 @@ export async function startServer({
     }
   });
 
-  app.post('/api/projects/:id/ppt-agent', async (req, res) => {
-    let savedPptxName = null;
-    let savedPreviewName = null;
-    try {
-      const user = getAuthContext(req);
-      if (!user) {
-        return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Authentication required' } });
-      }
-      const project = getProject(db, req.params.id, user.userId);
-      if (!project) {
-        return res.status(404).json({ error: 'project not found' });
-      }
-      const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
-      if (!prompt) {
-        return sendApiError(res, 400, 'BAD_REQUEST', '请输入要生成 PPT 的需求');
-      }
-
-      const cfg = getAiConfig(db);
-      const cost = Math.max(0, Math.round(Number(cfg?.costPerCall ?? 1)));
-      const userRow = getUserById(db, user.userId);
-      if (!userRow) {
-        return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'User not found' } });
-      }
-      if (cost > 0 && userRow.pointsBalance < cost) {
-        return res.status(402).json({ error: { code: 'INSUFFICIENT_POINTS', message: '积分不足，请充值后再试' } });
-      }
-
-      if (cfg?.enabled && (!cfg.apiKey || !cfg.baseUrl || !cfg.model)) {
-        return sendApiError(res, 503, 'SERVICE_UNAVAILABLE', 'PPT 模型配置不完整，请联系管理员检查后重试');
-      }
-
-      const planner = cfg?.enabled && cfg.apiKey && cfg.baseUrl && cfg.model
-        ? async ({ systemPrompt, userPrompt }) => generateAiText({
-            config: {
-              provider: cfg.provider,
-              baseUrl: cfg.baseUrl,
-              apiKey: cfg.apiKey,
-              model: cfg.model,
-            },
-            systemPrompt,
-            userPrompt,
-            maxTokens: 7000,
-            temperature: 0.45,
-            timeoutMs: 90000,
-          })
-        : null;
-
-      const delivery = await createPptAgentDelivery({
-        prompt,
-        projectName: project.name,
-        planner,
-      });
-      const existingFiles = await listFiles(PROJECTS_DIR, req.params.id, { metadata: project.metadata });
-      const existingNames = new Set(existingFiles.map((file) => file.name));
-      const pptxName = uniqueProjectFileName(`${delivery.baseFileName}.pptx`, existingNames);
-      existingNames.add(pptxName);
-      const previewName = uniqueProjectFileName(`${delivery.baseFileName}-preview.html`, existingNames);
-
-      const pptxFile = await writeProjectFile(
-        PROJECTS_DIR,
-        req.params.id,
-        pptxName,
-        delivery.pptxBuffer,
-        {},
-        project.metadata,
-      );
-      savedPptxName = pptxFile.name;
-      const previewFile = await writeProjectFile(
-        PROJECTS_DIR,
-        req.params.id,
-        previewName,
-        Buffer.from(delivery.previewHtml, 'utf8'),
-        {},
-        project.metadata,
-      );
-      savedPreviewName = previewFile.name;
-
-      if (cost > 0) {
-        const consumed = consumePointsTracked(db, user.userId, cost, '生成ppt', {
-          surface: 'ppt-agent',
-          projectId: req.params.id,
-          pptxFile: pptxFile.name,
-          previewFile: previewFile.name,
-          slideCount: delivery.checks.slideCount,
-          language: delivery.spec.language,
-        });
-        if (!consumed.ok) {
-          await deleteProjectFile(PROJECTS_DIR, req.params.id, pptxFile.name, project.metadata).catch(() => {});
-          await deleteProjectFile(PROJECTS_DIR, req.params.id, previewFile.name, project.metadata).catch(() => {});
-          savedPptxName = null;
-          savedPreviewName = null;
-          return res.status(402).json({ error: { code: 'INSUFFICIENT_POINTS', message: '积分不足，请充值后再试' } });
-        }
-      }
-
-      res.json({
-        ok: true,
-        message: delivery.message,
-        slideCount: delivery.checks.slideCount,
-        language: delivery.spec.language,
-        responseLanguage: delivery.responseLanguage,
-        modelEnhanced: delivery.modelEnhanced,
-        files: {
-          pptx: pptxFile,
-          preview: previewFile,
-        },
-        checks: delivery.checks,
-      });
-    } catch (err) {
-      const cleanupProject = getAuthContext(req)
-        ? getProject(db, req.params.id, getAuthContext(req).userId)
-        : null;
-      if (cleanupProject && savedPptxName) {
-        await deleteProjectFile(PROJECTS_DIR, req.params.id, savedPptxName, cleanupProject.metadata).catch(() => {});
-      }
-      if (cleanupProject && savedPreviewName) {
-        await deleteProjectFile(PROJECTS_DIR, req.params.id, savedPreviewName, cleanupProject.metadata).catch(() => {});
-      }
-      const message = String(err?.message || err || '');
-      if (/not a PPT generation task/i.test(message)) {
-        return sendApiError(res, 400, 'BAD_REQUEST', '请描述要生成的 PPT 主题、页数和风格');
-      }
-      console.error('[ppt-agent] generation failed:', message);
-      return sendApiError(res, 500, 'PPT_GENERATION_FAILED', 'PPT 生成失败，本次未扣费，请调整需求后重试');
-    }
+  registerPptAgentRoute(app, { db, projectsRoot: PROJECTS_DIR, sendApiError });
+  registerDesignRunRoute(app, {
+    db,
+    sendApiError,
+    service: createPptDesignRunService({ db, projectsRoot: PROJECTS_DIR }),
   });
 
   app.get('/api/projects/:id/search', async (req, res) => {
