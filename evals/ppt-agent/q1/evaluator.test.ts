@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { BLIND_REVIEW_CONTRACT, OPENCLIP_V2_CONTRACT, PUBLIC_REFERENCES, validateFrozenContract } from './contract.js';
+import { assessReproducibility, evaluateV2Availability, inspectV0, inspectV1, readFixtureSet, splitPreviewIntoPages, structuralHash, writeBlindReviewPack } from './evaluator.js';
+import { adaptLegacySlideSpec } from './planning-contract.js';
+
+const q1Root = path.resolve(import.meta.dirname);
+
+describe('PPT Q1 quality evaluator contract', () => {
+  it('freezes five metadata-only public references and five original ten-page fixtures', () => {
+    expect(() => validateFrozenContract()).not.toThrow();
+    expect(PUBLIC_REFERENCES).toHaveLength(5);
+    expect(PUBLIC_REFERENCES.every((reference) => reference.normalization.fit === 'contain-letterbox' && reference.normalization.target.width === 1920)).toBe(true);
+    const fixtures = readFixtureSet(q1Root);
+    expect(fixtures.fixtures).toHaveLength(5);
+    expect(fixtures.fixtures.map((fixture) => fixture.id)).toEqual(['F01', 'F02', 'F03', 'F04', 'F05']);
+    expect(fixtures.fixtures.every((fixture) => fixture.parameters.slides === 10 && fixture.parameters.canvas === '1280x720')).toBe(true);
+  });
+
+  it('uses deterministic structural hashes and extracts exactly ten local page documents', () => {
+    const html = '<!doctype html><head><style></style></head><body><main>' + Array.from({ length: 10 }, (_, index) => `<section class="slide content">${index}</section>`).join('') + '</main></body></html>';
+    expect(splitPreviewIntoPages(html)).toHaveLength(10);
+    expect(structuralHash({ spec: { title: 'stable' }, previewHtml: html })).toBe(structuralHash({ spec: { title: 'stable' }, previewHtml: html }));
+  });
+
+  it('keeps unsafe SVG out of V1 and reports the exact V2 model as missing without a local matching weight file', () => {
+    expect(inspectV1('<svg><script>alert(1)</script></svg>').checks.sanitizedSvg).toBe(false);
+    expect(inspectV1('<svg><use href="file:///private.svg" /></svg>').checks.sanitizedSvg).toBe(false);
+    expect(inspectV1('<svg><use href="javascript:alert(1)" /></svg>').checks.sanitizedSvg).toBe(false);
+    expect(evaluateV2Availability()).toMatchObject({ status: '缺模型', contract: OPENCLIP_V2_CONTRACT });
+  });
+
+  it('writes label-free blind-review inputs with the frozen 1-7 rubric', () => {
+    const output = path.resolve(q1Root, '..', '.artifacts', 'q1-test', 'blind-review');
+    const result = writeBlindReviewPack(output, [{ fixtureId: 'F01', page: 1, pageId: 'F01-01', file: 'pages/F01-01.html' }]);
+    expect(result.manifestPath).toContain('blind-review-manifest.json');
+    expect(BLIND_REVIEW_CONTRACT.scale).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(BLIND_REVIEW_CONTRACT.dimensions).toHaveLength(7);
+    expect(BLIND_REVIEW_CONTRACT.passRules).toContain("candidate-over-baseline 'better' >=70%");
+    expect(readFileSync(result.manifestPath, 'utf8')).not.toMatch(/candidate|baseline|reference|version|model|round|old|new/i);
+    expect(readFileSync(result.manifestPath, 'utf8')).toContain('"slots"');
+  });
+
+  it('provides a deterministic legacy SlideSpec-compatible planning seam without importing runtime code', () => {
+    const legacy = { title: 'Legacy deck', language: 'en-US' as const, slides: [{ type: 'cover', title: 'Open' }, { type: 'process', title: 'Deliver', bullets: ['Plan', 'Build', 'Review'] }, { type: 'closing', title: 'Commit' }] };
+    const first = adaptLegacySlideSpec(legacy);
+    expect(first).toEqual(adaptLegacySlideSpec(legacy));
+    expect(first.map((plan) => plan.bentoCells.length)).toEqual([1, 5, 2]);
+    expect(first.every((plan) => plan.layoutRecipe.minSafeMarginPx === 48 && plan.layoutRecipe.minCardGapPx === 20 && plan.artDirection.focalTreatment === 'one dominant message cell')).toBe(true);
+  });
+
+  it('fails V0 when required SVG and PNG pages are not actually emitted while binding a two-run raw replay', () => {
+    const fixture = readFixtureSet(q1Root).fixtures[0]!;
+    const delivery = { spec: { slides: Array.from({ length: 10 }, () => ({})) }, previewHtml: '<section class="slide"></section>'.repeat(10), pptxBuffer: Buffer.from('pptx') };
+    const reproducibility = assessReproducibility(fixture, delivery, delivery);
+    const v0 = inspectV0({ fixture, delivery, pageHtml: Array.from({ length: 10 }, (_, index) => `page-${index}`), assetManifest: JSON.parse(readFileSync(path.join(q1Root, 'fixtures', fixture.assetManifest), 'utf8')), reproducibility });
+    expect(reproducibility.rawReplayBound).toBe(true);
+    expect(reproducibility.runtimeConfigBinding.pass).toBe(false);
+    expect(v0.pass).toBe(false);
+    expect(v0.checks.normalizedSvgPages1280x720).toBe(false);
+    expect(v0.checks.normalizedPngPages1920x1080).toBe(false);
+  });
+});

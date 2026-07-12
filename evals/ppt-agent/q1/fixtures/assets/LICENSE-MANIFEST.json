@@ -1,0 +1,6 @@
+{
+  "version": "Q1-FIXTURE-v1",
+  "policy": "Fixtures contain no downloaded, public-reference, provider, or third-party assets. Each manifest is an original text-only fixture declaration.",
+  "prohibited": ["public-reference-images", "copied-compositions", "unlicensed-assets", "network-fetches"],
+  "entries": ["F01.json", "F02.json", "F03.json", "F04.json", "F05.json"]
+}
