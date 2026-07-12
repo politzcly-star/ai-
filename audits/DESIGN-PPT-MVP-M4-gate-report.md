@@ -1,9 +1,9 @@
 # Gate Report: DESIGN-PPT-MVP-M4
 
-Task: `DESIGN-PPT-MVP-M4`  
-Decision: GO — local demonstration acceptance  
-Branch: `feature/design-mvp-ppt`  
-Baseline: `50d50b6`  
+Task: `DESIGN-PPT-MVP-M4`
+Decision: GO — local demonstration acceptance
+Branch: `feature/design-mvp-ppt`
+Baseline: `50d50b6`
 Evidence commits: `4e73bab`, `2608683`
 
 ## Scope and safety

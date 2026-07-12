@@ -1,10 +1,10 @@
 # Gate Report: DESIGN-PPT-MVP-O1B
 
-Task: `DESIGN-PPT-MVP-O1B`  
-Branch: `feature/design-mvp-ppt`  
-O1-A baseline: `8301e0f`  
-Task Packet: `309cdb3`  
-Implementation: `1134c84`  
+Task: `DESIGN-PPT-MVP-O1B`
+Branch: `feature/design-mvp-ppt`
+O1-A baseline: `8301e0f`
+Task Packet: `309cdb3`
+Implementation: `1134c84`
 Boundary repair: `f8188c6`
 
 ## Parent decision — GO for O1-B

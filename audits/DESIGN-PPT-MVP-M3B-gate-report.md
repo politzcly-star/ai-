@@ -1,9 +1,9 @@
 # Gate Report: DESIGN-PPT-MVP-M3B
 
-Task: `DESIGN-PPT-MVP-M3B`  
-Decision: GO  
-Branch: `feature/design-mvp-ppt`  
-Baseline: `2799feea3950550d8c8e6c33817531e41da55a26`  
+Task: `DESIGN-PPT-MVP-M3B`
+Decision: GO
+Branch: `feature/design-mvp-ppt`
+Baseline: `2799feea3950550d8c8e6c33817531e41da55a26`
 Implementation and repair: `a959342`, `7655067`
 
 ## Scope and contract
