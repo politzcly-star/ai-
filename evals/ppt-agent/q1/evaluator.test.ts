@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { BLIND_REVIEW_CONTRACT, OPENCLIP_V2_CONTRACT, PUBLIC_REFERENCES, validateFrozenContract } from './contract.js';
 import { assessReproducibility, evaluateV2Availability, inspectV0, inspectV1, readFixtureSet, splitPreviewIntoPages, structuralHash, writeBlindReviewPack } from './evaluator.js';
 import { adaptLegacySlideSpec } from './planning-contract.js';
 import { probeQualitySvg, renderQualitySvg, sanitizeSvg } from './quality-render.js';
+import { anonymousPairId, assertReviewerPackageIsAnonymous, firstOnLeft, readPngProof, writeAnonymousComparisonPack } from './visual-evidence.js';
 
 const q1Root = path.resolve(import.meta.dirname);
 
@@ -134,5 +135,23 @@ describe('PPT Q1 quality evaluator contract', () => {
     expect(inspectV1('', [rendered, failed]).pass).toBe(false);
     expect(inspectV1('', [rendered, failed]).checks.safeMargin48px).toBe(false);
     expect(inspectV1('', undefined).checks.safeMargin48px).toBe('unverified');
+  });
+
+  it('builds deterministic anonymous left/right comparison packaging without leaking source labels', () => {
+    const output = path.resolve(q1Root, '..', '.artifacts', 'q1-test', 'comparison');
+    const png = path.resolve(q1Root, '..', '.artifacts', 'q1-test', 'fixture.png');
+    const validPng = Buffer.alloc(1057);
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(validPng, 0);
+    validPng.writeUInt32BE(13, 8); validPng.write('IHDR', 12); validPng.writeUInt32BE(1920, 16); validPng.writeUInt32BE(1080, 20);
+    // The helper validates a real header and dimensions; this fixture only needs
+    // a local, non-empty test input because browser capture is integration-only.
+    writeFileSync(png, validPng);
+    expect(readPngProof(png)).toMatchObject({ width: 1920, height: 1080 });
+    const inputs = Array.from({ length: 50 }, (_, index) => ({ pageId: `F${String(Math.floor(index / 10) + 1).padStart(2, '0')}-${String(index % 10 + 1).padStart(2, '0')}`, firstPath: png, secondPath: png }));
+    const result = writeAnonymousComparisonPack(output, inputs);
+    expect(anonymousPairId('F01-01')).toBe(anonymousPairId('F01-01'));
+    expect(firstOnLeft('F01-01')).toBe(firstOnLeft('F01-01'));
+    assertReviewerPackageIsAnonymous(output);
+    expect(readFileSync(result.manifestPath, 'utf8')).not.toMatch(/candidate|baseline|reference|version|model|round|old|new/i);
   });
 });
