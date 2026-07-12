@@ -5,6 +5,7 @@ import path from 'node:path';
 import { BLIND_REVIEW_CONTRACT, OPENCLIP_V2_CONTRACT, PUBLIC_REFERENCES, validateFrozenContract } from './contract.js';
 import { assessReproducibility, evaluateV2Availability, inspectV0, inspectV1, readFixtureSet, splitPreviewIntoPages, structuralHash, writeBlindReviewPack } from './evaluator.js';
 import { adaptLegacySlideSpec } from './planning-contract.js';
+import { renderQualitySvg, sanitizeSvg } from './quality-render.js';
 
 const q1Root = path.resolve(import.meta.dirname);
 
@@ -81,5 +82,13 @@ describe('PPT Q1 quality evaluator contract', () => {
     expect(reproducibility.firstPreviewHash).not.toBe(reproducibility.secondPreviewHash);
     expect(reproducibility.twoRunEqual).toBe(false);
     expect(reproducibility.rawReplayBound).toBe(false);
+  });
+
+  it('emits normalized safe SVG for every Q1 visual family without external content', () => {
+    const kinds = ['content', 'comparison', 'process', 'matrix', 'chart'];
+    const outputs = kinds.map((type) => renderQualitySvg({ type, title: `${type} title`, bullets: ['one', 'two', 'three'] }, 0));
+    expect(outputs.every((output) => output.svg.includes('width="1280" height="720"') && Object.values(output.checks).every(Boolean))).toBe(true);
+    expect(() => sanitizeSvg('<svg><script>alert(1)</script></svg>')).toThrow('unsafe SVG rejected');
+    expect(() => sanitizeSvg('<svg><use href="https://example.com/x.svg"/></svg>')).toThrow('unsafe SVG rejected');
   });
 });

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { assessReproducibility, inspectV0, inspectV1, previewHash, readFixtureSet, replayHash, splitPreviewIntoPages, structuralHash, writeBaselineReport, writeBlindReviewPack, writeContactSheet, type BaselineDeck, type BaselinePage } from './q1/evaluator.js';
+import { renderQualitySvg } from './q1/quality-render.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, 'q1');
@@ -35,6 +36,13 @@ async function run() {
       writeFileSync(path.join(outputDir, file), section);
       return { fixtureId: fixture.id, page: index + 1, pageId: `${fixture.id}-${String(index + 1).padStart(2, '0')}`, file };
     });
+    const svgDir = path.join(deckDir, 'svg-1280x720');
+    mkdirSync(svgDir, { recursive: true });
+    const svgResults = delivery.spec.slides.map((slide: any, index: number) => {
+      const rendered = renderQualitySvg(slide, index);
+      writeFileSync(path.join(svgDir, `${String(index + 1).padStart(2, '0')}.svg`), rendered.svg);
+      return rendered;
+    });
     pages.push(...deckPages);
     const deck: BaselineDeck = {
       fixtureId: fixture.id,
@@ -44,8 +52,8 @@ async function run() {
       previewBytes: Buffer.byteLength(delivery.previewHtml, 'utf8'),
       pages: deckPages,
       reproducibility,
-      v0: inspectV0({ fixture, delivery, pageHtml: sections, assetManifest, reproducibility }),
-      v1: inspectV1(delivery.previewHtml),
+      v0: inspectV0({ fixture, delivery, pageHtml: sections, assetManifest, reproducibility, normalizedSvgPages1280x720: svgResults.length === 10 && svgResults.every((result) => result.svg.includes('width="1280" height="720"')), normalizedPngPages1920x1080: false }),
+      v1: inspectV1(delivery.previewHtml, svgResults[0]?.checks),
     };
     writeFileSync(path.join(deckDir, 'structural.json'), JSON.stringify(deck, null, 2));
     decks.push(deck);

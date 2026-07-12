@@ -134,7 +134,7 @@ export function splitPreviewIntoPages(previewHtml: string): string[] {
   return sections.map((section) => `${head}<body><main>${section}</main></body></html>`);
 }
 
-export function inspectV0(input: { fixture: Q1Fixture; delivery: { spec: { slides?: unknown[] }; previewHtml: string; pptxBuffer: Buffer }; pageHtml: string[]; assetManifest: { fixture?: string; assets?: unknown[]; provenance?: string }; reproducibility: ReproducibilityEvidence }): BaselineDeck['v0'] {
+export function inspectV0(input: { fixture: Q1Fixture; delivery: { spec: { slides?: unknown[] }; previewHtml: string; pptxBuffer: Buffer }; pageHtml: string[]; assetManifest: { fixture?: string; assets?: unknown[]; provenance?: string }; reproducibility: ReproducibilityEvidence; normalizedSvgPages1280x720?: boolean; normalizedPngPages1920x1080?: boolean }): BaselineDeck['v0'] {
   const html = input.delivery.previewHtml;
   const pageHashes = input.pageHtml.map((page) => sha256(page));
   const checks = {
@@ -146,24 +146,24 @@ export function inspectV0(input: { fixture: Q1Fixture; delivery: { spec: { slide
     noJsonLeakage: !/<pre\b|```|"slides"\s*:/i.test(html),
     noDuplicatePages: new Set(pageHashes).size === pageHashes.length,
     completeAssetProvenance: input.assetManifest.fixture === input.fixture.id && Array.isArray(input.assetManifest.assets) && Boolean(input.assetManifest.provenance?.includes('original')),
-    normalizedSvgPages1280x720: false,
-    normalizedPngPages1920x1080: false,
+    normalizedSvgPages1280x720: input.normalizedSvgPages1280x720 === true,
+    normalizedPngPages1920x1080: input.normalizedPngPages1920x1080 === true,
     rawStructuredReplayBound: input.reproducibility.rawReplayBound,
   };
   return { pass: Object.values(checks).every(Boolean), checks };
 }
 
-export function inspectV1(previewHtml: string): BaselineDeck['v1'] {
+export function inspectV1(previewHtml: string, probe?: Record<string, boolean>): BaselineDeck['v1'] {
   const svgFragments = Array.from(previewHtml.matchAll(/<svg\b[\s\S]*?<\/svg>/gi)).map((match) => match[0]);
   const sanitizedSvg = svgFragments.every((svg) => !/<(?:script|foreignObject)\b|\son\w+\s*=|(?:href|xlink:href)\s*=\s*["'](?:https?:|data:|file:|javascript:)/i.test(svg));
   const checks = {
-    safeMargin48px: 'unverified' as const,
-    cardGap20px: previewHtml.includes('gap:22px') || previewHtml.includes('gap:20px'),
-    noOverlapOrClipping: 'unverified' as const,
+    safeMargin48px: probe?.safeMargin48px ?? 'unverified' as const,
+    cardGap20px: probe?.cardGap20px ?? (previewHtml.includes('gap:22px') || previewHtml.includes('gap:20px')),
+    noOverlapOrClipping: probe?.noOverlapOrClipping ?? 'unverified' as const,
     bodyText18px: /font-size:clamp\(13px,4vw,18px\)|font-size:18px/.test(previewHtml),
     footnote14px: /font-size:1[45]px/.test(previewHtml),
-    contrastThreshold: 'unverified' as const,
-    onePrimaryFocalPoint: 'unverified' as const,
+    contrastThreshold: probe?.contrastThreshold ?? 'unverified' as const,
+    onePrimaryFocalPoint: probe?.onePrimaryFocalPoint ?? 'unverified' as const,
     hierarchy: previewHtml.includes('<h2>') && previewHtml.includes('font-weight:900'),
     sanitizedSvg,
   };
@@ -212,7 +212,7 @@ export function writeBaselineReport(outputDir: string, decks: readonly BaselineD
     V0: { pass: decks.every((deck) => deck.v0.pass), decks: decks.map((deck) => ({ fixtureId: deck.fixtureId, ...deck.v0, reproducibility: deck.reproducibility })) },
     V1: { pass: decks.every((deck) => deck.v1.pass), decks: decks.map((deck) => ({ fixtureId: deck.fixtureId, ...deck.v1 })) },
     V2: evaluateV2Availability(),
-    attribution: 'Q1-A freezes harness evidence only. V0 remains false until normalized 1280x720 SVG and 1920x1080 PNG pages are emitted by an authorized local renderer; raw structured replay is the only bound reproducibility evidence. It does not claim a public-case visual quality pass or collect blind ratings.',
+    attribution: 'Q1-B emits deterministic sanitized 1280x720 SVG evidence and V1 layout probes. V0 remains false until normalized 1920x1080 PNG pages are emitted by installed local tooling. It does not claim a public-case visual quality pass or collect blind ratings.',
   };
   const result = path.join(outputDir, 'baseline-report.json');
   writeFileSync(result, JSON.stringify(report, null, 2));

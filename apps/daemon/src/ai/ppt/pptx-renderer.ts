@@ -3,6 +3,7 @@ import { SCENARIO_PERSONAS, TEMPLATE_PACKS, templatePackFor } from './catalog.js
 import { chartSet, metricSet } from './content-library.js';
 import { brandItems, brandLabels } from './preview.js';
 import { isDarkSlide, themedSpecForSlide } from './slide-theme.js';
+import { createSlidePlan } from './quality-plan.js';
 import type { SlideSpec, SlideSpecSlide } from './types.js';
 
 const require = createRequire(import.meta.url);
@@ -31,6 +32,64 @@ export async function renderPptx(spec: SlideSpec): Promise<Buffer> {
   return Buffer.isBuffer(raw) ? raw : Buffer.from(raw as ArrayBuffer);
 }
 
+function renderQualityFamily(pptx: any, page: any, spec: SlideSpec, slide: SlideSpecSlide, plan: ReturnType<typeof createSlidePlan>): boolean {
+  const zh = spec.language === 'zh-CN';
+  const copy = (slide.bullets ?? []).filter(Boolean);
+  const addCell = (cell: typeof plan.cells[number], fill: string, text: string, options: { color?: string; size?: number; label?: string; bold?: boolean } = {}) => {
+    page.addShape(pptx.ShapeType.roundRect, { x: cell.x, y: cell.y, w: cell.w, h: cell.h, rectRadius: 0.08, fill: { color: fill }, line: { color: fill } });
+    if (options.label) page.addText(options.label, { x: cell.x + .24, y: cell.y + .22, w: cell.w - .48, h: .18, fontFace: spec.theme.fontFamily, fontSize: 9, bold: true, color: options.color ?? WHITE, margin: 0, fit: 'shrink' });
+    page.addText(text, { x: cell.x + .28, y: cell.y + (options.label ? .62 : .34), w: cell.w - .56, h: cell.h - (options.label ? .86 : .64), fontFace: spec.theme.fontFamily, fontSize: options.size ?? 16, bold: options.bold ?? true, color: options.color ?? WHITE, align: 'center', valign: 'mid', fit: 'shrink' });
+  };
+  if (plan.family === 'comparison' && slide.type === 'comparison') {
+    page.addText(slide.title, { x: .68, y: .62, w: 11.8, h: .56, fontFace: spec.theme.fontFamily, fontSize: 26, bold: true, color: spec.theme.textColor, fit: 'shrink' });
+    const labels = zh ? ['现状', '改变', '推荐'] : ['CURRENT', 'SHIFT', 'RECOMMENDED'];
+    plan.cells.forEach((cell, i) => addCell(cell, i === 2 ? spec.theme.textColor : i === 1 ? spec.theme.primaryColor : 'FFF7ED', copy[i] ?? slide.title, { label: labels[i], color: i === 0 ? spec.theme.textColor : WHITE, size: i === 2 ? 22 : 18 }));
+    return true;
+  }
+  if (plan.family === 'path' && ['process', 'timeline', 'roadmap'].includes(slide.type)) {
+    page.addText(slide.title, { x: .68, y: .62, w: 11.8, h: .56, fontFace: spec.theme.fontFamily, fontSize: 26, bold: true, color: spec.theme.textColor, fit: 'shrink' });
+    page.addShape(pptx.ShapeType.line, { x: 1.55, y: 3.55, w: 10.25, h: 0, line: { color: spec.theme.primaryColor, width: 2 } });
+    plan.cells.forEach((cell, i) => {
+      const fill = i === 0 || i === plan.cells.length - 1 ? spec.theme.primaryColor : i % 2 ? spec.theme.textColor : 'FFF7ED';
+      addCell(cell, fill, copy[i] ?? `${i + 1}`, { label: `${String(i + 1).padStart(2, '0')} / ${zh ? '节点' : 'NODE'}`, color: fill === 'FFF7ED' ? spec.theme.textColor : WHITE, size: i === 0 ? 18 : 13 });
+    });
+    return true;
+  }
+  if (plan.family === 'ecosystem' && ['matrix', 'case-study'].includes(slide.type)) {
+    page.addText(slide.title, { x: .68, y: .62, w: 11.8, h: .56, fontFace: spec.theme.fontFamily, fontSize: 26, bold: true, color: spec.theme.textColor, fit: 'shrink' });
+    const hero = plan.cells[0]!;
+    plan.cells.slice(1).forEach((cell) => page.addShape(pptx.ShapeType.line, { x: hero.x + hero.w / 2, y: hero.y + hero.h / 2, w: cell.x + cell.w / 2 - (hero.x + hero.w / 2), h: cell.y + cell.h / 2 - (hero.y + hero.h / 2), line: { color: 'CBD5E1', width: 1.2 } }));
+    plan.cells.forEach((cell, i) => addCell(cell, i === 0 ? spec.theme.textColor : i === plan.cells.length - 1 ? spec.theme.primaryColor : 'FFF7ED', copy[i] ?? (i === 0 ? slide.title : `${zh ? '能力' : 'Capability'} ${i}`), { label: i === 0 ? (zh ? '核心系统' : 'CORE SYSTEM') : undefined, color: i === 1 || i === 2 || i === 3 ? spec.theme.textColor : WHITE, size: i === 0 ? 22 : 13 }));
+    return true;
+  }
+  if (plan.family === 'data' && (slide.type === 'chart' || slide.type === 'big-number')) {
+    page.addText(slide.title, { x: .68, y: .62, w: 11.8, h: .56, fontFace: spec.theme.fontFamily, fontSize: 26, bold: true, color: spec.theme.textColor, fit: 'shrink' });
+    const metrics = slide.metrics?.length ? slide.metrics : metricSet(spec.scenario, zh);
+    const chart = slide.chart ?? chartSet(spec.scenario, zh);
+    const hero = plan.cells[0]!;
+    addCell(hero, spec.theme.textColor, metrics[0]?.value ?? `${Math.max(...chart.values, 1)}%`, { label: zh ? '关键读数' : 'KEY SIGNAL', size: 40 });
+    const evidence = plan.cells[1]!;
+    page.addShape(pptx.ShapeType.roundRect, { x: evidence.x, y: evidence.y, w: evidence.w, h: evidence.h, rectRadius: .08, fill: { color: WHITE }, line: { color: LINE } });
+    const max = Math.max(...chart.values, 1);
+    chart.values.slice(0, 5).forEach((value, i) => {
+      const x = evidence.x + .45 + i * ((evidence.w - 1) / 5);
+      const height = Math.max(.32, (evidence.h - 1.25) * value / max);
+      page.addShape(pptx.ShapeType.rect, { x, y: evidence.y + evidence.h - .48 - height, w: .55, h: height, fill: { color: i === 0 ? spec.theme.primaryColor : 'FDBA74' }, line: { color: i === 0 ? spec.theme.primaryColor : 'FDBA74' } });
+      page.addText(`${value}%`, { x: x - .18, y: evidence.y + evidence.h - .68 - height, w: .9, h: .16, fontFace: spec.theme.fontFamily, fontSize: 8.5, bold: true, color: spec.theme.textColor, align: 'center', margin: 0 });
+    });
+    addCell(plan.cells[2]!, spec.theme.primaryColor, copy[0] ?? slide.subtitle ?? (zh ? '用趋势数据支持下一步判断' : 'Use the signal to decide the next move'), { size: 13 });
+    return true;
+  }
+  if (plan.family === 'focus' && (slide.type === 'content' || slide.type === 'agenda')) {
+    page.addText(slide.title, { x: .68, y: .62, w: 11.8, h: .56, fontFace: spec.theme.fontFamily, fontSize: 26, bold: true, color: spec.theme.textColor, fit: 'shrink' });
+    addCell(plan.cells[0]!, spec.theme.textColor, copy[0] ?? slide.subtitle ?? slide.title, { label: zh ? '本页主张' : 'THE POINT', size: 28 });
+    addCell(plan.cells[1]!, 'FFF7ED', copy[1] ?? (zh ? '用一个证据强化判断' : 'One proof strengthens the case'), { color: spec.theme.textColor, label: zh ? '证据' : 'EVIDENCE', size: 15 });
+    addCell(plan.cells[2]!, spec.theme.primaryColor, copy[2] ?? (zh ? '明确下一步行动' : 'Make the next action explicit'), { label: zh ? '下一步' : 'NEXT', size: 15 });
+    return true;
+  }
+  return false;
+}
+
 function renderSlide(pptx: any, spec: SlideSpec, slide: SlideSpecSlide, index: number) {
   const page = pptx.addSlide();
   const layout = slide.type;
@@ -44,6 +103,11 @@ function renderSlide(pptx: any, spec: SlideSpec, slide: SlideSpecSlide, index: n
   if (slide.speakerNotes && typeof page.addNotes === 'function') {
     page.addNotes(slide.speakerNotes);
   }
+  // Q1-B: a deterministic plan selects a visual family before the legacy
+  // type renderer. This keeps the SlideSpec/API stable while making the
+  // five information metaphors visibly distinct in the actual PPTX.
+  const plan = createSlidePlan(themedSpec, slide, index);
+  if (renderQualityFamily(pptx, page, themedSpec, slide, plan)) return;
   if (themedSpec.scenario === 'brand') {
     if (layout === 'cover') return renderBrandCover(pptx, page, themedSpec, slide);
     if (layout === 'comparison') return renderBrandPositioningSlide(pptx, page, themedSpec, slide);

@@ -1,0 +1,36 @@
+# Gate Report: DESIGN-PPT-QUALITY-Q1B
+
+Status: CONDITIONAL GO for local renderer integration; NO-GO for the public-reference visual-quality claim.
+
+## Scope evidence
+
+The runtime change is confined to `apps/daemon/src/ai/ppt/`: deterministic quality planning, PPTX family rendering, and preview family rendering. Q1 evaluation files add offline SVG evidence and tests. No provider call, network asset, lockfile, web/API, database, deployment, secret/config, billing, artifact/revision, or observability code changed.
+
+## Acceptance evidence
+
+- Five safe bento families are selected from unchanged legacy slide types: focus, comparison, path, ecosystem, data.
+- The PPTX renderer consumes the plan before its legacy type renderer; the preview consumes the same family decision.
+- The fixed runner generated 5 decks/50 pages with two-run replay equality and 50 local 1280x720 sanitized SVG pages.
+- Q1 V1 geometry/typography/focus probes pass for each generated SVG. This is a deterministic source-level/layout check, not a screenshot or Office rendering claim.
+- SVG sanitizer tests reject scripts and external URLs.
+
+## Checks
+
+Passed:
+
+```powershell
+corepack pnpm --filter @taolong/daemon build
+corepack pnpm --filter @taolong/daemon exec vitest --root ../.. run evals/ppt-agent/q1/evaluator.test.ts
+corepack pnpm --filter @taolong/daemon exec vitest run -c vitest.config.ts tests/ppt-agent.test.ts tests/ppt-agent-preview.test.ts tests/ppt-quality-plan.test.ts
+corepack pnpm exec tsx evals/ppt-agent/run-q1-baseline.ts
+git diff --check
+```
+
+Unavailable without downloading tooling:
+
+- Puppeteer launch reports that its matching Chrome binary is not installed; therefore normalized 1920x1080 PNG evidence is absent and V0 remains false.
+- Exact frozen OpenCLIP weights are absent; V2 is unavailable, not substituted.
+
+## Residual gap to Human target
+
+No public-case equivalence is claimed. Required next evidence is: a local approved browser/renderer producing PNG contact sheets, independent blind review against supplied reference cases, and PowerPoint/WPS inspection. If blind review is below the frozen threshold, likely missing capabilities are a richer licensed asset system, more varied visual design rules, and an explicitly authorized visual iteration loop—not an unverified claim that the current model is the sole bottleneck.

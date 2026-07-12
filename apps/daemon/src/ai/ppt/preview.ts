@@ -2,6 +2,7 @@ import { SCENARIO_PERSONAS, TEMPLATE_PACKS, compositionProfileFor, templatePackF
 import { chartSet } from './content-library.js';
 import { deriveContentStrategy } from './content-strategy.js';
 import { isDarkSlide } from './slide-theme.js';
+import { createSlidePlan } from './quality-plan.js';
 import { cleanText, cssFont, escapeHtml } from './text-utils.js';
 import type { SlideContentStrategy, SlideSpec, SlideSpecSlide } from './types.js';
 import { visualSystemFor } from './visual-system.js';
@@ -104,6 +105,17 @@ export function visualUsabilityLayer(spec: SlideSpec, slide: SlideSpecSlide, str
   return `<div class="visual-usability-rail" data-usability-layer="phase4-reading-spine" aria-hidden="true"><span data-usability-part="role">${escapeHtml(strategy.role)}</span><b data-usability-part="decision">${escapeHtml(strategy.decisionQuestion)}</b><em data-usability-part="takeaway">${escapeHtml(strategy.takeaway || slide.visualIntent || slide.title)}</em></div>`;
 }
 
+function qualityPreview(spec: SlideSpec, slide: SlideSpecSlide, index: number): string {
+  const plan = createSlidePlan(spec, slide, index);
+  const items = (slide.bullets ?? []).filter(Boolean);
+  const copy = (slot: number, fallback: string) => escapeHtml(items[slot] || fallback);
+  if (plan.family === 'comparison') return `<div class="q1-family q1-comparison" data-q1-family="comparison"><div>${copy(0, 'Current state')}</div><div>${copy(1, 'The shift')}</div><div>${copy(2, 'Recommended move')}</div></div>`;
+  if (plan.family === 'path') return `<div class="q1-family q1-path" data-q1-family="path">${[0, 1, 2, 3, 4].map((i) => `<div><b>${String(i + 1).padStart(2, '0')}</b><span>${copy(i, `Step ${i + 1}`)}</span></div>`).join('')}</div>`;
+  if (plan.family === 'ecosystem') return `<div class="q1-family q1-ecosystem" data-q1-family="ecosystem"><div class="core">${escapeHtml(slide.title)}</div>${[0, 1, 2, 3].map((i) => `<div class="orbit orbit-${i + 1}">${copy(i, `Capability ${i + 1}`)}</div>`).join('')}</div>`;
+  if (plan.family === 'data') return `<div class="q1-family q1-data" data-q1-family="data"><div class="signal">${escapeHtml(slide.metrics?.[0]?.value || '10×')}</div><div class="bars">${[0, 1, 2, 3, 4].map((i) => `<i style="--q1-h:${42 + i * 11}%"></i>`).join('')}</div><span>${copy(0, 'The signal changes the next decision')}</span></div>`;
+  return `<div class="q1-family q1-focus" data-q1-family="focus"><div class="focus-hero">${copy(0, slide.subtitle || slide.title)}</div><div>${copy(1, 'Evidence')}</div><div>${copy(2, 'Next action')}</div></div>`;
+}
+
 export function renderPreview(spec: SlideSpec): string {
   const lang = spec.language === 'zh-CN' ? 'zh-CN' : 'en';
   const persona = SCENARIO_PERSONAS[spec.scenario];
@@ -129,8 +141,8 @@ export function renderPreview(spec: SlideSpec): string {
       <h2>${escapeHtml(slide.title)}</h2>
       ${slide.subtitle ? `<p class="subtitle">${escapeHtml(slide.subtitle)}</p>` : ''}
       ${slide.metrics?.length ? `<div class="metrics">${slide.metrics.map((m) => `<strong>${escapeHtml(m.value)}</strong><span>${escapeHtml(m.label)}</span>`).join('')}</div>` : ''}
-      ${previewVisual(slide, spec)}
-      ${slide.bullets?.length ? `<ul>${slide.bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join('')}</ul>` : ''}
+      <div class="q1-render" data-q1-plan="${createSlidePlan(spec, slide, index).family}">${qualityPreview(spec, slide, index)}</div>
+      <div class="q1-legacy-compat" aria-hidden="true">${previewVisual(slide, spec)}</div>
       <div class="insight-strip"><span>${spec.language === 'zh-CN' ? '\u4e3b\u5f20' : 'Message'}</span><span>${spec.language === 'zh-CN' ? '\u8bc1\u636e' : 'Evidence'}</span><span>${spec.language === 'zh-CN' ? '\u7ed3\u8bba' : 'Takeaway'}</span></div>
       <div class="narrative-strip" data-content-strategy="message-evidence-takeaway"><span>${escapeHtml(strategy.decisionQuestion)}</span><b>${escapeHtml(strategy.message)}</b><em>${escapeHtml(strategy.takeaway)}</em></div>
       ${slide.speakerNotes ? `<aside class="speaker-note">${escapeHtml(slide.speakerNotes)}</aside>` : ''}
@@ -309,6 +321,23 @@ export function renderPreview(spec: SlideSpec): string {
     .composition-learning-playbook .template-ribbon,.composition-learning-playbook .template-panel { border-style:dashed; }
     .composition-partner-board .template-proof,.composition-partner-board .template-panel { background:rgba(255,247,237,.82); }
     .composition-product-system .template-panel i,.composition-product-system .template-ribbon i { border-radius:4px; }
+    .q1-render { position:relative; z-index:3; margin-top:22px; max-width:88%; }
+    .q1-legacy-compat { display:none; }
+    .q1-family { min-height:230px; font-weight:800; }
+    .q1-comparison { display:grid; grid-template-columns:1fr 1fr 1.18fr; gap:14px; }
+    .q1-comparison div { display:grid; place-items:center; text-align:center; padding:20px; background:#fff7ed; border:1px solid #fed7aa; font-size:clamp(16px,2vw,25px); }
+    .q1-comparison div:nth-child(2) { background:var(--orange); color:white; border-color:var(--orange); transform:translateY(-12px); }
+    .q1-comparison div:nth-child(3) { background:var(--dark); color:white; border-color:var(--dark); }
+    .q1-path { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; align-items:center; min-height:250px; background:linear-gradient(transparent 48%,var(--orange) 48%,var(--orange) 49%,transparent 49%); }
+    .q1-path div { min-height:115px; padding:12px; border-radius:8px; background:#fff; border:1px solid #fed7aa; display:grid; align-content:center; gap:8px; }
+    .q1-path div:nth-child(odd) { transform:translateY(-32px); }.q1-path div:nth-child(even) { transform:translateY(32px); background:#172033; color:white; border-color:#172033; }
+    .q1-path b { color:var(--orange); font-size:12px; }.q1-path div:nth-child(even) b { color:#fed7aa; }
+    .q1-ecosystem { position:relative; min-height:270px; display:grid; place-items:center; }
+    .q1-ecosystem:before,.q1-ecosystem:after { content:""; position:absolute; width:58%; height:1px; background:#cbd5e1; transform:rotate(25deg); }.q1-ecosystem:after { transform:rotate(-25deg); }
+    .q1-ecosystem > div { position:absolute; z-index:1; padding:12px; text-align:center; background:#fff7ed; border:1px solid #fed7aa; border-radius:8px; max-width:170px; }
+    .q1-ecosystem .core { position:relative; background:var(--dark); color:white; border-color:var(--dark); font-size:22px; min-width:230px; }.orbit-1 { left:0; top:5px; }.orbit-2 { right:0; top:5px; }.orbit-3 { left:10%; bottom:6px; }.orbit-4 { right:10%; bottom:6px; }
+    .q1-data { display:grid; grid-template-columns:1fr 2fr; gap:16px; min-height:240px; }.q1-data .signal { display:grid; place-items:center; background:var(--dark); color:white; font-size:clamp(42px,6vw,82px); }.q1-data .bars { display:flex; align-items:end; gap:10px; padding:20px; border:1px solid #fed7aa; background:white; }.q1-data .bars i { flex:1; height:var(--q1-h); background:var(--orange); border-radius:5px 5px 0 0; }.q1-data > span { grid-column:1/-1; padding:12px 16px; background:var(--orange); color:white; }
+    .q1-focus { display:grid; grid-template-columns:1.55fr 1fr; gap:14px; }.q1-focus > div { padding:18px; background:#fff7ed; border:1px solid #fed7aa; min-height:100px; }.q1-focus .focus-hero { grid-row:span 2; display:grid; place-items:center; background:var(--dark); color:white; border-color:var(--dark); font-size:clamp(22px,3vw,42px); text-align:center; }
     @media (max-width:720px) {
       main { padding:12px; gap:14px; }
       .slide { border-radius:6px; padding:7.2% 6.6% 14%; }
@@ -324,6 +353,7 @@ export function renderPreview(spec: SlideSpec): string {
       .brand-swatch-stack i { min-height:34px; }
       .brand-claim-preview { min-height:150px; grid-template-columns:44px 1fr; padding:14px; }
       .brand-claim-preview strong { font-size:50px; }
+      .q1-render { max-width:100%; }.q1-path { grid-template-columns:1fr; background:none; }.q1-path div,.q1-path div:nth-child(even),.q1-path div:nth-child(odd) { transform:none; }.q1-comparison,.q1-data { grid-template-columns:1fr; }.q1-data > span { grid-column:auto; }.q1-ecosystem { min-height:360px; }
     }
   </style>
 </head>
