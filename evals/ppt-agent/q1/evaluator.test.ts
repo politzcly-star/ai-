@@ -7,6 +7,7 @@ import { assessReproducibility, evaluateV2Availability, inspectV0, inspectV1, re
 import { adaptLegacySlideSpec } from './planning-contract.js';
 import { probeQualitySvg, renderQualitySvg, sanitizeSvg } from './quality-render.js';
 import { anonymousPairId, assertReviewerPackageIsAnonymous, firstOnLeft, readPngProof, writeAnonymousComparisonPack } from './visual-evidence.js';
+import { Q1_CAPTURE_PROTOCOL } from '../capture-q1-visual-evidence.js';
 
 const q1Root = path.resolve(import.meta.dirname);
 
@@ -153,5 +154,20 @@ describe('PPT Q1 quality evaluator contract', () => {
     expect(firstOnLeft('F01-01')).toBe(firstOnLeft('F01-01'));
     assertReviewerPackageIsAnonymous(output);
     expect(readFileSync(result.manifestPath, 'utf8')).not.toMatch(/candidate|baseline|reference|version|model|round|old|new/i);
+  });
+
+  it('freezes the loopback-only browser capture protocol and root-level proof reconciliation key', () => {
+    expect(Q1_CAPTURE_PROTOCOL.viewport).toEqual({ width: 1920, height: 1080, deviceScaleFactor: 1 });
+    expect(Q1_CAPTURE_PROTOCOL.loopbackHost).toBe('127.0.0.1');
+    expect(Q1_CAPTURE_PROTOCOL.browserArguments).toEqual(expect.arrayContaining([
+      '--proxy-server=direct://',
+      '--proxy-bypass-list=*',
+      '--host-resolver-rules=MAP * 0.0.0.0, EXCLUDE 127.0.0.1',
+      '--window-size=1920,1080',
+    ]));
+    const captureSource = readFileSync(path.resolve(q1Root, '..', 'capture-q1-visual-evidence.ts'), 'utf8');
+    expect(captureSource).toContain('if (records.length !== 100)');
+    expect(captureSource).toContain('reconciliationKey: path.relative(outputDir, blind.reconciliationKeyPath)');
+    expect(captureSource).toContain('temporaryProfile: true');
   });
 });

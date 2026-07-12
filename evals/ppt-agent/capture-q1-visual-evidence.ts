@@ -16,6 +16,18 @@ const browserCandidates = [
   'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
 ];
 
+export const Q1_CAPTURE_PROTOCOL = {
+  viewport: { width: 1920, height: 1080, deviceScaleFactor: 1 },
+  loopbackHost: '127.0.0.1',
+  // Do not inherit a machine proxy. The resolver rule then denies every
+  // hostname except the temporary loopback server used by this script.
+  browserArguments: [
+    '--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-color-profile=srgb', '--force-device-scale-factor=1', '--window-size=1920,1080', '--run-all-compositor-stages-before-draw', '--virtual-time-budget=1000',
+    '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-component-update', '--disable-sync',
+    '--proxy-server=direct://', '--proxy-bypass-list=*', '--host-resolver-rules=MAP * 0.0.0.0, EXCLUDE 127.0.0.1',
+  ],
+} as const;
+
 type RenderKind = 'first' | 'second';
 interface CaptureRecord { pageId: string; kind: RenderKind; sourceFile: string; sourceSha256: string; pngFile: string; png: ReturnType<typeof readPngProof>; }
 
@@ -71,8 +83,7 @@ async function browserVersion(browser: string): Promise<string> {
 
 async function screenshot(browser: string, url: string, pngFile: string, profile: string): Promise<ReturnType<typeof readPngProof>> {
   await run(browser, [
-    '--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-color-profile=srgb', '--force-device-scale-factor=1', '--window-size=1920,1080', '--run-all-compositor-stages-before-draw', '--virtual-time-budget=1000',
-    '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--host-resolver-rules=MAP * 0.0.0.0, EXCLUDE 127.0.0.1',
+    ...Q1_CAPTURE_PROTOCOL.browserArguments,
     `--user-data-dir=${profile}`, `--screenshot=${pngFile}`, url,
   ]);
   return readPngProof(pngFile);
@@ -139,8 +150,18 @@ async function main(): Promise<void> {
   const pairs: ReviewPairInput[] = pageIds().map((pageId) => ({ pageId, firstPath: path.join(visualDir, 'first', `${pageId}.png`), secondPath: path.join(visualDir, 'second', `${pageId}.png`) }));
   const reviewDir = path.join(visualDir, 'human-blind-review'); const blind = writeAnonymousComparisonPack(reviewDir, pairs); assertReviewerPackageIsAnonymous(reviewDir);
   updateV0(records);
-  const command = ['--headless=new', '--window-size=1920,1080', '--force-device-scale-factor=1', '--screenshot=<output>', '<local-http-url>'];
-  const proof = { generatedAt: new Date().toISOString(), browser: { executable: browser, version }, viewport: { width: 1920, height: 1080, deviceScaleFactor: 1 }, server: { scheme: 'http', host: '127.0.0.1', temporary: true, externalNetworkBlocked: true }, command, records, blindReview: { directory: path.relative(outputDir, reviewDir).replace(/\\/g, '/'), reviewerPackage: { manifest: path.relative(outputDir, blind.manifestPath).replace(/\\/g, '/'), rubric: path.relative(outputDir, blind.rubricPath).replace(/\\/g, '/') }, reconciliationKey: path.relative(outputDir, blind.reconciliationKeyPath).replace(/\\/g, '/') } };
+  const command = [...Q1_CAPTURE_PROTOCOL.browserArguments, '--user-data-dir=<temporary-profile>', '--screenshot=<output>', '<loopback-http-url>'];
+  const proof = {
+    generatedAt: new Date().toISOString(),
+    browser: { executable: browser, version },
+    viewport: Q1_CAPTURE_PROTOCOL.viewport,
+    server: { scheme: 'http', host: Q1_CAPTURE_PROTOCOL.loopbackHost, temporary: true, externalNetworkBlocked: true },
+    captureProtocol: { directProxyDisabled: true, temporaryProfile: true, command },
+    command,
+    records,
+    blindReview: { directory: path.relative(outputDir, reviewDir).replace(/\\/g, '/'), reviewerPackage: { manifest: path.relative(outputDir, blind.manifestPath).replace(/\\/g, '/'), rubric: path.relative(outputDir, blind.rubricPath).replace(/\\/g, '/') } },
+    reconciliationKey: path.relative(outputDir, blind.reconciliationKeyPath).replace(/\\/g, '/'),
+  };
   const proofPath = path.join(visualDir, 'png-proof.json'); writeFileSync(proofPath, JSON.stringify(proof, null, 2));
   console.log(JSON.stringify({ proofPath, browser: proof.browser, screenshots: records.length, candidateScreenshots: records.filter((record) => record.kind === 'first').length, legacyScreenshots: records.filter((record) => record.kind === 'second').length, blindReview: proof.blindReview }, null, 2));
 }
