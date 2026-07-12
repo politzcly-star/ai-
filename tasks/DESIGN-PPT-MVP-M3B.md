@@ -18,9 +18,20 @@ For an owner-scoped project, the Studio must:
 5. remain usable at narrow desktop width and keyboard reachable; preserve existing ProjectView/chat/workspace behavior and legacy `/ppt-agent` path;
 6. have web unit tests for API/SSE/state/error paths and a browser-capable smoke route or documented local browser validation.
 
+## Contract amendment — 2026-07-12
+
+Read-only discovery found that the existing M3A/O1 Design Run completion response does not expose its created `artifactId`, `revisionId`, or preview file, while every existing revision endpoint requires an `artifactId` and no project-level PPT artifact discovery endpoint exists. A frontend-only implementation would have to guess filenames or invent completed state, violating this Packet.
+
+The active Human GO therefore authorizes the smallest daemon contract addition required for truthful Studio rendering:
+
+- owner-scoped Design Run output/read projection for completed artifact/revision/preview identifiers; and
+- an owner-scoped project PPT artifact discovery/list projection sufficient to select an artifact before calling the already-existing revision list/revise/rollback endpoints.
+
+The addition must reuse existing persisted revision/artifact records, have focused daemon route tests, and change neither schema, workflow state transitions, billing, auth semantics, nor legacy `/ppt-agent` behavior.
+
 ## Non-goals
 
-- No daemon route/schema/service change; no new backend state machine.
+- No schema/service/state-machine change beyond the narrow read projections above.
 - No freeform canvas, multi-user collaboration, upload/attachment support, real provider configuration, Langfuse enablement, PPTX/PDF interoperability claim, or production deployment.
 - No changes to auth, ownership, points/billing, artifact persistence, `admin_audit_log`, `usage_logs`, or O1-B retention behavior.
 
@@ -45,6 +56,8 @@ Baseline `2799feea3950550d8c8e6c33817531e41da55a26` is clean on `feature/design-
 - `apps/web/src/components/**` for a bounded Studio component and ProjectView integration;
 - `apps/web/src/**/*.css` only when needed for the Studio;
 - `apps/web/tests/**` focused Studio tests;
+- `apps/daemon/src/ai/routes/design-run-route.ts` and `apps/daemon/src/ai/routes/ppt-agent-route.ts` only for the amended owner-scoped read projections;
+- `apps/daemon/tests/**` focused contract/owner-scope tests for those projections;
 - `packages/contracts/src/api/**` and `packages/contracts/src/index.ts` only for API DTOs actually shared by Studio;
 - this packet, `docs/design-mvp-ppt-m3b-studio-notes.md`, and `audits/DESIGN-PPT-MVP-M3B-gate-report.md`.
 
