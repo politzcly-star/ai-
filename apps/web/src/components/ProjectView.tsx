@@ -95,6 +95,7 @@ import { decideAutoOpenAfterWrite } from './auto-open-file';
 import { FileWorkspace } from './FileWorkspace';
 import { CenteredLoader } from './Loading';
 import { ProjectActionsToolbar } from './ProjectActionsToolbar';
+import { PptStudio } from './PptStudio';
 import { Toast } from './Toast';
 import { useDesignMdState } from '../hooks/useDesignMdState';
 import { useFinalizeProject } from '../hooks/useFinalizeProject';
@@ -2166,6 +2167,15 @@ export function ProjectView({
         projectId={project.id}
         hidden={workspaceFocused}
       />
+      {isDeck ? (
+        <PptStudio
+          projectId={project.id}
+          onDeckChanged={() => {
+            void refreshWorkspaceItems();
+            onProjectsRefresh();
+          }}
+        />
+      ) : null}
       <div
         ref={splitRef}
         className={[

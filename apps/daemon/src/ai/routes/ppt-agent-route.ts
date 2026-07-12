@@ -80,6 +80,19 @@ export function registerPptAgentRoute(app: Express, deps: RegisterPptAgentRouteD
     }
   });
 
+  app.get('/api/projects/:id/ppt-artifacts', (req, res) => {
+    const owner = requireProjectOwner(req, res, db);
+    if (!owner) return;
+    try {
+      const artifacts = pptRevisions.listArtifacts({ projectId: req.params.id })
+        .map(({ artifactId, revision }) => ({ id: artifactId, currentRevision: serializeRevision(revision) }));
+      return res.json({ ok: true, artifacts });
+    } catch (err) {
+      console.error('[ppt-agent] artifact list failed:', err);
+      return sendApiError(res, 500, 'PPT_REVISION_FAILED', 'Unable to read PPT artifacts.');
+    }
+  });
+
   app.post('/api/projects/:id/ppt-artifacts/:artifactId/revise', async (req, res) => {
     let savedPptxName: string | null = null;
     let savedPreviewName: string | null = null;

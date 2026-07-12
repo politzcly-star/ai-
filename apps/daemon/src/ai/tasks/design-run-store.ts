@@ -10,6 +10,7 @@ import {
   deleteTerminalAgentRunsBefore,
   getAgentRun,
   getAgentRunByTicket,
+  listAgentRunAuditEvents,
   listAgentRunEvents,
   reconcileIncompleteAgentRuns,
   requestAgentRunCancel,
@@ -51,6 +52,13 @@ export interface DesignRun {
   readonly events: readonly WorkflowEvent[];
   readonly cancelRequested: boolean;
   readonly persistenceStarted: boolean;
+  readonly output: DesignRunOutput | null;
+}
+
+/** The completed delivery reference is deliberately small and does not expose audit data. */
+export interface DesignRunOutput {
+  artifactId: string;
+  revisionId: string;
 }
 
 export type DesignRunAuditDraft = Omit<AuditEventDraft, 'runId' | 'traceId' | 'spanId' | 'timestamp'> & {
@@ -241,7 +249,16 @@ function snapshot(db: SqliteDb, runId: string): DesignRun {
       stage: event.stage as DesignRunStage, kind: event.kind as DesignRunEventKind,
     })),
     cancelRequested: run.cancelRequested, persistenceStarted: run.persistenceStarted,
+    output: readOutput(db, runId),
   };
+}
+
+function readOutput(db: SqliteDb, runId: string): DesignRunOutput | null {
+  const persisted = listAgentRunAuditEvents(db, runId)
+    .find((event) => event.eventName === 'artifact.persisted' && event.decision === 'completed');
+  const metadata = persisted?.metadata;
+  if (!metadata || typeof metadata.artifactId !== 'string' || typeof metadata.revisionId !== 'string') return null;
+  return { artifactId: metadata.artifactId, revisionId: metadata.revisionId };
 }
 
 function statusFor(event: WorkflowEvent, current: DesignRunStatus): DesignRunStatus {

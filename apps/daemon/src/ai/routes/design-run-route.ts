@@ -93,13 +93,13 @@ export function registerDesignRunRoute(app: Express, deps: RegisterDesignRunRout
         store,
       });
     }
-    return res.status(202).json({ runId: created.run.id, status: created.run.status, ticketId: created.run.ticketId, traceId: created.run.traceId });
+    return res.status(202).json(serializeRun(created.run));
   });
 
   app.get('/api/design-runs/:runId', (req, res) => {
     const run = requireRunOwner(req, res, store);
     if (!run) return;
-    return res.json({ runId: run.id, status: run.status, ticketId: run.ticketId, traceId: run.traceId });
+    return res.json(serializeRun(run));
   });
 
   app.get('/api/projects/:id/design-runs', (req, res) => {
@@ -111,7 +111,7 @@ export function registerDesignRunRoute(app: Express, deps: RegisterDesignRunRout
     if (!run || run.userId !== owner.user.userId) {
       return res.status(404).json({ error: 'design run not found' });
     }
-    return res.json({ runId: run.id, status: run.status, ticketId: run.ticketId, traceId: run.traceId });
+    return res.json(serializeRun(run));
   });
 
   app.get('/api/design-runs/:runId/events', (req, res) => {
@@ -139,8 +139,18 @@ export function registerDesignRunRoute(app: Express, deps: RegisterDesignRunRout
     const run = requireRunOwner(req, res, store);
     if (!run) return;
     const updated = store.requestCancel(run.id);
-    return res.json({ runId: run.id, status: updated?.status ?? run.status });
+    return res.json(serializeRun(updated ?? run));
   });
+}
+
+function serializeRun(run: DesignRun) {
+  return {
+    runId: run.id,
+    status: run.status,
+    ticketId: run.ticketId,
+    traceId: run.traceId,
+    ...(run.output ? { output: run.output } : {}),
+  };
 }
 
 async function executeRun(input: {

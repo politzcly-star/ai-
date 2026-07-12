@@ -22,6 +22,7 @@ export interface PptRevisionStore {
   create: (input: { projectId: string; artifactId: string; userId: string; snapshot: PptRevisionSnapshot }) => PptStoredRevision;
   get: (input: { projectId: string; artifactId: string; revisionId: string }) => PptStoredRevision | null;
   list: (input: { projectId: string; artifactId: string }) => PptStoredRevision[];
+  listArtifacts: (input: { projectId: string }) => Array<{ artifactId: string; revision: PptStoredRevision }>;
   delete: (input: { projectId: string; artifactId: string; revisionId: string }) => boolean;
 }
 
@@ -49,6 +50,15 @@ export function createPptRevisionStore({ db }: { db: SqliteDb }): PptRevisionSto
       return listArtifactVersions(db, input.artifactId)
         .filter((version) => version.projectId === input.projectId)
         .map((version) => toStoredRevision(version, input.projectId, input.artifactId));
+    },
+    listArtifacts(input) {
+      const rows = db.prepare(`SELECT artifact_id AS artifactId, MAX(version_number) AS versionNumber
+        FROM artifact_versions WHERE project_id = ? GROUP BY artifact_id ORDER BY MAX(created_at) DESC`).all(input.projectId) as Array<{ artifactId: string; versionNumber: number }>;
+      return rows.flatMap(({ artifactId, versionNumber }) => {
+        const version = listArtifactVersions(db, artifactId)
+          .find((candidate) => candidate.projectId === input.projectId && candidate.versionNumber === Number(versionNumber));
+        return version ? [{ artifactId, revision: toStoredRevision(version, input.projectId, artifactId) }] : [];
+      });
     },
     delete(input) {
       return deleteArtifactVersionForProjectArtifact(db, {

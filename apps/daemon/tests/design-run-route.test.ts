@@ -299,12 +299,13 @@ describe('Design Run v1 PPT route', () => {
     expect(pptAgentMock.createPptAgentDelivery).toHaveBeenCalledOnce();
     resolveDelivery?.(mockDelivery('ticketed-deck'));
     await readEvents(baseUrl, firstBody.runId, ctx.authHeader);
-    await expect(getRun(baseUrl, firstBody.runId, ctx.authHeader).then((response) => response.json())).resolves.toEqual({
-      runId: firstBody.runId, status: 'completed', ticketId: 'ticket_retry_1', traceId: firstBody.traceId,
-    });
-    await expect(getRunByTicket(baseUrl, ctx.projectId, 'ticket_retry_1', ctx.authHeader).then((response) => response.json())).resolves.toEqual({
-      runId: firstBody.runId, status: 'completed', ticketId: 'ticket_retry_1', traceId: firstBody.traceId,
-    });
+    const completed = await getRun(baseUrl, firstBody.runId, ctx.authHeader).then((response) => response.json()) as {
+      runId: string; status: string; ticketId: string; traceId: string; output?: { artifactId: string; revisionId: string };
+    };
+    expect(completed).toMatchObject({ runId: firstBody.runId, status: 'completed', ticketId: 'ticket_retry_1', traceId: firstBody.traceId, output: { artifactId: expect.any(String), revisionId: expect.any(String) } });
+    await expect(getRunByTicket(baseUrl, ctx.projectId, 'ticket_retry_1', ctx.authHeader).then((response) => response.json())).resolves.toMatchObject(completed);
+    const artifactList = await fetch(`${baseUrl}/api/projects/${encodeURIComponent(ctx.projectId)}/ppt-artifacts`, { headers: { Authorization: ctx.authHeader } });
+    await expect(artifactList.json()).resolves.toMatchObject({ artifacts: [{ id: completed.output!.artifactId, currentRevision: { id: completed.output!.revisionId } }] });
     expect(consumes(ctx.userId)).toEqual([{ amount: -7 }]);
     expect(revisionCount(ctx.projectId)).toBe(1);
   });
