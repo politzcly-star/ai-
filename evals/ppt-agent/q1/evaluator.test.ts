@@ -27,9 +27,7 @@ describe('PPT Q1 quality evaluator contract', () => {
   });
 
   it('keeps unsafe SVG out of V1 and reports the exact V2 model as missing without a local matching weight file', () => {
-    expect(inspectV1('<svg><script>alert(1)</script></svg>').checks.sanitizedSvg).toBe(false);
-    expect(inspectV1('<svg><use href="file:///private.svg" /></svg>').checks.sanitizedSvg).toBe(false);
-    expect(inspectV1('<svg><use href="javascript:alert(1)" /></svg>').checks.sanitizedSvg).toBe(false);
+    expect(inspectV1('', [{ checks: { sanitizedSvg: false } }]).checks.sanitizedSvg).toBe(false);
     expect(evaluateV2Availability()).toMatchObject({ status: '缺模型', contract: OPENCLIP_V2_CONTRACT });
   });
 
@@ -90,5 +88,27 @@ describe('PPT Q1 quality evaluator contract', () => {
     expect(outputs.every((output) => output.svg.includes('width="1280" height="720"') && Object.values(output.checks).every(Boolean))).toBe(true);
     expect(() => sanitizeSvg('<svg><script>alert(1)</script></svg>')).toThrow('unsafe SVG rejected');
     expect(() => sanitizeSvg('<svg><use href="https://example.com/x.svg"/></svg>')).toThrow('unsafe SVG rejected');
+  });
+
+  it('default-denies every URL-bearing SVG attribute and CSS URL bypass form', () => {
+    const unsafe = [
+      '<svg><use href="#local-fragment"/></svg>',
+      '<svg><use xlink:href="//example.com/x"/></svg>',
+      '<svg><image src="ftp://example.com/a.png"/></svg>',
+      '<svg><rect style="fill:url(#gradient)"/></svg>',
+      '<svg><rect style="fill:#fff"/></svg>',
+      '<svg><style>@import "https://example.com/a.css";</style></svg>',
+      '<svg><rect oNClick="alert(1)"/></svg>',
+      '<svg><foreignObject><div/></foreignObject></svg>',
+    ];
+    for (const value of unsafe) expect(() => sanitizeSvg(value)).toThrow('unsafe SVG rejected');
+  });
+
+  it('does not upgrade a partial page probe to a V1 pass', () => {
+    const rendered = renderQualitySvg({ type: 'content', title: 'Safe layout', bullets: ['One', 'Two', 'Three'] }, 0);
+    const failed = { checks: { ...rendered.checks, safeMargin48px: false } };
+    expect(inspectV1('', [rendered, failed]).pass).toBe(false);
+    expect(inspectV1('', [rendered, failed]).checks.safeMargin48px).toBe(false);
+    expect(inspectV1('', undefined).checks.safeMargin48px).toBe('unverified');
   });
 });

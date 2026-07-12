@@ -10,9 +10,9 @@ The runtime change is confined to `apps/daemon/src/ai/ppt/`: deterministic quali
 
 - Five safe bento families are selected from unchanged legacy slide types: focus, comparison, path, ecosystem, data.
 - The PPTX renderer consumes the plan before its legacy type renderer; the preview consumes the same family decision.
-- The fixed runner generated 5 decks/50 pages with two-run replay equality and 50 local 1280x720 sanitized SVG pages.
-- Q1 V1 geometry/typography/focus probes pass for each generated SVG. This is a deterministic source-level/layout check, not a screenshot or Office rendering claim.
-- SVG sanitizer tests reject scripts and external URLs.
+- The fixed runner generated 5 decks/50 pages with two-run replay equality and 50 local 1280x720 sanitized SVG pages. It persists individual page schemas, checks, and probe evidence; V1 aggregates all ten pages of every deck.
+- Q1 V1 geometry/typography/focus probes parse emitted `data-q1-id` records and validate declared generated-element schema, rails, gaps, layout intersections, text metadata, contrast, and primary focal treatment. This remains deterministic source/layout evidence, not a screenshot or Office rendering claim.
+- SVG sanitizer tests default-deny all URL-bearing `href`/`xlink:href`/`src` attributes and style markup, in addition to scripts, foreign objects, embedded images, and event handlers.
 
 ## Checks
 
@@ -32,5 +32,7 @@ Unavailable without downloading tooling:
 - Exact frozen OpenCLIP weights are absent; V2 is unavailable, not substituted.
 
 ## Residual gap to Human target
+
+Preview/PPTX consistency evidence is limited to their shared deterministic `createSlidePlan(...).family` selection. Responsive preview geometry and Office layout are not asserted equivalent to the SVG candidate layout; cover fallbacks are excluded from the five-family quality claim.
 
 No public-case equivalence is claimed. Required next evidence is: a local approved browser/renderer producing PNG contact sheets, independent blind review against supplied reference cases, and PowerPoint/WPS inspection. If blind review is below the frozen threshold, likely missing capabilities are a richer licensed asset system, more varied visual design rules, and an explicitly authorized visual iteration loop—not an unverified claim that the current model is the sole bottleneck.

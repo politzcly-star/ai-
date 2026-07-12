@@ -15,7 +15,7 @@ S4 milestone: Terra implementation, project-native verification, then independen
 1. Runtime derives deterministic plans from legacy `SlideSpec` input and uses them in both PPTX and preview rendering without requiring a provider.
 2. Five distinct compositional families are available for focus, comparison, path, ecosystem, and data slides; each uses safe 16:9 bento geometry rather than a shared title-and-card arrangement.
 3. The Q1 fixture runner emits deterministic 1280x720 sanitized SVG pages and attempts local 1920x1080 PNG pages only from installed tooling; SVG rejects scripts, external URLs, event handlers, and foreign-object markup.
-4. V1 geometry probes cover safe margin, card gap, overlap/clipping, minimum typography metadata, contrast, and primary focal treatment. Failures remain failures.
+4. V1 geometry probes cover safe margin, card gap, overlap/clipping, minimum typography metadata, contrast, and primary focal treatment for every SVG page. They parse emitted element IDs against an explicit schema; failures or unavailable evidence remain false/unverified.
 5. The five fixed fixtures render 50 pages of V1 candidate evidence. This milestone must not claim public-reference equivalence, V2/OpenCLIP, or collected human blind-review success.
 
 ## Non-goals and stop boundary

@@ -8,6 +8,10 @@ Q1-B makes Q1-A's planning seam executable in the daemon's local PPTX and previe
 
 ## Evidence boundary
 
-`run-q1-baseline.ts` renders the five frozen fixtures and writes 50 sanitized 1280x720 SVG pages under ignored local evaluation artifacts. The static SVG renderer rejects script, foreign-object, embedded image, event-handler and external/data/file/javascript URL markup. Its deterministic geometry probes report the Q1 V1 rules for the generated SVG.
+`run-q1-baseline.ts` renders the five frozen fixtures and writes 50 sanitized 1280x720 SVG pages under ignored local evaluation artifacts. The static SVG renderer is default-deny: it rejects every `href`/`xlink:href`/`src`, every style element or attribute, script, foreign-object, embedded image, and event-handler markup. It therefore accepts no URL-bearing SVG feature, including fragments, protocol-relative, FTP, HTTP, data, file, or JavaScript values.
+
+Each SVG has an explicit generated-element schema and `data-q1-id` records. The runner writes a `svg-quality-probes.json` beside each deck: each page independently parses and matches those element IDs, checks 1280x720/48px rails, 20px cell gaps, layout intersections, 18px body and 14px footnote metadata, text contrast, and one largest primary focal cell. A missing/mismatched element or an uncheckable page is false/unverified; deck V1 is the all-10-page conjunction, not the first page result.
+
+Preview and PPTX only share the deterministic `createSlidePlan(...).family` decision in Q1-B. This is tested as family-selection consistency; neither responsive preview geometry nor Office text wrapping is claimed to be geometrically identical to the SVG evidence. The `cover` fallback remains outside the five-family candidate comparison and is not called equivalent quality evidence.
 
 The local Puppeteer package is installed but its Chrome binary is absent. The renderer deliberately does not download it, so no 1920x1080 PNG pages are claimed. The fixed OpenCLIP weights are likewise absent and V2 remains unavailable. These constraints, plus no collected independent human blind review and no PowerPoint/WPS inspection, mean Q1-B cannot claim parity with the public reference examples.

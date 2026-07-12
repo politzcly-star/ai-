@@ -3,7 +3,7 @@ import { SCENARIO_PERSONAS, TEMPLATE_PACKS, templatePackFor } from './catalog.js
 import { chartSet, metricSet } from './content-library.js';
 import { brandItems, brandLabels } from './preview.js';
 import { isDarkSlide, themedSpecForSlide } from './slide-theme.js';
-import { createSlidePlan } from './quality-plan.js';
+import { createSlidePlan, isQualityFamilyRenderable } from './quality-plan.js';
 import type { SlideSpec, SlideSpecSlide } from './types.js';
 
 const require = createRequire(import.meta.url);
@@ -33,6 +33,7 @@ export async function renderPptx(spec: SlideSpec): Promise<Buffer> {
 }
 
 function renderQualityFamily(pptx: any, page: any, spec: SlideSpec, slide: SlideSpecSlide, plan: ReturnType<typeof createSlidePlan>): boolean {
+  if (!isQualityFamilyRenderable(slide, plan)) return false;
   const zh = spec.language === 'zh-CN';
   const copy = (slide.bullets ?? []).filter(Boolean);
   const addCell = (cell: typeof plan.cells[number], fill: string, text: string, options: { color?: string; size?: number; label?: string; bold?: boolean } = {}) => {

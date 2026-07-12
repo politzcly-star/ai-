@@ -43,6 +43,7 @@ async function run() {
       writeFileSync(path.join(svgDir, `${String(index + 1).padStart(2, '0')}.svg`), rendered.svg);
       return rendered;
     });
+    writeFileSync(path.join(deckDir, 'svg-quality-probes.json'), JSON.stringify(svgResults.map((result, index) => ({ page: index + 1, checks: result.checks, evidence: result.evidence, schema: result.schema })), null, 2));
     pages.push(...deckPages);
     const deck: BaselineDeck = {
       fixtureId: fixture.id,
@@ -52,8 +53,8 @@ async function run() {
       previewBytes: Buffer.byteLength(delivery.previewHtml, 'utf8'),
       pages: deckPages,
       reproducibility,
-      v0: inspectV0({ fixture, delivery, pageHtml: sections, assetManifest, reproducibility, normalizedSvgPages1280x720: svgResults.length === 10 && svgResults.every((result) => result.svg.includes('width="1280" height="720"')), normalizedPngPages1920x1080: false }),
-      v1: inspectV1(delivery.previewHtml, svgResults[0]?.checks),
+      v0: inspectV0({ fixture, delivery, pageHtml: sections, assetManifest, reproducibility, normalizedSvgPages1280x720: svgResults.length === 10 && svgResults.every((result) => result.svg.includes('width="1280" height="720"') && result.checks.sanitizedSvg), normalizedPngPages1920x1080: false }),
+      v1: inspectV1(delivery.previewHtml, svgResults),
     };
     writeFileSync(path.join(deckDir, 'structural.json'), JSON.stringify(deck, null, 2));
     decks.push(deck);

@@ -153,19 +153,21 @@ export function inspectV0(input: { fixture: Q1Fixture; delivery: { spec: { slide
   return { pass: Object.values(checks).every(Boolean), checks };
 }
 
-export function inspectV1(previewHtml: string, probe?: Record<string, boolean>): BaselineDeck['v1'] {
-  const svgFragments = Array.from(previewHtml.matchAll(/<svg\b[\s\S]*?<\/svg>/gi)).map((match) => match[0]);
-  const sanitizedSvg = svgFragments.every((svg) => !/<(?:script|foreignObject)\b|\son\w+\s*=|(?:href|xlink:href)\s*=\s*["'](?:https?:|data:|file:|javascript:)/i.test(svg));
+export function inspectV1(_previewHtml: string, probes?: ReadonlyArray<{ checks: Record<string, boolean> }>): BaselineDeck['v1'] {
+  // V1 is evidence about the normalized SVG candidate pages. Preview HTML is
+  // deliberately not treated as a geometry oracle: responsive CSS has no
+  // fixed 1280x720 box model without an installed renderer.
+  const everyPage = (key: string): boolean | 'unverified' => !probes?.length ? 'unverified' : probes.every((probe) => probe.checks[key] === true);
   const checks = {
-    safeMargin48px: probe?.safeMargin48px ?? 'unverified' as const,
-    cardGap20px: probe?.cardGap20px ?? (previewHtml.includes('gap:22px') || previewHtml.includes('gap:20px')),
-    noOverlapOrClipping: probe?.noOverlapOrClipping ?? 'unverified' as const,
-    bodyText18px: /font-size:clamp\(13px,4vw,18px\)|font-size:18px/.test(previewHtml),
-    footnote14px: /font-size:1[45]px/.test(previewHtml),
-    contrastThreshold: probe?.contrastThreshold ?? 'unverified' as const,
-    onePrimaryFocalPoint: probe?.onePrimaryFocalPoint ?? 'unverified' as const,
-    hierarchy: previewHtml.includes('<h2>') && previewHtml.includes('font-weight:900'),
-    sanitizedSvg,
+    safeMargin48px: everyPage('safeMargin48px'),
+    cardGap20px: everyPage('cardGap20px'),
+    noOverlapOrClipping: everyPage('noOverlapOrClipping'),
+    bodyText18px: everyPage('bodyText18px'),
+    footnote14px: everyPage('footnote14px'),
+    contrastThreshold: everyPage('contrastThreshold'),
+    onePrimaryFocalPoint: everyPage('onePrimaryFocalPoint'),
+    hierarchy: everyPage('hierarchy'),
+    sanitizedSvg: everyPage('sanitizedSvg'),
   };
   const pass = Object.values(checks).every((value) => value === true);
   return { pass, checks, attribution: pass ? undefined : 'design-rules: geometry, contrast, and focal-point evidence require a deterministic page-layout probe in Q1-B; no visual quality pass is claimed.' };

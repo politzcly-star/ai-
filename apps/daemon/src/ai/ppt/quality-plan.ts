@@ -78,3 +78,12 @@ export function createSlidePlan(spec: SlideSpec, slide: SlideSpecSlide, index: n
 export function hasSafeBentoGeometry(plan: SlidePlan): boolean {
   return plan.cells.every((cell) => cell.x >= SAFE.x && cell.y >= SAFE.y && cell.x + cell.w <= SAFE.x + SAFE.w && cell.y + cell.h <= SAFE.y + SAFE.h);
 }
+
+/** The five Q1 families are the only plans rendered by the quality PPTX path. */
+export function isQualityFamilyRenderable(slide: SlideSpecSlide, plan: SlidePlan): boolean {
+  return (plan.family === 'focus' && (slide.type === 'content' || slide.type === 'agenda'))
+    || (plan.family === 'comparison' && slide.type === 'comparison')
+    || (plan.family === 'path' && ['process', 'timeline', 'roadmap'].includes(slide.type))
+    || (plan.family === 'ecosystem' && ['matrix', 'case-study'].includes(slide.type))
+    || (plan.family === 'data' && (slide.type === 'chart' || slide.type === 'big-number'));
+}

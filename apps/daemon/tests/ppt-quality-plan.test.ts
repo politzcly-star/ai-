@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { templatePackFor } from '../src/ai/ppt/catalog.js';
-import { createSlidePlan, hasSafeBentoGeometry } from '../src/ai/ppt/quality-plan.js';
+import { createSlidePlan, hasSafeBentoGeometry, isQualityFamilyRenderable } from '../src/ai/ppt/quality-plan.js';
+import { renderPreview } from '../src/ai/ppt/preview.js';
 import type { SlideSpec } from '../src/ai/ppt/types.js';
 
 const spec: SlideSpec = {
@@ -14,5 +15,15 @@ describe('PPT Q1-B quality plan', () => {
     expect(plans.map((plan) => plan.family)).toEqual(['focus', 'comparison', 'path', 'ecosystem', 'data']);
     expect(plans.every(hasSafeBentoGeometry)).toBe(true);
     expect(plans.every((plan) => plan.artDirection.focalTreatment === 'one dominant hero cell')).toBe(true);
+  });
+
+  it('keeps the preview on the same five-family plan decision without claiming matching geometry', () => {
+    const slides = ['content', 'comparison', 'process', 'matrix', 'chart'].map((type) => ({ type: type as any, title: `${type} title`, bullets: ['one', 'two', 'three'] }));
+    const withSlides = { ...spec, slides };
+    const preview = renderPreview(withSlides);
+    const expected = slides.map((slide, index) => createSlidePlan(withSlides, slide, index).family);
+    expect(Array.from(preview.matchAll(/data-q1-plan="([^"]+)"/g)).map((match) => match[1])).toEqual(expected);
+    expect(slides.every((slide, index) => isQualityFamilyRenderable(slide, createSlidePlan(withSlides, slide, index)))).toBe(true);
+    expect(preview).toContain('q1-legacy-compat');
   });
 });
