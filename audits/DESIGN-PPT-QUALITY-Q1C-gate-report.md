@@ -1,6 +1,6 @@
 # Gate Report: DESIGN-PPT-QUALITY-Q1C
 
-Decision: CONDITIONAL GO pending Luna re-review — the Luna P1 evidence-chain repair is implemented and locally verified; V0 browser-render evidence and anonymous review material are ready, while the final public-reference quality gate remains NO-GO.
+Decision: LOCAL EVIDENCE GO — Luna accepted the current-head browser proof and anonymous review material; the final public-reference quality gate remains NO-GO.
 
 ## Evidence
 
@@ -15,7 +15,7 @@ Decision: CONDITIONAL GO pending Luna re-review — the Luna P1 evidence-chain r
 - Q1 evaluator tests: 13 passed, including the direct-proxy/loopback/temporary-profile/100-capture/root-reconciliation static contract.
 - Daemon TypeScript build: passed.
 - Baseline generation: five decks / 50 pages, V0=true, V1=true, V2=`缺模型`.
-- Local Edge capture: 100 1920x1080 PNGs, 50 candidate plus 50 legacy-preview; generated proof timestamp `2026-07-12T16:47:42.557Z`.
+- Local Edge capture: 100 1920x1080 PNGs, 50 candidate plus 50 legacy-preview; current-head proof timestamp `2026-07-12T16:53:23.379Z`, 233.379 seconds after the `08d55e1` repair commit.
 - `git diff --check`: passed.
 
 ## Boundary and remaining gate
