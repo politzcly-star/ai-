@@ -141,7 +141,7 @@ export type DesignPageRole =
   | 'closing';
 
 export interface DesignBrief {
-  version: 'v2' | 'v3';
+  version: 'v2' | 'v3' | 'v4';
   audience: string;
   scenario: string;
   language: PptLanguage;
@@ -158,7 +158,7 @@ export interface Wireframe {
   id: string;
   readingOrder: string[];
   focalPoint: string;
-  density: 'airy' | 'balanced';
+  density: 'airy' | 'balanced' | 'restrained';
   nativeZones: string[];
   svgZones: string[];
   /**
@@ -172,7 +172,7 @@ export interface Wireframe {
 
 export interface ArtDirection {
   styleId: DesignStyleId;
-  styleVersion: 'v2-a' | 'v2-b' | 'v2-b2' | 'v2-c' | 'v3';
+  styleVersion: 'v2-a' | 'v2-b' | 'v2-b2' | 'v2-c' | 'v3' | 'v4';
   tokenSet: 'executive-editorial-v1';
   motif: string;
   typeSystem: string;
@@ -239,7 +239,7 @@ export interface PageIntent {
 }
 
 export type PresentationTrack = 'showcase' | 'text' | 'text-display';
-export type V3Composition = 'decision-editorial-split' | 'comparison-asymmetric-bento' | 'process-evidence-rail' | 'photo-insight-split' | 'data-narrative' | 'case-bento';
+export type V3Composition = 'decision-editorial-split' | 'comparison-asymmetric-bento' | 'process-evidence-rail' | 'photo-insight-split' | 'data-narrative' | 'case-bento' | 'photo-overlay-hero' | 'editorial-opening' | 'staged-roadmap' | 'restrained-closing';
 export interface PageDesignBrief {
   audienceDecision: string;
   centralClaim: string;

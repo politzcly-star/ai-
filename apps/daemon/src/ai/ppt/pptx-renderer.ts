@@ -12,6 +12,8 @@ import { isExecutiveEditorialV2B } from './executive-editorial-v2b.js';
 import { createV2B2RenderPlan } from './executive-editorial-v2b2-render-plan.js';
 import { isExecutiveEditorialV3 } from './executive-editorial-v3.js';
 import { createV3RenderPlan } from './executive-editorial-v3-render-plan.js';
+import { isExecutiveEditorialV4 } from './executive-editorial-v4.js';
+import { createV4RenderPlan } from './executive-editorial-v4-render-plan.js';
 import type { SlideSpec, SlideSpecSlide } from './types.js';
 
 const require = createRequire(import.meta.url);
@@ -101,6 +103,10 @@ function renderQualityFamily(pptx: any, page: any, spec: SlideSpec, slide: Slide
 
 function renderSlide(pptx: any, spec: SlideSpec, slide: SlideSpecSlide, index: number) {
   const page = pptx.addSlide();
+  if (isExecutiveEditorialV4(spec)) {
+    renderExecutiveEditorialV3Slide(pptx, page, spec, slide, index);
+    return;
+  }
   if (isExecutiveEditorialV3(spec)) {
     renderExecutiveEditorialV3Slide(pptx, page, spec, slide, index);
     return;
@@ -158,14 +164,15 @@ function renderExecutiveEditorialV3Slide(pptx: any, page: any, spec: SlideSpec, 
   const t = EXECUTIVE_EDITORIAL_TOKENS.palette;
   const intent = spec.designCompiler!.pages[index]!;
   const composition = intent.pageDesignBrief!.composition;
-  const dark = ['decision-editorial-split', 'process-evidence-rail', 'case-bento'].includes(composition);
+  const v4 = isExecutiveEditorialV4(spec);
+  const dark = ['decision-editorial-split', 'process-evidence-rail', 'case-bento', 'photo-overlay-hero', 'restrained-closing'].includes(composition);
   const background = dark ? t.ink : t.paper;
   page.background = { color: background };
   page.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 13.333, h: 7.5, fill: { color: background }, line: { color: background, transparency: 100 } });
-  const plan = createV3RenderPlan(intent, slide);
+  const plan = v4 ? createV4RenderPlan(intent, slide) : createV3RenderPlan(intent, slide);
   const fg = dark ? t.paper : t.ink;
   const muted = dark ? t.mist : t.moss;
-  if (composition === 'photo-insight-split') {
+  if (composition === 'photo-insight-split' || composition === 'photo-overlay-hero') {
     const anchor = plan.nodes.find((node) => node.id === 'photo-anchor')!.rect;
     page.addImage({ data: executiveEditorialHeroPhotoDataUri(), ...anchor, sizing: { type: 'cover', w: anchor.w, h: anchor.h } });
     page.addShape(pptx.ShapeType.rect, { ...anchor, fill: { color: t.ink, transparency: 38 }, line: { color: t.ink, transparency: 100 } });
@@ -182,7 +189,7 @@ function renderExecutiveEditorialV3Slide(pptx: any, page: any, spec: SlideSpec, 
       const chrome = item.id.startsWith('chrome-');
       const onFocus = ['decision-lead', 'decision-lead-note', 'data-number-value', 'data-number-label', 'case-main-label', 'case-main-claim', 'case-main-copy'].includes(item.id);
       const photoOverlay = item.id === 'photo-anchor-overlay';
-      execText(page, item.id === 'chrome-number' ? `${String(index + 1).padStart(2, '0')} / 06` : item.text!, { ...item.rect, fontSize: item.fontPt, bold: item.id === 'title' || item.id.endsWith('-claim') || item.id.endsWith('-label') || chrome, align: item.id === 'chrome-number' ? 'right' : undefined, color: chrome ? muted : photoOverlay ? t.paper : onFocus ? t.ink : item.id.endsWith('-action') || item.id.endsWith('-next') ? t.coral : fg, breakLine: false });
+      execText(page, item.id === 'chrome-number' ? `${String(index + 1).padStart(2, '0')} / ${v4 ? '10' : '06'}` : item.text!, { ...item.rect, fontSize: item.fontPt, bold: item.id === 'title' || item.id.endsWith('-claim') || item.id.endsWith('-label') || chrome, align: item.id === 'chrome-number' ? 'right' : undefined, color: chrome ? muted : photoOverlay ? t.paper : onFocus ? t.ink : item.id.endsWith('-action') || item.id.endsWith('-next') ? t.coral : fg, breakLine: false });
     }
   }
   execText(page, 'TL / EDITORIAL', { x: .7, y: 7.0, w: 2.0, h: .16, fontSize: 8, bold: true, charSpacing: 1.3, color: muted });

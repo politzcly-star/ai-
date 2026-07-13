@@ -11,6 +11,8 @@ import { isExecutiveEditorialV2B } from './executive-editorial-v2b.js';
 import { createV2B2RenderPlan } from './executive-editorial-v2b2-render-plan.js';
 import { isExecutiveEditorialV3 } from './executive-editorial-v3.js';
 import { createV3RenderPlan } from './executive-editorial-v3-render-plan.js';
+import { isExecutiveEditorialV4 } from './executive-editorial-v4.js';
+import { createV4RenderPlan } from './executive-editorial-v4-render-plan.js';
 import { cleanText, cssFont, escapeHtml } from './text-utils.js';
 import type { SlideContentStrategy, SlideSpec, SlideSpecSlide } from './types.js';
 import { visualSystemFor } from './visual-system.js';
@@ -125,6 +127,7 @@ function qualityPreview(spec: SlideSpec, slide: SlideSpecSlide, index: number): 
 }
 
 export function renderPreview(spec: SlideSpec): string {
+  if (isExecutiveEditorialV4(spec)) return renderExecutiveEditorialV3Preview(spec);
   if (isExecutiveEditorialV3(spec)) return renderExecutiveEditorialV3Preview(spec);
   if (isExecutiveEditorialV2B(spec)) return renderExecutiveEditorialV2BPreview(spec);
   if (isExecutiveEditorial(spec)) return renderExecutiveEditorialPreview(spec);
@@ -421,17 +424,20 @@ function renderExecutiveEditorialV3Preview(spec: SlideSpec): string {
   const esc = escapeHtml;
   const slides = spec.slides.map((slide, index) => {
     const page = spec.designCompiler!.pages[index]!;
-    const plan = createV3RenderPlan(page, slide);
-    const dark = page.pageDesignBrief!.composition === 'decision-editorial-split' || page.pageDesignBrief!.composition === 'process-evidence-rail' || page.pageDesignBrief!.composition === 'case-bento';
+    const v4 = isExecutiveEditorialV4(spec); const plan = v4 ? createV4RenderPlan(page, slide) : createV3RenderPlan(page, slide);
+    const dark = ['decision-editorial-split', 'process-evidence-rail', 'case-bento', 'photo-overlay-hero', 'restrained-closing'].includes(page.pageDesignBrief!.composition);
     const nodes = plan.nodes.map((node) => {
       const style = `left:${node.rect.x / 13.333 * 100}%;top:${node.rect.y / 7.5 * 100}%;width:${node.rect.w / 13.333 * 100}%;height:${node.rect.h / 7.5 * 100}%;font-size:${node.fontPt ?? 8}pt`;
+      if (v4 && node.id === 'photo-anchor') return '';
       if (node.kind === 'container' || node.kind === 'node') return `<i class="v3-box ${node.shape === 'chevron' ? 'v3-chevron' : ''} ${node.shape === 'focus' ? 'v3-focus' : ''}" data-node="${node.id}" style="${style}"></i>`;
       if (node.kind === 'connector') return `<i class="v3-connector" data-node="${node.id}" style="${style}"></i>`;
-      const value = node.id === 'chrome-number' ? `${String(index + 1).padStart(2, '0')} / 06` : node.text ?? '';
+      const value = node.id === 'chrome-number' ? `${String(index + 1).padStart(2, '0')} / ${v4 ? '10' : '06'}` : node.text ?? '';
       return `<span class="v3-text ${node.semantic ? 'semantic' : 'chrome'}" data-node="${node.id}" style="${style}">${esc(value)}</span>`;
     }).join('');
-    const photo = page.pageDesignBrief!.composition === 'photo-insight-split'
-      ? `<i class="v3-photo" style="left:${7.2 / 13.333 * 100}%;top:${2.72 / 7.5 * 100}%;width:${5.13 / 13.333 * 100}%;height:${3.58 / 7.5 * 100}%;background-image:linear-gradient(0deg,#102a2877,#102a2800),url('${executiveEditorialHeroPhotoDataUri()}')"></i>` : '';
+    const photoComposition = page.pageDesignBrief!.composition === 'photo-insight-split' || page.pageDesignBrief!.composition === 'photo-overlay-hero';
+    const anchor = plan.nodes.find((node) => node.id === 'photo-anchor')?.rect;
+    const photo = photoComposition && anchor
+      ? `<i class="v3-photo" style="left:${anchor.x / 13.333 * 100}%;top:${anchor.y / 7.5 * 100}%;width:${anchor.w / 13.333 * 100}%;height:${anchor.h / 7.5 * 100}%;background-image:linear-gradient(0deg,#102a2877,#102a2800),url('${executiveEditorialHeroPhotoDataUri()}')"></i>` : '';
     return `<section class="slide ${dark ? 'dark' : 'light'} v3 ${page.pageDesignBrief!.track}" data-style="executive-editorial" data-track="${page.pageDesignBrief!.track}" data-composition="${page.pageDesignBrief!.composition}" data-role="${page.role}">${photo}${nodes}<footer>TL / EDITORIAL</footer></section>`;
   }).join('');
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${esc(spec.title)} - V3 proof</title><style>:root{--ink:#${t.ink};--paper:#${t.paper};--moss:#${t.moss};--lime:#${t.lime};--coral:#${t.coral};--mist:#${t.mist};--line:#${t.line}}*{box-sizing:border-box}body{margin:0;background:#dce3dd;font-family:"Microsoft YaHei",Arial,sans-serif}main{display:grid;gap:22px;max-width:1280px;margin:auto;padding:22px}.slide{position:relative;aspect-ratio:16/9;overflow:hidden;box-shadow:0 18px 46px #102a2840}.dark{background:var(--ink);color:var(--paper)}.light{background:var(--paper);color:var(--ink)}.v3-text,.v3-box,.v3-connector,.v3-photo{position:absolute}.v3-text{line-height:1.2;overflow:hidden;z-index:2}.v3-text[data-node="title"]{font-weight:800;letter-spacing:-.06em}.v3-text[data-node$="-claim"],.v3-text[data-node$="-label"]{font-weight:800}.chrome{font-size:8pt!important;letter-spacing:.14em;font-weight:800;color:var(--mist)}.light .chrome{color:var(--moss)}.v3-box{z-index:1;border:1px solid var(--line);background:#fcfbf7}.dark .v3-box{background:#183c36;border-color:#75a18e}.v3-focus{background:var(--lime)!important;border-color:var(--lime)!important}.v3-chevron{clip-path:polygon(0 0,86% 0,100% 50%,86% 100%,0 100%,8% 50%)}.v3-connector{background:var(--coral);z-index:0}.v3-photo{z-index:1;background-size:cover;background-position:center}.v3[data-composition="photo-insight-split"] .v3-box[data-node="photo-anchor"]{background:transparent;border:0;z-index:1}.v3[data-composition="photo-insight-split"] .v3-text[data-node="photo-anchor-overlay"]{color:var(--paper);font-weight:800}.v3[data-composition="data-narrative"] .v3-box[data-node^="data-bar"]{background:var(--moss)}.v3[data-composition="data-narrative"] .v3-focus[data-node="data-bar-4"]{background:var(--coral)!important}.v3[data-composition="case-bento"] .v3-box[data-node="case-main"]{background:var(--moss);border-color:var(--moss)}.v3[data-composition="case-bento"] .v3-box[data-node="case-main"]~.v3-text{color:inherit}footer{position:absolute;left:5.25%;bottom:5%;font-size:8pt;letter-spacing:.14em;font-weight:800;color:var(--mist)}.light footer{color:var(--moss)}@media(max-width:720px){main{padding:0;gap:8px}.slide{box-shadow:none}}</style></head><body><main>${slides}</main></body></html>`;

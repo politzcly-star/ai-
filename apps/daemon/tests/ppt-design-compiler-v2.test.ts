@@ -9,6 +9,8 @@ import { createExecutiveEditorialV2BPlan, createExecutiveEditorialV2BSpec, EXECU
 import { createV2B2RenderPlan, EXECUTIVE_EDITORIAL_V2B2_TYPOGRAPHY, hasSafeV2B2RenderPlan } from '../src/ai/ppt/executive-editorial-v2b2-render-plan.js';
 import { createExecutiveEditorialV3Plan, createExecutiveEditorialV3Spec, EXECUTIVE_EDITORIAL_V3_PROOF_ROLES, isExecutiveEditorialV3 } from '../src/ai/ppt/executive-editorial-v3.js';
 import { createV3RenderPlan } from '../src/ai/ppt/executive-editorial-v3-render-plan.js';
+import { createExecutiveEditorialV4Plan, createExecutiveEditorialV4Spec, EXECUTIVE_EDITORIAL_V4_ROLES, isExecutiveEditorialV4 } from '../src/ai/ppt/executive-editorial-v4.js';
+import { createV4RenderPlan } from '../src/ai/ppt/executive-editorial-v4-render-plan.js';
 
 describe('PPT Design Compiler V2-A Executive Editorial proof', () => {
   it('freezes a versioned offline four-page plan with a real role, wireframe, and asset boundary for every page', () => {
@@ -437,5 +439,31 @@ describe('PPT Design Compiler V3 visual proof pack', () => {
       const zip = await JSZip.loadAsync(await renderPptx(rejected));
       expect(await zip.file('ppt/slides/slide1.xml')!.async('string')).not.toContain('TL / EDITORIAL');
     }
+  });
+});
+
+describe('PPT Design Compiler V4 ten-page Executive Editorial demo', () => {
+  it('keeps the frozen ten-page role/track map and uses a shared V4 ledger', async () => {
+    const plan = createExecutiveEditorialV4Plan(); const spec = createExecutiveEditorialV4Spec();
+    expect(plan.pages.map((page) => page.role)).toEqual(EXECUTIVE_EDITORIAL_V4_ROLES);
+    expect(plan.pages.map((page) => page.pageDesignBrief!.track)).toEqual(['showcase', 'showcase', 'text', 'text-display', 'text', 'text-display', 'text', 'showcase', 'text-display', 'showcase']);
+    expect(plan.pages.every((page) => page.pageDesignBrief!.informationUnits.length >= 1 && page.pageDesignBrief!.informationUnits.length <= 4)).toBe(true);
+    expect(new Set(plan.pages.map((page) => page.pageDesignBrief!.composition)).size).toBeGreaterThanOrEqual(6);
+    expect(isExecutiveEditorialV4(spec)).toBe(true);
+    plan.pages.forEach((page, index) => expect(hasSafeV2B2RenderPlan(createV4RenderPlan(page, spec.slides[index]!))).toBe(true));
+    const preview = renderPreview(spec);
+    expect([...preview.matchAll(/<section[^>]+data-role="([^"]+)"/g)].map((m) => m[1])).toEqual(EXECUTIVE_EDITORIAL_V4_ROLES);
+    expect(preview).toContain(' / 10');
+    const zip = await JSZip.loadAsync(await renderPptx(spec));
+    expect(Object.keys(zip.files).filter((name) => /^ppt\/slides\/slide\d+\.xml$/i.test(name))).toHaveLength(10);
+    expect(await zip.file('ppt/slides/slide1.xml')!.async('string')).toContain(spec.slides[0]!.title);
+  });
+  it('fails closed to legacy for malformed or unsafe V4 plans before either renderer emits the route', async () => {
+    const malformed = createExecutiveEditorialV4Spec(); malformed.designCompiler!.pages[4]!.role = 'roadmap';
+    expect(isExecutiveEditorialV4(malformed)).toBe(false); expect(renderPreview(malformed)).toContain('data-q1-plan=');
+    const tooLong = createExecutiveEditorialV4Spec(); tooLong.designCompiler!.pages[8]!.evidenceUnits![1]!.claim = '这是一个必须被拒绝的超长中文洞察标题，用于证明十页路线不会依赖缩小字体、裁剪文字或覆盖照片来伪装为可用页面'.repeat(3);
+    expect(isExecutiveEditorialV4(tooLong)).toBe(false);
+    const zip = await JSZip.loadAsync(await renderPptx(tooLong));
+    expect(await zip.file('ppt/slides/slide1.xml')!.async('string')).not.toContain('TL / EDITORIAL');
   });
 });
