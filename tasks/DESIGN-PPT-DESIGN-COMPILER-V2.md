@@ -125,6 +125,41 @@ The shared render-plan admission now invokes its fit estimator for every emitted
 
 The comparison action regressions mutate the first `EvidenceUnit.action`: exact Chinese `这是一个八字动作` and a deliberately long English action must both reject V2-B2 and select legacy fallback in preview and PPTX. The comparison role now uses two true stacked claim/evidence/action columns, while the matrix and process nodes received additional native vertical room without reducing the 35/24/16pt scale. R5 evidence is additive at `evals/ppt-agent/.artifacts/v2-b2-r5-node-fit/`; Human Gate B2 remains pending.
 
+## V2-C dual-track layout amendment — 2026-07-13
+
+Human Gate B2 is **not accepted**. Its evidence remains retained because it proves local renderability and admission safety, but it must not be repaired by adding more text to the same generic-node layout. The Human has frozen a replacement goal: preserve the previously accepted Executive Editorial *showcase* feeling where a page needs visual summary, and add distinct *text* page masters for the pages that must explain the argument.
+
+### V2-C page contract
+
+The fixed ten-page sequence remains compatible, but each role now has a declared presentation track:
+
+| Page / role | Track | Required composition |
+| --- | --- | --- |
+| 1 hero-cover | showcase | Deliberately minimal hero; no body-content quota. |
+| 2 narrative-opening | showcase | One strong thesis and a restrained summary/visual anchor. |
+| 3 narrative-core-claim | text | One conclusion plus 2–3 ordered explanatory blocks; a native icon, number, rule, or annotation must clarify rather than decorate. |
+| 4 data-evidence | showcase | A single readable evidence visual with a concise takeaway. |
+| 5 comparison | text | Two asymmetric argument columns and one decision/implication line integrated into the grid; no free-floating bottom action labels and no equal generic cards. |
+| 6 capability-matrix | text | A readable capability explanation with 2–3 grouped ideas; it may retain a matrix only where labels and relationships remain legible and text-led. |
+| 7 process-architecture | text | A four-stage process with concise stage explanation and one visible decision relationship; it is not a row of empty circles. |
+| 8 roadmap | showcase | Timeline or staged visual summary with restrained supporting copy. |
+| 9 visual-synthesis | text | A conclusion, two supporting relationships, and a next implication, composed as an editorial page rather than a decorative diagram. |
+| 10 closing | showcase | Deliberately minimal closing; no body-content quota. |
+
+### V2-C acceptance
+
+1. Showcase pages restore the visual hierarchy, controlled whitespace, rhythm, and restrained information load accepted in V2-A; they must not be filled merely to satisfy a density target.
+2. Text pages carry the real explanatory load through one conclusion and two or three semantically connected text groups. A group may use a native icon, numeral, rule, small diagram, or data cue, but it must not be represented as a repeated generic card template.
+3. Every text page uses an explicit editorial grid. Text baselines, icons, rules, nodes, and page chrome share that grid; card or column edges must align. The V2-B2 comparison composition shown to the Human is an explicit negative example.
+4. The current `ContentBrief -> ArgumentMap -> EvidenceUnit` seam remains deterministic illustrative-fixture content only. V2-C does not implement or claim prompt understanding, provider calls, RAG, facts, or a style selector.
+5. Layout safety remains hard: title >=35pt, section/subhead >=24pt, body >=16pt, no shrink-to-fit; text must neither overflow the slide nor intersect unowned visual/icon/connector safe zones. If a text group cannot fit, V2-C must reflow, simplify, choose another valid master, or fall back to legacy rather than clip or overlap.
+6. Browser preview and editable/hybrid native PPTX must consume the same V2-C geometry/data ledger. A valid text mutation must be visible in both; unsafe Chinese and English mutations must choose legacy fallback.
+7. Local evidence requires focused tests, daemon build, additive browser/PPTX capture, and hidden read-only local PowerPoint export. Human Gate V2-C is the only visual acceptance: at least 8/10 pages accepted, including text pages 3, 5, 6, 7, and 9; it must separately confirm that showcase pages feel visually composed and text pages are readable rather than decorative.
+
+### Scope, authorization, and stop conditions
+
+Allowed scope is the existing PPT planner/renderers, focused tests/evidence scripts, and this Packet/Gate Report. Preserve the branch/worktree and all V2-A/B evidence; no reset, cleanup of inherited work, provider call, external asset download, font/license decision, database migration, deployment, restart, push, or credential/private-browser access is authorized. A new external asset, licensed-font, real-content, production, or cross-machine/WPS claim is a separate boundary. Stop only for one of those boundaries, unsafe verification, a material visual-contract change, or the Human V2-C Gate.
+
 ### R3 implementation correction — 2026-07-13
 
 Luna's NO-GO requires the stated type and safe-layout contract to be enforced by the *actual* browser/PPTX render arguments, not a planning estimate. V2-B2 therefore owns one render-plan geometry ledger: exact semantic text rectangles, node rectangles, connector rectangles, allowed intended intersections, and shared 35pt title / 24pt section / 16pt body tokens. Preview and PPTX consume that ledger and consume the corresponding typed `EvidenceUnit` strings; fixed display copy is not an alternate source. Chrome is non-semantic and may use a documented 8pt token. A valid-unit mutation must be visible in both outputs; long/malicious content must choose legacy fallback. Any subsequent Office evidence pack is additive; the original R3 page-number failure remains retained evidence, and the R3 page-number-fix pack must visibly show `09 / 10` on page 9.
