@@ -52,3 +52,38 @@ Engineering evidence cannot establish commercial visual acceptance. Human review
 ## Residual risk
 
 Office export is local renderability evidence, not cross-machine, WPS, or pixel-equivalence proof. The fixture is not production content planning. Human Gate V2-C remains pending.
+
+## Common-business-text-master reset evidence — 2026-07-13
+
+Status: **ENGINEERING GO; HUMAN GATE V2-C STILL PENDING**.
+
+The Human retained the showcase track but rejected the preceding bespoke editorial-row aesthetic for text pages. The frozen replacement contract is recorded in the Task Packet's `V2-C common-business-text-master reset`; it preserves the local-only asset boundary, Executive Editorial palette, native editable rendering, role order, type scale, and fail-closed geometry guard. It does not import a third-party template or asset: only public generic information-layout categories were researched.
+
+### Delivered reset
+
+- Baseline contract: `08bace0 docs(ppt): reset v2-c text masters to business layouts`.
+- Implementation: `62d6e74 feat(ppt): add common business text masters`.
+- Text roles are now actual shared-ledger masters: page 3 executive split; page 5 before/after with three aligned criteria per lane and grid-owned outcome band; page 6 labelled 3x3 capability heatmap with focus relationship and reading key; page 7 four-step chevron process; page 9 three-pillar executive summary with shared outcome.
+- Showcase roles 1/2/4/8/10 remain unchanged from the prior V2-C R3 baseline; PPTX XML comparison confirms the corresponding slides are byte-identical.
+
+### Verification
+
+| Check | Result |
+| --- | --- |
+| Focused V2 Vitest | PASS, 23/23 |
+| `@taolong/daemon` build | PASS |
+| `git diff --check` | PASS |
+| Browser preview + native PPTX capture | PASS, ten pages |
+| Hidden read-only local PowerPoint COM export | PASS, 10/10 at 1920x1080, cleanup true |
+| Office manifest and hashes | PASS, PPTX and all Office PNG hashes recorded |
+| Independent Luna read-only review | ENGINEERING GO |
+
+Additive evidence: `evals/ppt-agent/.artifacts/v2-c-business-masters-r1/`. Direct root and Luna inspection covered Office pages 3, 5, 6, 7, and 9; neither found observed clipping, overlap, or misalignment. Luna also verified actual preview/PPTX consumption of the shared ledger, exact-node text fit, canvas/overlap checks, 35/24/16pt semantic scale, and unsafe-input legacy fallback.
+
+`pnpm guard` was attempted but remains unsuitable as V2-C proof because of pre-existing `.mjs/.js` allowlist failures in daemon/web/eval output; no changed V2-C file is implicated. This report retains that limitation rather than treating it as a passing check.
+
+No deployment, push, database action, credential/secrets access, provider call, external asset download, or other remote mutation occurred.
+
+### Human Gate required
+
+The Human must review the new ten-page pack before any visual-pass claim. The relevant text-page checks are: familiar commercial information-page readability; page 5's contrast/outcome hierarchy; page 6's matrix readability; page 7's Chevron flow; page 9's pillar summary; and retained showcase-page appeal. A pass or page-specific feedback is required to close V2-C.
