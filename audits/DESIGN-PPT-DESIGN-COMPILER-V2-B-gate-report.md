@@ -2,6 +2,18 @@
 
 Status: **CONDITIONAL GO — engineering evidence complete; Human visual Gate B pending.**
 
+## Post-review repair (V2-B admission guard)
+
+The initial V2-B commit (`d90f1a4`) was correctly found insufficient by Luna: its admission predicate only inspected slide title/subtitle text, so it did not prove that debug/placeholder markers in the complete `DesignCompilerPlan` would choose the legacy renderer, and it had no explicit three-consecutive visual-signature guard. This report retains that finding rather than presenting the initial result as sufficient.
+
+The scoped repair adds a strict `isExecutiveEditorialV2B` admission contract: ordered roles and slide types; brief/narrative/page/wireframe/art-direction/asset shape checks; recursive inspection of every `SlideSpec` and `DesignCompilerPlan` render-input string; and an explicit per-role `(visualFamily, structureSignature)` contract. Three consecutive equal signatures are rejected. Both `preview.ts` and `pptx-renderer.ts` already choose V2-B exclusively through this predicate, so a rejected plan now selects the unchanged legacy path in both targets.
+
+Focused regression evidence after the repair:
+
+- Debug/placeholder strings injected into top-level SlideSpec/theme/slide text as well as DesignCompiler brief, narrative, PageIntent, Wireframe, ArtDirection, AssetRequest, and secondary AssetRequest are rejected.
+- A deliberately repeated three-page editorial-prose signature sequence is rejected; the approved fixed ten-role baseline remains accepted.
+- Tests assert legacy preview markers and absence of V2-B hero credit/chrome in the PPTX XML for rejected debug and repeated-signature plans.
+
 ## Scope and baseline
 
 - Branch/worktree: `release/design-mvp-ppt` / `D:\taolong-ai-worktrees\release-design-mvp-ppt`

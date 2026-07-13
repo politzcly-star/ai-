@@ -161,6 +161,13 @@ export interface Wireframe {
   density: 'airy' | 'balanced';
   nativeZones: string[];
   svgZones: string[];
+  /**
+   * V2-B declares these explicitly so the compiler can reject a run of
+   * materially identical compositions before either render target is chosen.
+   * Older plans intentionally omit them and stay on their existing path.
+   */
+  visualFamily?: string;
+  structureSignature?: string;
 }
 
 export interface ArtDirection {

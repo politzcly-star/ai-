@@ -5,7 +5,7 @@ import { renderPptx } from '../src/ai/ppt/pptx-renderer.js';
 import { renderPreview } from '../src/ai/ppt/preview.js';
 import { executiveHeroVisualDataUri, executiveHeroVisualSvg, sanitizeExecutiveEditorialSvg } from '../src/ai/ppt/executive-editorial-visual.js';
 import { EXECUTIVE_EDITORIAL_GEOMETRY, executiveEvidencePoints, executiveEvidenceStageLabelRect, executiveEvidenceValueLabelRect } from '../src/ai/ppt/executive-editorial-geometry.js';
-import { createExecutiveEditorialV2BPlan, createExecutiveEditorialV2BSpec, EXECUTIVE_EDITORIAL_V2B_ROLES, isExecutiveEditorialV2B } from '../src/ai/ppt/executive-editorial-v2b.js';
+import { createExecutiveEditorialV2BPlan, createExecutiveEditorialV2BSpec, EXECUTIVE_EDITORIAL_V2B_ROLES, EXECUTIVE_EDITORIAL_V2B_VISUAL_SIGNATURES, hasThreeConsecutiveMateriallySameV2BSignatures, isExecutiveEditorialV2B } from '../src/ai/ppt/executive-editorial-v2b.js';
 
 describe('PPT Design Compiler V2-A Executive Editorial proof', () => {
   it('freezes a versioned offline four-page plan with a real role, wireframe, and asset boundary for every page', () => {
@@ -187,6 +187,8 @@ describe('PPT Design Compiler V2-B Executive Editorial ten-page slice', () => {
     expect(baseline.slides.map((slide) => slide.title)).not.toEqual(alternate.slides.map((slide) => slide.title));
     expect(plan.pages.every((page) => page.assetRequest.externalFetch === false)).toBe(true);
     expect(new Set(baseline.slides.map((slide) => `${slide.title}|${slide.subtitle ?? ''}`)).size).toBe(10);
+    expect(plan.pages.map((page) => ({ role: page.role, visualFamily: page.wireframe.visualFamily, structureSignature: page.wireframe.structureSignature }))).toEqual(EXECUTIVE_EDITORIAL_V2B_ROLES.map((role) => ({ role, ...EXECUTIVE_EDITORIAL_V2B_VISUAL_SIGNATURES[role] })));
+    expect(hasThreeConsecutiveMateriallySameV2BSignatures(plan.pages)).toBe(false);
   });
 
   it('renders ten distinct shared-role preview pages and ten native PPTX slides', async () => {
@@ -207,6 +209,58 @@ describe('PPT Design Compiler V2-B Executive Editorial ten-page slice', () => {
     expect(allXml[5]).toContain('定义方向');
   });
 
+  it('rejects debug or placeholder markers in every V2-B render-input boundary and falls back in both targets', async () => {
+    const mutations: Array<(spec: ReturnType<typeof createExecutiveEditorialV2BSpec>) => void> = [
+      (spec) => { spec.title = 'DEBUG deck'; },
+      (spec) => { spec.theme.style = 'placeholder theme'; },
+      (spec) => { spec.slides[0]!.title = 'TODO title'; },
+      (spec) => { spec.slides[1]!.subtitle = 'to be filled'; },
+      (spec) => { spec.slides[2]!.visualIntent = '待补充'; },
+      (spec) => { spec.slides[4]!.bullets = ['placeholder']; },
+      (spec) => { spec.slides[3]!.metrics![0]!.note = 'debug metric'; },
+      (spec) => { spec.slides[2]!.editorialText = { body: 'placeholder body', pullQuote: 'quote', marginalia: 'note' }; },
+      (spec) => { spec.designCompiler!.brief.visualGoal = 'DEBUG visual goal'; },
+      (spec) => { spec.designCompiler!.narrative.premise = 'placeholder premise'; },
+      (spec) => { spec.designCompiler!.pages[0]!.takeaway = 'TODO takeaway'; },
+      (spec) => { spec.designCompiler!.pages[0]!.visualStory = 'placeholder story'; },
+      (spec) => { spec.designCompiler!.pages[0]!.wireframe.visualFamily = 'debug family'; },
+      (spec) => { spec.designCompiler!.pages[0]!.artDirection.motif = 'placeholder motif'; },
+      (spec) => { spec.designCompiler!.pages[0]!.assetRequest.subject = 'TODO asset'; },
+      (spec) => { spec.designCompiler!.pages[0]!.assetRequests[1]!.subject = 'debug overlay'; },
+    ];
+    for (const mutate of mutations) {
+      const spec = createExecutiveEditorialV2BSpec();
+      mutate(spec);
+      expect(isExecutiveEditorialV2B(spec)).toBe(false);
+    }
+
+    const debugSpec = createExecutiveEditorialV2BSpec();
+    debugSpec.designCompiler!.pages[0]!.assetRequest.subject = 'DEBUG local asset';
+    const preview = renderPreview(debugSpec);
+    expect(preview).toContain('data-q1-plan=');
+    expect(preview).not.toContain('data-role="hero-cover"');
+    const pptx = await renderPptx(debugSpec);
+    const zip = await JSZip.loadAsync(pptx);
+    const firstSlide = await zip.file('ppt/slides/slide1.xml')!.async('string');
+    expect(firstSlide).not.toContain('Photo: Sonny Sixteen / Pexels');
+    expect(firstSlide).not.toContain('TL / EDITORIAL');
+  });
+
+  it('rejects three consecutive materially identical visual signatures before renderer selection', async () => {
+    const spec = createExecutiveEditorialV2BSpec();
+    const prose = EXECUTIVE_EDITORIAL_V2B_VISUAL_SIGNATURES['narrative-opening'];
+    [1, 2, 3].forEach((index) => {
+      spec.designCompiler!.pages[index]!.wireframe.visualFamily = prose.visualFamily;
+      spec.designCompiler!.pages[index]!.wireframe.structureSignature = prose.structureSignature;
+    });
+    expect(hasThreeConsecutiveMateriallySameV2BSignatures(spec.designCompiler!.pages)).toBe(true);
+    expect(isExecutiveEditorialV2B(spec)).toBe(false);
+    expect(renderPreview(spec)).toContain('data-q1-plan=');
+    const pptx = await renderPptx(spec);
+    const zip = await JSZip.loadAsync(pptx);
+    expect(await zip.file('ppt/slides/slide1.xml')!.async('string')).not.toContain('Photo: Sonny Sixteen / Pexels');
+  });
+
   it('falls back to legacy for malformed, duplicate, or unsupported V2-B plans', () => {
     const malformed = createExecutiveEditorialV2BSpec();
     malformed.designCompiler!.pages[0]!.role = 'roadmap';
@@ -218,5 +272,13 @@ describe('PPT Design Compiler V2-B Executive Editorial ten-page slice', () => {
     unsupported.designCompiler!.pages.pop();
     expect(isExecutiveEditorialV2B(unsupported)).toBe(false);
     expect(renderPreview(malformed)).toContain('data-q1-plan=');
+    const structurallyMalformed = createExecutiveEditorialV2BSpec();
+    (structurallyMalformed.designCompiler as any).brief = undefined;
+    expect(() => isExecutiveEditorialV2B(structurallyMalformed)).not.toThrow();
+    expect(isExecutiveEditorialV2B(structurallyMalformed)).toBe(false);
+    const malformedPage = createExecutiveEditorialV2BSpec();
+    (malformedPage.designCompiler!.pages as any)[4] = {};
+    expect(() => isExecutiveEditorialV2B(malformedPage)).not.toThrow();
+    expect(isExecutiveEditorialV2B(malformedPage)).toBe(false);
   });
 });
