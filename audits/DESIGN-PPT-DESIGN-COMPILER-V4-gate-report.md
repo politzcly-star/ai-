@@ -1,6 +1,6 @@
 # DESIGN-PPT-DESIGN-COMPILER-V4 Gate Report
 
-Status: **PENDING — ENGINEERING EVIDENCE READY FOR LUNA REVIEW**
+Status: **ENGINEERING GO; HUMAN TEN-PAGE VISUAL GATE PENDING**
 
 ## Scope
 
@@ -29,9 +29,13 @@ Status: **PENDING — ENGINEERING EVIDENCE READY FOR LUNA REVIEW**
 
 Final additive evidence is `evals/ppt-agent/.artifacts/v4-ten-page-demo-r2/`; r1 is retained as pre-repair evidence.
 
-## Known bounded note
+## Luna independent read-only review
 
-Office renders the compact chrome page number visually as `03 /` rather than visibly showing the final `10` on sampled r2 output. The content-bearing geometry is unaffected, but Luna should evaluate this small chrome-rendering difference explicitly. This report does not claim Human visual acceptance, WPS equivalence, production readiness, or any final font/license decision.
+Luna reviewed `ba68d0a` read-only against the V4 Packet and concluded **ENGINEERING GO**. The review verified the ten-page 4/3/3 role map and `PageDesignBrief` data, V4 opt-in/fail-closed routing, shared preview/PPTX geometry consumption, existing V2-B routing preservation, local-only V3 fixture reuse, exact evidence hashes, and actual Office PNGs.
+
+The initial compact-chrome note was not reproduced: direct review of all r2 Office PNGs shows complete page numbers `01 / 10` through `10 / 10`, including pages 3 and 9. It is therefore not an engineering defect or a V4 contract failure.
+
+Non-blocking residual risk: this evidence is local Office renderability only; it does not claim WPS/cross-machine equivalence, production readiness, final font licensing, or Human visual acceptance.
 
 ## Required next gates
 
