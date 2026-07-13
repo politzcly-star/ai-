@@ -38,6 +38,10 @@ Preserve legacy `/ppt-agent`, Design Run lifecycle/SSE/replay/cancel, authorizat
 
 S4 route: Terra implementation, focused project-native checks, one narrow repair loop if required, Luna read-only review, then Human visual Gate. Allowed only in `D:\taolong-ai-worktrees\release-design-mvp-ppt`: PPT planner/renderers/types, focused tests/evidence scripts, existing V3 fixture-local assets/manifests, this Packet, matching V4 Gate Report, local artifacts, and local commits. Baseline is `release/design-mvp-ppt@44430cf`, clean. `D:\taolong-ai-src` main remains out of scope and user-owned.
 
+## Human Gate close — 2026-07-13
+
+The Human has passed the complete V4 ten-page visual proof pack. This accepts the frozen Executive Editorial direction across the ten-page role sequence, including the approved V2-B showcase baseline and V3-derived text/text-display compositions. It does not authorize a production rollout, push, deployment, real provider content, external runtime assets, database action, final font licensing, or WPS/cross-machine pixel claim.
+
 ## Verification and stop conditions
 
 Use the existing focused V3/PPT test entry, relevant daemon build, deterministic preview/PPTX capture, actual local Office PNG export, exact-node geometry/overlap/fallback tests, `git diff --check`, and direct visual inspection. Broad repository guard/typecheck remains recorded as potentially inherited/unrelated rather than silently treated as passing. Stop only for a protected authority boundary, unsafe verification, a material visual-contract change, the same concrete blocker after three focused repairs, or the final Human visual Gate.
