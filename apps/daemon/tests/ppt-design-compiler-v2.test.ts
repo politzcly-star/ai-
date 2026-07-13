@@ -188,14 +188,15 @@ describe('PPT Design Compiler V2-B Executive Editorial ten-page slice', () => {
     expect(baseline.slides.map((slide) => slide.title)).not.toEqual(alternate.slides.map((slide) => slide.title));
     expect(plan.pages.every((page) => page.assetRequest.externalFetch === false)).toBe(true);
     expect(new Set(baseline.slides.map((slide) => `${slide.title}|${slide.subtitle ?? ''}`)).size).toBe(10);
-    expect(plan.pages.map((page) => ({ role: page.role, visualFamily: page.wireframe.visualFamily, structureSignature: page.wireframe.structureSignature }))).toEqual(EXECUTIVE_EDITORIAL_V2B_ROLES.map((role) => ({ role, ...EXECUTIVE_EDITORIAL_V2B_VISUAL_SIGNATURES[role] })));
+    expect(plan.pages.map((page) => ({ role: page.role, visualFamily: page.wireframe.visualFamily, structureSignature: page.wireframe.structureSignature }))).toEqual(EXECUTIVE_EDITORIAL_V2B_ROLES.map((role) => ({ role, visualFamily: EXECUTIVE_EDITORIAL_V2B_VISUAL_SIGNATURES[role].visualFamily, structureSignature: `${EXECUTIVE_EDITORIAL_V2B_VISUAL_SIGNATURES[role].structureSignature}-dual-track` })));
     expect(hasThreeConsecutiveMateriallySameV2BSignatures(plan.pages)).toBe(false);
   });
 
   it('renders ten distinct shared-role preview pages and ten native PPTX slides', async () => {
     const spec = createExecutiveEditorialV2BSpec();
     const preview = renderPreview(spec);
-    expect([...preview.matchAll(/data-role="([^"]+)"/g)].map((match) => match[1])).toEqual(EXECUTIVE_EDITORIAL_V2B_ROLES);
+    expect([...preview.matchAll(/<section[^>]+data-role="([^"]+)"/g)].map((match) => match[1])).toEqual(EXECUTIVE_EDITORIAL_V2B_ROLES);
+    expect([...preview.matchAll(/data-track="([^"]+)"/g)].map((match) => match[1])).toEqual(['showcase', 'showcase', 'text', 'showcase', 'text', 'text', 'text', 'showcase', 'text', 'showcase']);
     expect(preview).toContain('data-node="unit-1-claim"');
     expect(preview).toContain('data-node="connector-1"');
     expect(preview).toContain('font-size:35pt');
@@ -331,7 +332,7 @@ describe('PPT Design Compiler V2-B Executive Editorial ten-page slice', () => {
     expect(matrix.nodes.filter((node) => /^matrix-column-\d$/.test(node.id))).toHaveLength(3);
     expect(process.nodes.filter((node) => /^unit-\d-claim$/.test(node.id))).toHaveLength(4);
     expect(process.nodes.filter((node) => /^connector-\d$/.test(node.id))).toHaveLength(3);
-    expect(synthesis.nodes.filter((node) => /^unit-\d-box$/.test(node.id))).toHaveLength(3);
+    expect(synthesis.nodes.filter((node) => /^unit-\d-rule$/.test(node.id))).toHaveLength(3);
     const preview = renderPreview(spec);
     expect(preview).toContain('data-node="matrix-cell-3-3"');
     expect(preview).toContain('data-node="unit-4-action"');
@@ -358,9 +359,9 @@ describe('PPT Design Compiler V2-B Executive Editorial ten-page slice', () => {
     expect(await zip.file('ppt/slides/slide1.xml')!.async('string')).not.toContain('TL / EDITORIAL');
   });
 
-  it('fails closed when a comparison action does not fit its exact narrow node in either renderer', async () => {
+  it('fails closed when a comparison action cannot fit its grid-owned decision line in either renderer', async () => {
     const unsafeActions = [
-      '这是一个八字动作',
+      '这是一个非常非常非常非常非常非常非常非常非常非常非常非常非常非常非常非常非常非常非常长的中文决策动作',
       'Establish a reusable cross-functional operating model with explicit ownership, controls, and a measurable handoff for every delivery decision',
     ];
     for (const action of unsafeActions) {

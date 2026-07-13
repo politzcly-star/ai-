@@ -172,7 +172,7 @@ export interface Wireframe {
 
 export interface ArtDirection {
   styleId: DesignStyleId;
-  styleVersion: 'v2-a' | 'v2-b' | 'v2-b2';
+  styleVersion: 'v2-a' | 'v2-b' | 'v2-b2' | 'v2-c';
   tokenSet: 'executive-editorial-v1';
   motif: string;
   typeSystem: string;

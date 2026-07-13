@@ -27,6 +27,8 @@ const CANVAS = { w: 13.333, h: 7.5 } as const;
 const rect = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
 const unitY = [2.85, 4.18, 5.51] as const;
 
+const TEXT_TRACKS = new Set<DesignPageRole>(['narrative-core-claim', 'comparison', 'capability-matrix', 'process-architecture', 'visual-synthesis']);
+
 function matrixNodes(units: readonly EvidenceUnit[]): RenderNode[] {
   const nodes: RenderNode[] = [];
   const columns = ['判断', '证据', '行动'];
@@ -48,18 +50,39 @@ function matrixNodes(units: readonly EvidenceUnit[]): RenderNode[] {
 function unitNodes(unit: EvidenceUnit, index: number, role: DesignPageRole): RenderNode[] {
   const id = `unit-${index + 1}`;
   if (role === 'comparison' && index < 2) {
-    // Comparison is a true two-column argument. Stacking claim, evidence,
-    // and action keeps each field in an auditable, non-decorative safe zone.
-    const x = .8 + index * 6.3;
+    // Asymmetric editorial columns: a narrow "before" reading rail and a
+    // wider "after" argument. The decision is a grid-owned third line.
+    const x = index === 0 ? .8 : 5.55;
+    const w = index === 0 ? 4.18 : 6.98;
     const y = 2.85;
     const container = `${id}-box`;
     return [
-      { id: container, kind: 'container', rect: rect(x, y, 5.75, 2.3), allows: [`${id}-claim`, `${id}-evidence`, `${id}-action`] },
-      { id: `${id}-claim`, kind: 'text', rect: rect(x + .22, y + .18, 5.25, .64), text: unit.claim, fontPt: EXECUTIVE_EDITORIAL_V2B2_TYPOGRAPHY.section, semantic: true, allows: [container] },
-      { id: `${id}-evidence`, kind: 'text', rect: rect(x + .22, y + .98, 5.25, .64), text: unit.evidence, fontPt: EXECUTIVE_EDITORIAL_V2B2_TYPOGRAPHY.body, semantic: true, allows: [container] },
-      // This deliberate action rail has capacity for the frozen six-character
-      // action labels, but not an unplanned multi-line instruction.
-      { id: `${id}-action`, kind: 'text', rect: rect(x + 3.95, y + 1.78, 1.3, .34), text: unit.action, fontPt: EXECUTIVE_EDITORIAL_V2B2_TYPOGRAPHY.body, semantic: true, allows: [container] },
+      { id: container, kind: 'container', rect: rect(x, y, w, 2.35), allows: [`${id}-claim`, `${id}-evidence`, `${id}-action`] },
+      { id: `${id}-claim`, kind: 'text', rect: rect(x + .25, y + .22, w - .5, .52), text: unit.claim, fontPt: EXECUTIVE_EDITORIAL_V2B2_TYPOGRAPHY.section, semantic: true, allows: [container] },
+      { id: `${id}-evidence`, kind: 'text', rect: rect(x + .25, y + 1.08, w - .5, .54), text: unit.evidence, fontPt: EXECUTIVE_EDITORIAL_V2B2_TYPOGRAPHY.body, semantic: true, allows: [container] },
+      { id: `${id}-action`, kind: 'text', rect: rect(x + .25, y + 1.86, w - .5, .28), text: unit.action, fontPt: EXECUTIVE_EDITORIAL_V2B2_TYPOGRAPHY.body, semantic: true, allows: [container] },
+    ];
+  }
+  if (role === 'comparison') {
+    // The implication belongs to the same baseline as the arguments; it is
+    // not a third card or a detached bottom action label.
+    return [
+      { id: `${id}-rule`, kind: 'connector', rect: rect(.8, 5.72, 11.7, .04) },
+      { id: `${id}-claim`, kind: 'text', rect: rect(.95, 5.88, 2.6, .42), text: unit.claim, fontPt: EXECUTIVE_EDITORIAL_V2B2_TYPOGRAPHY.section, semantic: true },
+      { id: `${id}-evidence`, kind: 'text', rect: rect(3.95, 5.93, 4.15, .32), text: unit.evidence, fontPt: EXECUTIVE_EDITORIAL_V2B2_TYPOGRAPHY.body, semantic: true },
+      { id: `${id}-action`, kind: 'text', rect: rect(8.55, 5.93, 3.45, .32), text: unit.action, fontPt: EXECUTIVE_EDITORIAL_V2B2_TYPOGRAPHY.body, semantic: true },
+    ];
+  }
+  if (role === 'narrative-core-claim' || role === 'visual-synthesis') {
+    const y = 2.95 + index * 1.05;
+    const x = role === 'narrative-core-claim' ? 1.1 : .95;
+    const w = role === 'narrative-core-claim' ? 10.7 : 11.35;
+    const rule = `${id}-rule`;
+    return [
+      { id: rule, kind: 'connector', rect: rect(x, y + .1, .42, .04) },
+      { id: `${id}-claim`, kind: 'text', rect: rect(x + .65, y, 3.1, .42), text: unit.claim, fontPt: EXECUTIVE_EDITORIAL_V2B2_TYPOGRAPHY.section, semantic: true },
+      { id: `${id}-evidence`, kind: 'text', rect: rect(x + 4.05, y + .02, 4.6, .38), text: unit.evidence, fontPt: EXECUTIVE_EDITORIAL_V2B2_TYPOGRAPHY.body, semantic: true },
+      { id: `${id}-action`, kind: 'text', rect: rect(x + 8.95, y + .02, w - 8.95, .38), text: unit.action, fontPt: EXECUTIVE_EDITORIAL_V2B2_TYPOGRAPHY.body, semantic: true },
     ];
   }
   // The four process stages intentionally use the same text grammar as every
@@ -96,6 +119,16 @@ export function createV2B2RenderPlan(page: PageIntent, slide: SlideSpecSlide): V
   ];
   if (page.role === 'hero-cover' || page.role === 'closing') return { role: page.role, nodes };
   const units = page.evidenceUnits ?? [];
+  if (!TEXT_TRACKS.has(page.role)) {
+    // Showcase pages use a single composed visual anchor, not a density grid.
+    nodes.push(
+      { id: 'showcase-rule', kind: 'connector', rect: rect(.75, 3.0, 1.1, .05) },
+      { id: 'showcase-takeaway', kind: 'text', rect: rect(.75, 3.35, 5.1, .75), text: units[0]?.claim ?? '', fontPt: EXECUTIVE_EDITORIAL_V2B2_TYPOGRAPHY.section, semantic: true },
+      { id: 'showcase-anchor', kind: 'node', rect: rect(7.25, 2.75, 4.8, 2.65), allows: ['showcase-evidence'] },
+      { id: 'showcase-evidence', kind: 'text', rect: rect(7.7, 3.42, 3.9, 1.12), text: units.map((unit) => unit.evidence).join(' / '), fontPt: EXECUTIVE_EDITORIAL_V2B2_TYPOGRAPHY.body, semantic: true, allows: ['showcase-anchor'] },
+    );
+    return { role: page.role, nodes };
+  }
   if (page.role === 'capability-matrix') {
     // A matrix is a semantic 3 x 3 relationship map, not three horizontal
     // evidence cards. Every cell is sourced from the typed unit fields.

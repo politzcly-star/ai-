@@ -28,7 +28,7 @@ export const EXECUTIVE_EDITORIAL_V2B_VISUAL_SIGNATURES: Readonly<Record<DesignPa
   'closing': { visualFamily: 'closing', structureSignature: 'next-move-block' },
 };
 
-const ART: ArtDirection = { styleId: 'executive-editorial', styleVersion: 'v2-b2', tokenSet: EXECUTIVE_EDITORIAL_TOKENS.id, motif: 'information-dense editorial blocks, evidence lines, and restrained lime signals', typeSystem: 'centralized local Chinese type tokens; never shrink text to fit' };
+const ART: ArtDirection = { styleId: 'executive-editorial', styleVersion: 'v2-c', tokenSet: EXECUTIVE_EDITORIAL_TOKENS.id, motif: 'dual-track executive editorial: restrained showcase anchors and grid-aligned explanatory text', typeSystem: 'centralized local Chinese type tokens; never shrink text to fit' };
 
 const units: Record<Exclude<DesignPageRole, 'hero-cover' | 'closing'>, readonly EvidenceUnit[]> = {
   'narrative-opening': [
@@ -92,7 +92,7 @@ function intent(role: DesignPageRole): PageIntent {
   const signature = EXECUTIVE_EDITORIAL_V2B_VISUAL_SIGNATURES[role];
   return {
     role, takeaway, visualStory, artDirection: { ...ART },
-    wireframe: { id: `executive-editorial/${role}/v2-b2`, readingOrder: ['section', 'title', 'evidence', 'signal'], focalPoint: role, density, nativeZones: photo ? ['type', 'labels'] : ['type', 'original-shape-geometry', 'labels'], svgZones: photo ? ['original-editorial-hero-overlay'] : [], visualFamily: signature.visualFamily, structureSignature: signature.structureSignature },
+    wireframe: { id: `executive-editorial/${role}/v2-c`, readingOrder: ['section', 'title', 'evidence', 'signal'], focalPoint: role, density, nativeZones: photo ? ['type', 'labels'] : ['type', 'original-shape-geometry', 'labels'], svgZones: photo ? ['original-editorial-hero-overlay'] : [], visualFamily: signature.visualFamily, structureSignature: `${signature.structureSignature}-dual-track` },
     assetRequest: photo ? { kind: 'local-photo', subject: 'licensed local architectural facade photo', provenance: 'local-licensed-photo', externalFetch: false, assetRef: { manifestPath: 'evals/ppt-agent/fixtures/v2-a/assets/ASSET-MANIFEST.json', sha256: 'c28625a7183724ed5320ab03d2cca7b6b6b72ce9cbb217fdf5963cddd5e83533', sourcePage: 'https://www.pexels.com/photo/architectural-building-facade-at-sunset-29248853/', license: 'https://www.pexels.com/license/' } } : { kind: 'native-shape-geometry', subject: `${role} original native-shape geometry`, provenance: 'local-original', externalFetch: false },
     assetRequests: photo ? [{ kind: 'local-photo', subject: 'licensed local architectural facade photo', provenance: 'local-licensed-photo', externalFetch: false, assetRef: { manifestPath: 'evals/ppt-agent/fixtures/v2-a/assets/ASSET-MANIFEST.json', sha256: 'c28625a7183724ed5320ab03d2cca7b6b6b72ce9cbb217fdf5963cddd5e83533', sourcePage: 'https://www.pexels.com/photo/architectural-building-facade-at-sunset-29248853/', license: 'https://www.pexels.com/license/' } }, { kind: 'local-svg', subject: 'original editorial hero overlay SVG authored in this repository', provenance: 'local-original', externalFetch: false }] : [{ kind: 'native-shape-geometry', subject: `${role} original native-shape geometry`, provenance: 'local-original', externalFetch: false }],
     // The fixture is deterministic but every plan owns its unit objects. A
@@ -178,8 +178,8 @@ function isExpectedV2BPage(page: PageIntent, index: number): boolean {
   const wireframe = page.wireframe;
   const art = page.artDirection;
   if (!wireframe || typeof wireframe !== 'object' || !art || typeof art !== 'object' || !isNonEmptyString(page.takeaway) || !isNonEmptyString(page.visualStory)) return false;
-  if (art.styleId !== 'executive-editorial' || art.styleVersion !== 'v2-b2' || art.tokenSet !== EXECUTIVE_EDITORIAL_TOKENS.id || !isNonEmptyString(art.motif) || !isNonEmptyString(art.typeSystem)) return false;
-  if (wireframe.id !== `executive-editorial/${role}/v2-b2` || wireframe.focalPoint !== role || !arraysEqual(wireframe.readingOrder, REQUIRED_READING_ORDER) || wireframe.visualFamily !== signature.visualFamily || wireframe.structureSignature !== signature.structureSignature) return false;
+  if (art.styleId !== 'executive-editorial' || art.styleVersion !== 'v2-c' || art.tokenSet !== EXECUTIVE_EDITORIAL_TOKENS.id || !isNonEmptyString(art.motif) || !isNonEmptyString(art.typeSystem)) return false;
+  if (wireframe.id !== `executive-editorial/${role}/v2-c` || wireframe.focalPoint !== role || !arraysEqual(wireframe.readingOrder, REQUIRED_READING_ORDER) || wireframe.visualFamily !== signature.visualFamily || wireframe.structureSignature !== `${signature.structureSignature}-dual-track`) return false;
   if (wireframe.density !== roleCopy[role][2] || !arraysEqual(wireframe.nativeZones, photo ? ['type', 'labels'] : ['type', 'original-shape-geometry', 'labels']) || !arraysEqual(wireframe.svgZones, photo ? ['original-editorial-hero-overlay'] : [])) return false;
   if (!isLocalAssetRequest(page.assetRequest, photo) || !Array.isArray(page.assetRequests) || page.assetRequests.length !== (photo ? 2 : 1) || !page.assetRequests.every((request) => !!request && typeof request === 'object' && request.externalFetch === false)) return false;
   if (!photo) return page.assetRequests[0]!.kind === 'native-shape-geometry' && page.assetRequests[0]!.provenance === 'local-original' && !page.assetRequests[0]!.assetRef;
