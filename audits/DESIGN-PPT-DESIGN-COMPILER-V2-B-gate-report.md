@@ -31,7 +31,7 @@ Focused regression evidence after the repair:
 
 ## Checks
 
-- `corepack pnpm@10.33.2 exec vitest run -c vitest.config.ts tests/ppt-design-compiler-v2.test.ts` — PASS, 16/16.
+- `corepack pnpm@10.33.2 exec vitest run -c vitest.config.ts tests/ppt-design-compiler-v2.test.ts` — PASS, 18/18.
 - `corepack pnpm@10.33.2 --filter @taolong/daemon build` — PASS.
 - `node --import tsx evals/ppt-agent/capture-v2-b-evidence.ts` — PASS (ten preview PNGs + ten-slide PPTX).
 - `export-pptx-office-png.ps1` followed by `finalize-v2-b-office-evidence.ts` — PASS (PowerPoint COM, 10/10, cleanup true).
