@@ -79,6 +79,17 @@ Focused regression evidence after the repair:
 - `node --import tsx evals/ppt-agent/capture-v2-b-evidence.ts` — PASS (ten preview PNGs + ten-slide PPTX).
 - `export-pptx-office-png.ps1` followed by `finalize-v2-b-office-evidence.ts` — PASS (PowerPoint COM, 10/10, cleanup true).
 
+## V2-B2 R5 node-local text-fit repair evidence
+
+Luna found that `canFitNodeText` existed but was not invoked by `hasSafeV2B2RenderPlan`; a broad role safe zone could therefore admit text that did not fit the exact emitted node. R5 fails closed for every `text` node using its actual ledger rectangle and font. The repair also reflows frozen comparison, matrix, and process geometry without shrinking type.
+
+- Focused regressions mutate comparison `EvidenceUnit.action` to `这是一个八字动作` and to a long English action. Both make ledger admission and V2-B2 admission false; preview returns the legacy `data-q1-plan` marker and PPTX lacks V2-B2 `TL / EDITORIAL` chrome.
+- Focused test: `corepack pnpm@10.33.2 --filter @taolong/daemon exec vitest run tests/ppt-design-compiler-v2.test.ts` — **23/23 passed**.
+- Build: `corepack pnpm@10.33.2 --filter @taolong/daemon run build` — passed.
+- Additive evidence: `evals/ppt-agent/.artifacts/v2-b2-r5-node-fit/`; browser capture and hidden read-only PowerPoint COM export completed **10/10** at 1920×1080, cleanup true, manifest finalized with PPTX and Office PNG SHA-256 values.
+
+Direct R5 Office inspection confirms slide 6 has a readable three-by-three matrix, slide 7 has four readable process stages, and slide 9 has three readable synthesis rows; no inspected text crosses a container or page edge. This is local renderability evidence only, not Human Gate B2 approval or cross-machine/WPS pixel equivalence. No deployment, database action, push, provider call, credential access, or external asset/network activity occurred.
+
 ## Skipped / residual risk
 
 - Broad daemon suite was not used as V2 evidence: the package script ignored a file argument and ran the full suite, which has pre-existing unrelated SQLite `projects.user_id` and Orbit temp-file failures. The focused V2 test passed.

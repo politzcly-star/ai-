@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-const root = path.dirname(fileURLToPath(import.meta.url)); const pack = path.join(root, '.artifacts', 'v2-b2-r4-page-number-fix'); const office = process.argv[2] ? path.resolve(process.argv[2]) : '';
+const root = path.dirname(fileURLToPath(import.meta.url)); const pack = path.join(root, '.artifacts', 'v2-b2-r5-node-fit'); const office = process.argv[2] ? path.resolve(process.argv[2]) : '';
 if (!office || !existsSync(office)) throw new Error('Pass an existing controlled local Office PNG directory.');
 const manifestFile = path.join(pack, 'manifest.json'); const manifest = JSON.parse(readFileSync(manifestFile, 'utf8'));
 if (manifest.files?.pptx?.expectedSlideCount !== 10 || manifest.roles?.length !== 10) throw new Error('Captured V2-B2 pack is not a ten-page role set.');

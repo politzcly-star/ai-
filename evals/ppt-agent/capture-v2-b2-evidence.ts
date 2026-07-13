@@ -9,7 +9,7 @@ import { renderPreview } from '../../apps/daemon/src/ai/ppt/preview.js';
 import { renderPptx } from '../../apps/daemon/src/ai/ppt/pptx-renderer.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-const output = path.join(root, '.artifacts', 'v2-b2-r4-page-number-fix');
+const output = path.join(root, '.artifacts', 'v2-b2-r5-node-fit');
 const browser = ['C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'].find(existsSync);
 const hash = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex');
 async function run(browserPath: string, args: string[]) { await new Promise<void>((resolve, reject) => { const child = spawn(browserPath, args, { windowsHide: true, stdio: 'pipe' }); let stderr = ''; child.stderr.on('data', (data) => { stderr += String(data); }); child.once('error', reject); child.once('close', (code) => code === 0 ? resolve() : reject(new Error(`browser capture failed: ${stderr}`))); }); }

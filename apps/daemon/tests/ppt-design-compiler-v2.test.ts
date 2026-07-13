@@ -357,4 +357,24 @@ describe('PPT Design Compiler V2-B Executive Editorial ten-page slice', () => {
     const zip = await JSZip.loadAsync(await renderPptx(unsafe));
     expect(await zip.file('ppt/slides/slide1.xml')!.async('string')).not.toContain('TL / EDITORIAL');
   });
+
+  it('fails closed when a comparison action does not fit its exact narrow node in either renderer', async () => {
+    const unsafeActions = [
+      '这是一个八字动作',
+      'Establish a reusable cross-functional operating model with explicit ownership, controls, and a measurable handoff for every delivery decision',
+    ];
+    for (const action of unsafeActions) {
+      const spec = createExecutiveEditorialV2BSpec();
+      // The first comparison unit owns a deliberately narrow action node. The
+      // broad role zone is insufficient evidence: admission must inspect the
+      // exact shared-ledger rectangle used by HTML and PPTX.
+      spec.designCompiler!.pages[4]!.evidenceUnits![0]!.action = action;
+      const plan = createV2B2RenderPlan(spec.designCompiler!.pages[4]!, spec.slides[4]!);
+      expect(hasSafeV2B2RenderPlan(plan)).toBe(false);
+      expect(isExecutiveEditorialV2B(spec)).toBe(false);
+      expect(renderPreview(spec)).toContain('data-q1-plan=');
+      const zip = await JSZip.loadAsync(await renderPptx(spec));
+      expect(await zip.file('ppt/slides/slide1.xml')!.async('string')).not.toContain('TL / EDITORIAL');
+    }
+  });
 });

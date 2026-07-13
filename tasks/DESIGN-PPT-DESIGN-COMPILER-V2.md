@@ -119,6 +119,12 @@ Human Gate B is **STRUCTURAL CLOSE**, not a pass. The palette and cover/closing 
 
 V2-B2 evidence must be written to a new additive local directory. The human reviews the re-rendered ten pages; no visual-Gate pass may be claimed before that review.
 
+### R5 node-local text-fit repair — 2026-07-13
+
+The shared render-plan admission now invokes its fit estimator for every emitted `text` node against that node's exact rectangle and font token, including chrome. Role-level safe zones remain an early guard only and cannot admit a string that fails the geometry actually consumed by browser and PPTX.
+
+The comparison action regressions mutate the first `EvidenceUnit.action`: exact Chinese `这是一个八字动作` and a deliberately long English action must both reject V2-B2 and select legacy fallback in preview and PPTX. The comparison role now uses two true stacked claim/evidence/action columns, while the matrix and process nodes received additional native vertical room without reducing the 35/24/16pt scale. R5 evidence is additive at `evals/ppt-agent/.artifacts/v2-b2-r5-node-fit/`; Human Gate B2 remains pending.
+
 ### R3 implementation correction — 2026-07-13
 
 Luna's NO-GO requires the stated type and safe-layout contract to be enforced by the *actual* browser/PPTX render arguments, not a planning estimate. V2-B2 therefore owns one render-plan geometry ledger: exact semantic text rectangles, node rectangles, connector rectangles, allowed intended intersections, and shared 35pt title / 24pt section / 16pt body tokens. Preview and PPTX consume that ledger and consume the corresponding typed `EvidenceUnit` strings; fixed display copy is not an alternate source. Chrome is non-semantic and may use a documented 8pt token. A valid-unit mutation must be visible in both outputs; long/malicious content must choose legacy fallback. Any subsequent Office evidence pack is additive; the original R3 page-number failure remains retained evidence, and the R3 page-number-fix pack must visibly show `09 / 10` on page 9.
