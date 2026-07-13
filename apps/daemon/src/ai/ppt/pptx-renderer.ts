@@ -4,6 +4,7 @@ import { chartSet, metricSet } from './content-library.js';
 import { brandItems, brandLabels } from './preview.js';
 import { isDarkSlide, themedSpecForSlide } from './slide-theme.js';
 import { createSlidePlan, isQualityFamilyRenderable } from './quality-plan.js';
+import { EXECUTIVE_EDITORIAL_TOKENS, isExecutiveEditorial } from './design-compiler.js';
 import type { SlideSpec, SlideSpecSlide } from './types.js';
 
 const require = createRequire(import.meta.url);
@@ -93,6 +94,10 @@ function renderQualityFamily(pptx: any, page: any, spec: SlideSpec, slide: Slide
 
 function renderSlide(pptx: any, spec: SlideSpec, slide: SlideSpecSlide, index: number) {
   const page = pptx.addSlide();
+  if (isExecutiveEditorial(spec)) {
+    renderExecutiveEditorialSlide(pptx, page, spec, slide, index);
+    return;
+  }
   const layout = slide.type;
   const dark = isDarkSlide(spec, layout, index);
   const themedSpec = themedSpecForSlide(spec, dark);
@@ -130,6 +135,92 @@ function renderSlide(pptx: any, spec: SlideSpec, slide: SlideSpecSlide, index: n
   if (layout === 'quote') return renderQuoteSlide(pptx, page, themedSpec, slide);
   if (layout === 'closing') return renderClosing(pptx, page, themedSpec, slide);
   return renderContentSlide(pptx, page, themedSpec, slide);
+}
+
+function execText(page: any, text: string, options: Record<string, unknown>) {
+  page.addText(text, { fontFace: EXECUTIVE_EDITORIAL_TOKENS.typography.display, margin: 0, fit: 'shrink', ...options });
+}
+
+function execFooter(page: any, index: number, dark: boolean) {
+  const t = EXECUTIVE_EDITORIAL_TOKENS.palette;
+  execText(page, 'TAOLONG / EXECUTIVE EDITORIAL', { x: .66, y: 7.02, w: 3.6, h: .12, fontSize: 6.8, bold: true, charSpacing: 1.4, color: dark ? t.mist : t.moss });
+  execText(page, `0${index + 1} / 03`, { x: 11.55, y: 7.0, w: 1.08, h: .15, fontSize: 7.2, bold: true, align: 'right', color: dark ? t.lime : t.moss });
+}
+
+/** V2-A's three proof pages use native editable shapes/text plus original geometry only. */
+function renderExecutiveEditorialSlide(pptx: any, page: any, spec: SlideSpec, slide: SlideSpecSlide, index: number) {
+  const t = EXECUTIVE_EDITORIAL_TOKENS.palette;
+  const pagePlan = spec.designCompiler!.pages[index]!;
+  const dark = pagePlan.role !== 'data-evidence';
+  const background = pagePlan.role === 'hero-cover' ? t.ink : pagePlan.role === 'data-evidence' ? t.paper : t.moss;
+  page.background = { color: background };
+  page.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 13.333, h: 7.5, fill: { color: background }, line: { color: background, transparency: 100 } });
+  if (pagePlan.role === 'hero-cover') return renderExecutiveHero(pptx, page, slide, index);
+  if (pagePlan.role === 'data-evidence') return renderExecutiveEvidence(pptx, page, slide, index);
+  return renderExecutiveMatrix(pptx, page, slide, index);
+}
+
+function renderExecutiveHero(pptx: any, page: any, slide: SlideSpecSlide, index: number) {
+  const t = EXECUTIVE_EDITORIAL_TOKENS.palette;
+  page.addShape(pptx.ShapeType.rect, { x: 8.86, y: 0, w: 4.47, h: 7.5, fill: { color: '173A35' }, line: { color: '173A35' } });
+  page.addShape(pptx.ShapeType.rect, { x: 9.55, y: 1.12, w: 2.85, h: 4.65, fill: { color: t.lime, transparency: 12 }, line: { color: t.lime, transparency: 100 } });
+  page.addShape(pptx.ShapeType.arc, { x: 8.98, y: 2.08, w: 3.15, h: 3.15, adjustPoint: .25, line: { color: t.paper, transparency: 28, width: 2 } });
+  page.addShape(pptx.ShapeType.ellipse, { x: 10.56, y: 3.65, w: 1.45, h: 1.45, fill: { color: t.coral }, line: { color: t.coral } });
+  execText(page, 'STRATEGY / DESIGN SYSTEM', { x: .68, y: .68, w: 3.3, h: .14, fontSize: 7.2, bold: true, charSpacing: 1.7, color: t.lime });
+  execText(page, slide.title, { x: .68, y: 1.35, w: 7.6, h: 1.82, fontSize: 34, bold: true, breakLine: false, color: t.paper, valign: 'mid' });
+  execText(page, slide.subtitle ?? '', { x: .72, y: 3.55, w: 5.95, h: .3, fontSize: 12, color: t.mist });
+  page.addShape(pptx.ShapeType.line, { x: .72, y: 4.4, w: 2.2, h: 0, line: { color: t.lime, width: 2 } });
+  execText(page, slide.visualIntent ?? '', { x: .72, y: 4.7, w: 5.8, h: .64, fontSize: 15.5, bold: true, color: t.paper, valign: 'mid' });
+  execText(page, '原创抽象结构 / 不含外部图片或参考作品素材', { x: 9.35, y: 6.22, w: 2.7, h: .22, fontSize: 8.5, color: t.mist, align: 'center' });
+  execFooter(page, index, true);
+}
+
+function renderExecutiveEvidence(pptx: any, page: any, slide: SlideSpecSlide, index: number) {
+  const t = EXECUTIVE_EDITORIAL_TOKENS.palette;
+  const chart = slide.chart!;
+  execText(page, 'EVIDENCE / ILLUSTRATIVE BENCHMARK', { x: .68, y: .68, w: 4.2, h: .14, fontSize: 7.2, bold: true, charSpacing: 1.5, color: t.coral });
+  execText(page, slide.title, { x: .68, y: 1.18, w: 8.15, h: .72, fontSize: 25, bold: true, color: t.ink });
+  execText(page, slide.subtitle ?? '', { x: .72, y: 2.02, w: 6.8, h: .22, fontSize: 9.5, color: t.moss });
+  execText(page, slide.metrics?.[0]?.value ?? '', { x: .7, y: 3.0, w: 2.75, h: .75, fontSize: 42, bold: true, color: t.moss });
+  execText(page, slide.metrics?.[0]?.label ?? '', { x: .74, y: 3.86, w: 2.25, h: .38, fontSize: 10.5, bold: true, color: t.ink });
+  page.addShape(pptx.ShapeType.rect, { x: .72, y: 4.78, w: 2.05, h: .12, fill: { color: t.coral }, line: { color: t.coral } });
+  execText(page, slide.visualIntent ?? '', { x: .74, y: 5.22, w: 2.65, h: .86, fontSize: 12.5, bold: true, color: t.ink, valign: 'mid' });
+  page.addShape(pptx.ShapeType.rect, { x: 4.05, y: 2.76, w: 8.58, h: 3.22, fill: { color: 'FCFBF7' }, line: { color: t.line, transparency: 30, width: .8 } });
+  execText(page, chart.title, { x: 4.42, y: 3.08, w: 4.8, h: .2, fontSize: 10, bold: true, color: t.ink });
+  page.addShape(pptx.ShapeType.line, { x: 4.48, y: 5.48, w: 7.55, h: 0, line: { color: t.line, width: .8 } });
+  const max = Math.max(...chart.values, 1);
+  chart.values.forEach((value, i) => {
+    const x = 4.82 + i * 1.72;
+    const h = 1.72 * value / max;
+    const color = i === chart.values.length - 1 ? t.lime : t.moss;
+    page.addShape(pptx.ShapeType.rect, { x, y: 5.47 - h, w: .78, h, fill: { color }, line: { color } });
+    execText(page, `${value}%`, { x: x - .1, y: 5.18 - h, w: .98, h: .16, fontSize: 8.5, bold: true, align: 'center', color: t.ink });
+    execText(page, chart.labels[i]!, { x: x - .25, y: 5.66, w: 1.28, h: .18, fontSize: 8.2, align: 'center', color: t.moss });
+  });
+  execFooter(page, index, false);
+}
+
+function renderExecutiveMatrix(pptx: any, page: any, slide: SlideSpecSlide, index: number) {
+  const t = EXECUTIVE_EDITORIAL_TOKENS.palette;
+  const cols = ['品牌策略', '网格工程', '场景适配'];
+  const rows = ['洞察判断', '规范自动化', '效果归因'];
+  execText(page, 'CAPABILITY MAP / 3 × 3', { x: .68, y: .68, w: 3.1, h: .14, fontSize: 7.2, bold: true, charSpacing: 1.6, color: t.lime });
+  execText(page, slide.title, { x: .68, y: 1.18, w: 7.75, h: .72, fontSize: 24, bold: true, color: t.paper });
+  execText(page, slide.subtitle ?? '', { x: .72, y: 2.05, w: 4.2, h: .22, fontSize: 10, color: t.mist });
+  const x0 = 4.46, y0 = 2.56, cw = 2.48, ch = 1.04;
+  cols.forEach((label, column) => execText(page, label, { x: x0 + column * cw, y: 2.26, w: cw - .1, h: .18, fontSize: 9, bold: true, align: 'center', color: t.lime }));
+  rows.forEach((label, row) => {
+    execText(page, label, { x: .8, y: y0 + row * ch + .4, w: 2.95, h: .18, fontSize: 10.5, bold: true, color: t.paper, align: 'right' });
+    cols.forEach((_, column) => {
+      const highlighted = row === 1 && column === 1;
+      const x = x0 + column * cw, y = y0 + row * ch;
+      page.addShape(pptx.ShapeType.rect, { x, y, w: cw - .12, h: ch - .12, fill: { color: highlighted ? t.lime : '2C6758', transparency: highlighted ? 0 : 16 }, line: { color: highlighted ? t.lime : '75A18E', transparency: 20, width: .7 } });
+      execText(page, highlighted ? '系统化交付' : ['定义方向', '建立规则', '形成场景', '同步语言', '模块编排', '快速适配', '验证认知', '度量效率', '沉淀资产'][row * 3 + column]!, { x: x + .16, y: y + .38, w: cw - .44, h: .26, fontSize: 9.6, bold: highlighted, align: 'center', color: highlighted ? t.ink : t.paper });
+    });
+  });
+  page.addShape(pptx.ShapeType.line, { x: 3.95, y: 2.48, w: 0, h: 3.08, line: { color: t.line, transparency: 45, width: .8 } });
+  execText(page, slide.visualIntent ?? '', { x: .78, y: 5.98, w: 8.2, h: .36, fontSize: 13.5, bold: true, color: t.paper });
+  execFooter(page, index, true);
 }
 
 function drawBackdrop(pptx: any, page: any, spec: SlideSpec, dark: boolean) {

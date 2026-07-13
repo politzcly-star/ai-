@@ -112,6 +112,67 @@ export interface SlideSpec {
     fontFamily: string;
   };
   slides: SlideSpecSlide[];
+  /**
+   * Optional V2 design plan. Its absence deliberately keeps the legacy
+   * SlideSpec planner and renderer on their existing path.
+   */
+  designCompiler?: DesignCompilerPlan;
+}
+
+export type DesignStyleId = 'executive-editorial';
+export type DesignPageRole = 'hero-cover' | 'data-evidence' | 'capability-matrix';
+
+export interface DesignBrief {
+  version: 'v2';
+  audience: string;
+  scenario: string;
+  language: PptLanguage;
+  visualGoal: string;
+  contentPolicy: 'illustrative-benchmark';
+}
+
+export interface DeckNarrative {
+  premise: string;
+  rhythm: Array<{ role: DesignPageRole; tone: 'dark' | 'light' | 'ink' }>;
+}
+
+export interface Wireframe {
+  id: string;
+  readingOrder: string[];
+  focalPoint: string;
+  density: 'airy' | 'balanced';
+  nativeZones: string[];
+  svgZones: string[];
+}
+
+export interface ArtDirection {
+  styleId: DesignStyleId;
+  styleVersion: 'v2-a';
+  tokenSet: 'executive-editorial-v1';
+  motif: string;
+  typeSystem: string;
+}
+
+export interface AssetRequest {
+  kind: 'native-shape-geometry';
+  subject: string;
+  provenance: 'local-original';
+  externalFetch: false;
+}
+
+export interface PageIntent {
+  role: DesignPageRole;
+  takeaway: string;
+  visualStory: string;
+  wireframe: Wireframe;
+  artDirection: ArtDirection;
+  assetRequest: AssetRequest;
+}
+
+export interface DesignCompilerPlan {
+  brief: DesignBrief;
+  narrative: DeckNarrative;
+  pages: PageIntent[];
 }
 
 export interface PptAgentDelivery {

@@ -1,0 +1,92 @@
+# Task Packet: DESIGN-PPT-DESIGN-COMPILER-V2
+
+Status: FROZEN — Human GO received 2026-07-13.
+
+## Goal
+
+Deliver `PPT Design Compiler v2`, beginning with the **Executive Editorial** visual system. The user-facing outcome is an original, editable-or-hybrid PPTX whose first 10-page benchmark deck is visually suitable for normal commercial presentation use, rather than the existing repeated title/card/list treatment.
+
+The primary comparison bar is the supplied Behance reference set: Corporate Professional PowerPoint Design and Alphaville Pitch Deck are the positive Executive Editorial references; Start-Up Presentation Template and Clean and Simple PowerPoint Presentation are the minimum normal-use references. The references are inspiration-only. Their images, assets, copy, layouts, and compositions must never be copied, embedded, trained on, or distributed.
+
+## S-level and route
+
+S4 milestone delivery under the active Goal. Each milestone follows: Terra implementation -> project-native checks -> Luna independent read-only review -> root Gate Report. The first implementation milestone is V2-A, `Executive Editorial design contract and three-page proof`. The route must not advance from the three-page proof to the full ten-page vertical slice until the Human completes the frozen visual Gate.
+
+## Frozen product contract
+
+1. The first and only enabled V2 style is `executive-editorial`: editorial grid, deliberate whitespace, typography contrast, dark/light rhythm, controlled highlighter color, photography or original abstract visual treatment, and page-specific visual storytelling.
+2. A deck is planned before rendering through a versioned `DesignBrief`, `DeckNarrative`, `PageIntent`, `Wireframe`, `ArtDirection`, and `AssetRequest` contract. A legacy `SlideSpec` remains compatible through an adapter.
+3. A slide may use native PPTX primitives for editable text, tables, and basic charts plus sanitized SVG for complex, original diagrams or hero visuals. Full-slide rasterization is not the default.
+4. Assets are limited to original generated abstract visuals, local project assets with recorded provenance, and later separately authorized legally usable public assets. No paid asset purchase, login, credential use, scraping, copied reference material, or remote provider call is permitted by this Packet.
+5. The initial Chinese font is an implementation placeholder selected from locally available fonts. All type selection must be centralized in named tokens so a later licensed-font decision can replace it without layout-system redesign. Do not claim a font license decision has been made.
+6. Content factual accuracy, enterprise RAG, long-term memory, training/fine-tuning, broad style catalogs, production deployment, and broad PPT Studio UX redesign are not V2-A acceptance goals.
+
+## Milestones and rollback points
+
+### V2-A — Executive Editorial contract and three-page proof
+
+- Add the pure planning and art-direction contracts, an Executive Editorial token system, content-density / title-length constraints, page-role selection, and native/SVG capability boundary.
+- Build three original benchmark pages from one fixed prompt: a hero cover, a data/evidence page, and a matrix-or-architecture page. They must be visibly distinct, use no copied reference assets, and render through the actual PPT preview/PPTX path.
+- Add deterministic fixtures, rendered PNG evidence, structural/safety checks, and a visual-review pack that contains no model/version labels.
+- **Human visual Gate A:** the Human marks all three pages `pass`, `close`, or `fail`. Any `fail` blocks V2-B; a `close` permits only the bounded repair described in the review result.
+- Rollback: keep V2 behind a versioned style/feature selection seam; legacy Q1 planning/rendering remains callable and tested.
+
+### V2-B — Executive Editorial ten-page vertical slice
+
+- Implement the exact ten page-role set: cover, narrative opening, core claim, data/evidence, comparison, real matrix/capability map, process/architecture, roadmap, visual synthesis, and closing.
+- Add deck-level dark/light, density, asset, and visual-motif rhythm rules. Each role requires distinct visual treatment; no repeated content in cards and bullets.
+- Run the fixed benchmark and a small deterministic variation set. Capture actual preview/PPTX evidence and enforce safety, duplicate-content, unsupported-page-role, and page-similarity guards.
+- **Human visual Gate B:** at least 8 of 10 pages are `pass`; cover, data/evidence, and matrix/architecture are each `pass`; the Human finds the deck comparable in normal commercial usability to the frozen reference quality band.
+- Rollback: disable `executive-editorial` style selection and use legacy rendering; no database/API migration is involved.
+
+### V2-C — bounded visual QA loop and production-readiness proposal
+
+- Add a local visual-critic contract with at most two targeted re-layout attempts; it must inspect actual rendered evidence and report reasons, never self-certify Human visual acceptance.
+- Produce a deployment-independent readiness proposal for external public-asset authorization, final Chinese font licensing, Office/WPS acceptance, and any future provider decision.
+- This milestone does not deploy, modify production data, or enable external asset/provider traffic.
+
+## Acceptance criteria
+
+### Hard failures
+
+The following fail the relevant milestone: clipped/overflowing text or elements; title typography that breaks the page; duplicated claims in cards and bullets; a declared matrix without an actual matrix; debug labels/placeholders; three consecutive materially identical structures; unrelated decoration; source-only SVG that does not match the actual preview/PPTX output; external/copyright-uncertain assets; or an unrecorded font substitution.
+
+### Visual criteria
+
+The Human is the final visual acceptor. The review rubric is: first-glance appeal, hierarchy, focal point, balance/whitespace, visual richness, role correctness, deck rhythm, and commercial professional quality. Automated geometry, determinism, and visual-critic checks are necessary evidence but cannot declare the visual bar met.
+
+## Compatibility
+
+Preserve legacy `/ppt-agent`, Design Run lifecycle/SSE/replay/cancel, authorization, ownership, billing/points, artifact/revision, O1 audit/protection behavior, existing public contracts, and legacy generation fallback. No database schema, migration, store, API breaking change, package/lockfile change, production environment change, or deployment is permitted.
+
+## Authorization boundary
+
+Allowed only in `D:\taolong-ai-worktrees\release-design-mvp-ppt`: source, focused tests, original fixtures and generated local evaluation artifacts, documents, task packets, gate reports, local commits, and later authorized push. The Human has authorized local development, testing, focused repair, and required review. Production writes/restarts/deployments, database actions, paid actions, secrets/config/credential access, login/private-browser use, remote application mutation, external provider calls, and external asset download remain forbidden unless separately authorized.
+
+## Dirty baseline and ownership
+
+Start point: `release/design-mvp-ppt@c2bdac1`, clean at intake. `D:\taolong-ai-src` main has user-owned work and is out of scope. Existing Q1 task packets, audits, fixtures, and public-reference constraints remain evidence and are not rewritten.
+
+## Exact allowed changes
+
+- `apps/daemon/src/ai/ppt/**` and directly related focused tests only;
+- `apps/daemon/tests/ppt-*.test.ts`, `evals/ppt-agent/**`, and original local fixtures/evidence;
+- `docs/design-mvp-ppt-design-compiler-v2*.md`, this Packet, and matching `audits/DESIGN-PPT-DESIGN-COMPILER-V2-*.md` reports;
+- contracts only if a public web/daemon DTO actually requires it, with matching compatibility tests;
+- bounded ignored non-secret Goal state under `.codex/harness-state/`.
+
+## Verification and review
+
+Run focused daemon/PPT tests, deterministic fixture rendering, actual preview/PPTX evidence capture, V1 geometry/sanitizer checks, role/duplicate/similarity checks, relevant package typecheck/build, `pnpm guard`, `pnpm typecheck`, and `git diff --check` where the available local toolchain permits. Record unavailable prerequisites rather than bypassing them.
+
+Luna reviews every milestone read-only for scope/boundary preservation, compatibility, copied-asset risk, unsubstantiated visual claims, fallback viability, and evidence honesty. One narrow repair loop follows findings without a routine Human GO.
+
+## Stop conditions
+
+Stop only for a material contract change, protected authority, unsafe verification, a missing Human visual Gate, or the same concrete blocker after three focused repairs. External asset download, final font licensing, real provider use, Office/WPS acceptance, database action, deployment, and production restart each require their own explicit boundary decision.
+
+Gate reports:
+
+- `audits/DESIGN-PPT-DESIGN-COMPILER-V2-A-gate-report.md`
+- `audits/DESIGN-PPT-DESIGN-COMPILER-V2-B-gate-report.md`
+- `audits/DESIGN-PPT-DESIGN-COMPILER-V2-C-gate-report.md`
