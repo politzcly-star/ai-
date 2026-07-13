@@ -20,6 +20,8 @@ export interface RenderNode {
   semantic?: boolean;
   /** A text item may sit inside its own background container, and nowhere else. */
   allows?: readonly string[];
+  /** Native information-master shape, consumed by both render targets. */
+  shape?: 'rect' | 'chevron' | 'focus';
 }
 export interface V2B2RenderPlan { role: DesignPageRole; nodes: readonly RenderNode[] }
 
@@ -31,19 +33,87 @@ const TEXT_TRACKS = new Set<DesignPageRole>(['narrative-core-claim', 'comparison
 
 function matrixNodes(units: readonly EvidenceUnit[]): RenderNode[] {
   const nodes: RenderNode[] = [];
-  const columns = ['判断', '证据', '行动'];
-  columns.forEach((label, column) => nodes.push({ id: `matrix-column-${column + 1}`, kind: 'text', rect: rect(3.35 + column * 3.05, 2.72, 2.72, .25), text: label, fontPt: EXECUTIVE_EDITORIAL_V2B2_TYPOGRAPHY.body, semantic: true }));
+  const columns = ['策略', '规范', '交付'];
+  nodes.push({ id: 'matrix-axis', kind: 'text', rect: rect(.72, 2.52, 2.05, .3), text: '能力 / 场景', fontPt: 16, semantic: true });
+  columns.forEach((label, column) => nodes.push({ id: `matrix-column-${column + 1}`, kind: 'text', rect: rect(3.25 + column * 3.02, 2.52, 2.55, .3), text: label, fontPt: 16, semantic: true }));
   units.forEach((unit, row) => {
-    nodes.push({ id: `matrix-row-${row + 1}`, kind: 'text', rect: rect(.72, 3.14 + row * .82, 2.28, .42), text: `0${row + 1} ${unit.id}`, fontPt: EXECUTIVE_EDITORIAL_V2B2_TYPOGRAPHY.body, semantic: true });
+    nodes.push({ id: `matrix-row-${row + 1}`, kind: 'text', rect: rect(.72, 3.14 + row * .9, 2.25, .45), text: `0${row + 1} ${unit.id}`, fontPt: 16, semantic: true });
     ([unit.claim, unit.evidence, unit.action] as const).forEach((text, column) => {
       const id = `matrix-cell-${row + 1}-${column + 1}`;
       const box = `${id}-box`;
       nodes.push(
-        { id: box, kind: 'node', rect: rect(3.35 + column * 3.05, 3.06 + row * .82, 2.72, .74), allows: [id] },
-        { id, kind: 'text', rect: rect(3.53 + column * 3.05, 3.13 + row * .82, 2.36, .62), text, fontPt: EXECUTIVE_EDITORIAL_V2B2_TYPOGRAPHY.body, semantic: true, allows: [box] },
+        { id: box, kind: 'node', rect: rect(3.25 + column * 3.02, 3.02 + row * .9, 2.7, .82), allows: [id], shape: row === 1 && column === 1 ? 'focus' : 'rect' },
+        { id, kind: 'text', rect: rect(3.4 + column * 3.02, 3.13 + row * .9, 2.4, .62), text, fontPt: 16, semantic: true, allows: [box] },
       );
     });
   });
+  nodes.push({ id: 'matrix-key-rule', kind: 'connector', rect: rect(.72, 6.15, .52, .04) });
+  nodes.push({ id: 'matrix-key', kind: 'text', rect: rect(1.42, 6.05, 4.8, .34), text: '阅读：高亮交点 = 当前优先投入', fontPt: 16, semantic: true });
+  return nodes;
+}
+
+function executiveSplitNodes(units: readonly EvidenceUnit[]): RenderNode[] {
+  const nodes: RenderNode[] = [
+    { id: 'split-rail', kind: 'connector', rect: rect(5.15, 2.72, .04, 3.25) },
+    { id: 'split-lead', kind: 'text', rect: rect(.78, 3.0, 3.82, 1.3), text: units[0]?.evidence ?? '', fontPt: 24, semantic: true },
+    { id: 'split-note', kind: 'text', rect: rect(.78, 4.7, 3.82, .58), text: units[0]?.action ?? '', fontPt: 16, semantic: true },
+  ];
+  units.forEach((unit, index) => {
+    const y = 2.75 + index * 1.08; const box = `split-${index + 1}-number`;
+    nodes.push(
+      { id: box, kind: 'node', rect: rect(5.75, y, .58, .58), allows: [`split-${index + 1}-ordinal`], shape: index === 1 ? 'focus' : 'rect' },
+      { id: `split-${index + 1}-ordinal`, kind: 'text', rect: rect(5.83, y + .12, .42, .30), text: `0${index + 1}`, fontPt: 16, semantic: true, allows: [box] },
+      { id: `split-${index + 1}-claim`, kind: 'text', rect: rect(6.65, y, 5.65, .36), text: unit.claim, fontPt: 24, semantic: true },
+      { id: `split-${index + 1}-evidence`, kind: 'text', rect: rect(6.65, y + .48, 5.65, .32), text: `${unit.evidence} · ${unit.action}`, fontPt: 16, semantic: true },
+    );
+  });
+  return nodes;
+}
+
+function comparisonNodes(units: readonly EvidenceUnit[]): RenderNode[] {
+  const nodes: RenderNode[] = [];
+  const lanes = [{ x: .78, w: 5.45, title: '传统方式', unit: units[0] }, { x: 7.1, w: 5.45, title: '可复用方式', unit: units[1] }];
+  lanes.forEach((lane, i) => {
+    const box = `comparison-lane-${i + 1}`;
+    nodes.push({ id: box, kind: 'container', rect: rect(lane.x, 2.78, lane.w, 2.78), allows: [`comparison-lane-${i + 1}-title`, `comparison-lane-${i + 1}-criterion-1`, `comparison-lane-${i + 1}-criterion-2`, `comparison-lane-${i + 1}-criterion-3`], shape: i === 1 ? 'focus' : 'rect' });
+    nodes.push({ id: `comparison-lane-${i + 1}-title`, kind: 'text', rect: rect(lane.x + .25, 3.02, lane.w - .5, .38), text: lane.title, fontPt: 24, semantic: true, allows: [box] });
+    const entries = [lane.unit?.claim ?? '', lane.unit?.evidence ?? '', lane.unit?.action ?? ''];
+    entries.forEach((text, row) => nodes.push({ id: `comparison-lane-${i + 1}-criterion-${row + 1}`, kind: 'text', rect: rect(lane.x + .25, 3.72 + row * .55, lane.w - .5, .3), text, fontPt: 16, semantic: true, allows: [box] }));
+  });
+  nodes.push(
+    { id: 'comparison-band', kind: 'node', rect: rect(.78, 5.92, 11.77, .62), allows: ['comparison-band-label', 'comparison-band-copy'], shape: 'focus' },
+    { id: 'comparison-band-label', kind: 'text', rect: rect(1.05, 6.09, 2.35, .25), text: '共同结果', fontPt: 16, semantic: true, allows: ['comparison-band'] },
+    { id: 'comparison-band-copy', kind: 'text', rect: rect(3.62, 6.09, 8.35, .25), text: `${units[2]?.claim ?? ''}：${units[2]?.action ?? ''}`, fontPt: 16, semantic: true, allows: ['comparison-band'] },
+  );
+  return nodes;
+}
+
+function chevronNodes(units: readonly EvidenceUnit[]): RenderNode[] {
+  const nodes: RenderNode[] = [];
+  units.forEach((unit, index) => {
+    const x = .54 + index * 3.1; const box = `chevron-${index + 1}`;
+    nodes.push(
+      { id: box, kind: 'node', rect: rect(x, 2.82, 3.18, 3.18), allows: [`chevron-${index + 1}-title`, `chevron-${index + 1}-copy`], shape: 'chevron' },
+      { id: `chevron-${index + 1}-title`, kind: 'text', rect: rect(x + .27, 3.08, 2.55, 1.0), text: unit.claim, fontPt: 24, semantic: true, allows: [box] },
+      { id: `chevron-${index + 1}-copy`, kind: 'text', rect: rect(x + .27, 4.3, 2.55, 1.35), text: `${unit.evidence} · ${unit.action}`, fontPt: 16, semantic: true, allows: [box] },
+    );
+  });
+  return nodes;
+}
+
+function pillarNodes(units: readonly EvidenceUnit[]): RenderNode[] {
+  const nodes: RenderNode[] = [];
+  units.forEach((unit, index) => {
+    const x = .86 + index * 4.08; const box = `pillar-${index + 1}`;
+    nodes.push(
+      { id: box, kind: 'node', rect: rect(x, 3.0, 3.35, 2.32), allows: [`pillar-${index + 1}-number`, `pillar-${index + 1}-title`, `pillar-${index + 1}-copy`], shape: index === 1 ? 'focus' : 'rect' },
+      { id: `pillar-${index + 1}-number`, kind: 'text', rect: rect(x + .25, 3.22, .5, .25), text: `0${index + 1}`, fontPt: 16, semantic: true, allows: [box] },
+      { id: `pillar-${index + 1}-title`, kind: 'text', rect: rect(x + .25, 3.72, 2.8, .42), text: unit.claim, fontPt: 24, semantic: true, allows: [box] },
+      { id: `pillar-${index + 1}-copy`, kind: 'text', rect: rect(x + .25, 4.43, 2.75, .72), text: unit.evidence, fontPt: 16, semantic: true, allows: [box] },
+    );
+  });
+  nodes.push({ id: 'pillar-outcome', kind: 'node', rect: rect(.86, 5.85, 11.5, .58), allows: ['pillar-outcome-copy'], shape: 'focus' });
+  nodes.push({ id: 'pillar-outcome-copy', kind: 'text', rect: rect(1.12, 6.02, 11.0, .24), text: units.map((unit) => unit.action).join(' · '), fontPt: 16, semantic: true, allows: ['pillar-outcome'] });
   return nodes;
 }
 
@@ -129,23 +199,18 @@ export function createV2B2RenderPlan(page: PageIntent, slide: SlideSpecSlide): V
     );
     return { role: page.role, nodes };
   }
-  if (page.role === 'capability-matrix') {
+  if (page.role === 'narrative-core-claim') {
+    nodes.push(...executiveSplitNodes(units));
+  } else if (page.role === 'comparison') {
+    nodes.push(...comparisonNodes(units));
+  } else if (page.role === 'capability-matrix') {
     // A matrix is a semantic 3 x 3 relationship map, not three horizontal
     // evidence cards. Every cell is sourced from the typed unit fields.
     nodes.push(...matrixNodes(units));
   } else if (page.role === 'process-architecture') {
-    units.forEach((unit, index) => {
-      const x = .5 + index * 3.2;
-      const id = `unit-${index + 1}`;
-      const box = `${id}-box`;
-      nodes.push(
-        { id: box, kind: 'node', rect: rect(x, 3.0, 2.65, 2.62), allows: [`${id}-claim`, `${id}-evidence`, `${id}-action`] },
-        { id: `${id}-claim`, kind: 'text', rect: rect(x + .18, 3.16, 2.25, .92), text: unit.claim, fontPt: EXECUTIVE_EDITORIAL_V2B2_TYPOGRAPHY.section, semantic: true, allows: [box] },
-        { id: `${id}-evidence`, kind: 'text', rect: rect(x + .18, 4.18, 2.25, .72), text: unit.evidence, fontPt: EXECUTIVE_EDITORIAL_V2B2_TYPOGRAPHY.body, semantic: true, allows: [box] },
-        { id: `${id}-action`, kind: 'text', rect: rect(x + .18, 5.02, 2.25, .40), text: unit.action, fontPt: EXECUTIVE_EDITORIAL_V2B2_TYPOGRAPHY.body, semantic: true, allows: [box] },
-      );
-      if (index) nodes.push({ id: `connector-${index}`, kind: 'connector', rect: rect(x - .42, 4.28, .3, .04) });
-    });
+    nodes.push(...chevronNodes(units));
+  } else if (page.role === 'visual-synthesis') {
+    nodes.push(...pillarNodes(units));
   } else {
     units.forEach((unit, index) => nodes.push(...unitNodes(unit, index, page.role)));
   }

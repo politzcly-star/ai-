@@ -197,8 +197,8 @@ describe('PPT Design Compiler V2-B Executive Editorial ten-page slice', () => {
     const preview = renderPreview(spec);
     expect([...preview.matchAll(/<section[^>]+data-role="([^"]+)"/g)].map((match) => match[1])).toEqual(EXECUTIVE_EDITORIAL_V2B_ROLES);
     expect([...preview.matchAll(/data-track="([^"]+)"/g)].map((match) => match[1])).toEqual(['showcase', 'showcase', 'text', 'showcase', 'text', 'text', 'text', 'showcase', 'text', 'showcase']);
-    expect(preview).toContain('data-node="unit-1-claim"');
-    expect(preview).toContain('data-node="connector-1"');
+    expect(preview).toContain('data-node="split-1-claim"');
+    expect(preview).toContain('data-node="chevron-1"');
     expect(preview).toContain('font-size:35pt');
     expect(preview).toContain('font-size:24pt');
     expect(preview).toContain('font-size:16pt');
@@ -322,20 +322,29 @@ describe('PPT Design Compiler V2-B Executive Editorial ten-page slice', () => {
     expect(slideXml).toMatch(/<a:rPr[^>]*\bsz="1600"/);
   });
 
-  it('renders the frozen matrix, four-stage process, and synthesis signatures from the shared ledger', async () => {
+  it('renders the frozen V2-C business text masters from the shared ledger', async () => {
     const spec = createExecutiveEditorialV2BSpec();
+    const executiveSplit = createV2B2RenderPlan(spec.designCompiler!.pages[2]!, spec.slides[2]!);
+    const comparison = createV2B2RenderPlan(spec.designCompiler!.pages[4]!, spec.slides[4]!);
     const matrix = createV2B2RenderPlan(spec.designCompiler!.pages[5]!, spec.slides[5]!);
     const process = createV2B2RenderPlan(spec.designCompiler!.pages[6]!, spec.slides[6]!);
     const synthesis = createV2B2RenderPlan(spec.designCompiler!.pages[8]!, spec.slides[8]!);
+    expect(executiveSplit.nodes.filter((node) => /^split-\d-ordinal$/.test(node.id))).toHaveLength(3);
+    expect(executiveSplit.nodes.filter((node) => /^split-\d-claim$/.test(node.id))).toHaveLength(3);
+    expect(comparison.nodes.filter((node) => /^comparison-lane-\d-criterion-\d$/.test(node.id))).toHaveLength(6);
+    expect(comparison.nodes.find((node) => node.id === 'comparison-band-copy')?.text).toContain(spec.designCompiler!.pages[4]!.evidenceUnits![2]!.action);
     expect(matrix.nodes.filter((node) => /^matrix-cell-\d-\d$/.test(node.id))).toHaveLength(9);
     expect(matrix.nodes.filter((node) => /^matrix-row-\d$/.test(node.id))).toHaveLength(3);
     expect(matrix.nodes.filter((node) => /^matrix-column-\d$/.test(node.id))).toHaveLength(3);
-    expect(process.nodes.filter((node) => /^unit-\d-claim$/.test(node.id))).toHaveLength(4);
-    expect(process.nodes.filter((node) => /^connector-\d$/.test(node.id))).toHaveLength(3);
-    expect(synthesis.nodes.filter((node) => /^unit-\d-rule$/.test(node.id))).toHaveLength(3);
+    expect(matrix.nodes.find((node) => node.id === 'matrix-key')?.text).toContain('高亮交点');
+    expect(process.nodes.filter((node) => /^chevron-\d-title$/.test(node.id))).toHaveLength(4);
+    expect(process.nodes.filter((node) => node.id === 'chevron-1' && node.shape === 'chevron')).toHaveLength(1);
+    expect(synthesis.nodes.filter((node) => /^pillar-\d-title$/.test(node.id))).toHaveLength(3);
+    expect(synthesis.nodes.find((node) => node.id === 'pillar-outcome-copy')?.text).toContain(spec.designCompiler!.pages[8]!.evidenceUnits![1]!.action);
     const preview = renderPreview(spec);
     expect(preview).toContain('data-node="matrix-cell-3-3"');
-    expect(preview).toContain('data-node="unit-4-action"');
+    expect(preview).toContain('data-node="chevron-4-copy"');
+    expect(preview).toContain('data-node="pillar-outcome-copy"');
     const zip = await JSZip.loadAsync(await renderPptx(spec));
     expect(await zip.file('ppt/slides/slide6.xml')!.async('string')).toContain(spec.designCompiler!.pages[5]!.evidenceUnits![2]!.action);
     expect(await zip.file('ppt/slides/slide7.xml')!.async('string')).toContain(spec.designCompiler!.pages[6]!.evidenceUnits![3]!.claim);
@@ -345,10 +354,10 @@ describe('PPT Design Compiler V2-B Executive Editorial ten-page slice', () => {
     const spec = createExecutiveEditorialV2BSpec();
     const ledger = createV2B2RenderPlan(spec.designCompiler!.pages[6]!, spec.slides[6]!);
     const mutate = (id: string, rect: { x: number; y: number; w: number; h: number }) => ({ ...ledger, nodes: ledger.nodes.map((node) => node.id === id ? { ...node, rect } : node) });
-    expect(hasSafeV2B2RenderPlan(mutate('unit-1-claim', { x: 12.9, y: 3, w: 1, h: .4 }))).toBe(false);
-    expect(hasSafeV2B2RenderPlan(mutate('unit-2-claim', ledger.nodes.find((node) => node.id === 'unit-1-claim')!.rect))).toBe(false);
-    expect(hasSafeV2B2RenderPlan(mutate('unit-1-claim', ledger.nodes.find((node) => node.id === 'unit-2-box')!.rect))).toBe(false);
-    expect(hasSafeV2B2RenderPlan(mutate('connector-1', ledger.nodes.find((node) => node.id === 'unit-1-claim')!.rect))).toBe(false);
+    expect(hasSafeV2B2RenderPlan(mutate('chevron-1-title', { x: 12.9, y: 3, w: 1, h: .4 }))).toBe(false);
+    expect(hasSafeV2B2RenderPlan(mutate('chevron-2-title', ledger.nodes.find((node) => node.id === 'chevron-1-title')!.rect))).toBe(false);
+    expect(hasSafeV2B2RenderPlan(mutate('chevron-1-title', ledger.nodes.find((node) => node.id === 'chevron-2')!.rect))).toBe(false);
+    expect(hasSafeV2B2RenderPlan(mutate('chevron-1', ledger.nodes.find((node) => node.id === 'chevron-2-title')!.rect))).toBe(false);
     // Own text-to-container containment is intentional and must remain valid.
     expect(hasSafeV2B2RenderPlan(ledger)).toBe(true);
     const unsafe = createExecutiveEditorialV2BSpec();

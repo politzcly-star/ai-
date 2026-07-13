@@ -245,7 +245,11 @@ function renderV2B2LedgerPptx(pptx: any, page: any, spec: SlideSpec, slide: Slid
   for (const item of plan.nodes) {
     // Comparison is an editorial two-column argument, not a pair of filled
     // cards. Its alignment is carried by the shared text ledger and rule.
-    if ((item.kind === 'container' || item.kind === 'node') && !(plan.role === 'comparison' && item.kind === 'container')) page.addShape(pptx.ShapeType.rect, { ...item.rect, fill: { color: dark ? '2C6758' : 'FCFBF7' }, line: { color: dark ? '75A18E' : t.line, width: .65 } });
+    if (item.kind === 'container' || item.kind === 'node') {
+      const shape = item.shape === 'chevron' ? pptx.ShapeType.chevron : pptx.ShapeType.rect;
+      const focus = item.shape === 'focus';
+      page.addShape(shape, { ...item.rect, fill: { color: focus ? t.lime : dark ? '2C6758' : 'FCFBF7' }, line: { color: focus ? t.lime : dark ? '75A18E' : t.line, width: .65 } });
+    }
     if (item.kind === 'connector') page.addShape(pptx.ShapeType.line, { ...item.rect, line: { color: t.coral, width: 1.25, endArrowType: 'triangle' } });
     if (item.kind === 'text' && (item.text || item.id === 'chrome-number')) {
       const chrome = item.id.startsWith('chrome-');
