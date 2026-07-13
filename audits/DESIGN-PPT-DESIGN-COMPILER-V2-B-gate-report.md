@@ -2,6 +2,19 @@
 
 Status: **NO-GO for original V2-B visual Gate; V2-B2 density-first repair in progress.**
 
+## V2-B2 R3 Luna NO-GO repair record
+
+An independent Luna review correctly returned **NO-GO** for the first V2-B2 implementation (`aa5f5b4`): the declared 35/24/16pt scale was not the renderer's actual scale; the visual roles still used hard-coded display strings; safe zones were predeclared rather than the geometry sent to renderers; and Office evidence showed the page-number box could be clipped/empty. R2 must not be read as proof of those claims.
+
+The scoped R3 repair introduces one shared render-plan ledger consumed by both `preview.ts` and `pptx-renderer.ts`. Every semantic title is emitted at 35pt, unit claim/subhead at 24pt, and evidence/action at 16pt; chrome is explicitly non-semantic at 8pt. The ledger is constructed from the per-page typed `EvidenceUnit` strings, records the exact text/node/connector rectangles, rejects out-of-canvas or unallowed intersections before either branch renders, and preserves only explicit text-in-own-container intersections. Plan factories now clone fixture art/unit objects so a negative mutation cannot pollute a later run.
+
+- Additive final R3 evidence: `evals/ppt-agent/.artifacts/v2-b2-r3-page-number-fix/`; it does not overwrite the earlier `v2-b2-r3/` capture, which retained the discovered empty-page-number evidence.
+- Focused V2 test: `corepack pnpm@10.33.2 exec vitest run -c vitest.config.ts tests/ppt-design-compiler-v2.test.ts` (from `apps/daemon`) — PASS, 20/20. It asserts preview CSS values, actual PPTX XML `sz="3500"`, `sz="2400"`, and `sz="1600"`, a valid-unit mutation reaching both browser and PPTX output, and long-content fallback.
+- Daemon build — PASS; `git diff --check` — PASS.
+- Hidden read-only PowerPoint COM export + finalizer — PASS, 10/10 at 1920×1080, cleanup true. Direct local inspection of R3 page 9 confirms the text is exactly `09 / 10`; it is no longer absent or clipped.
+
+This is repair evidence only. Luna re-review and Human Gate B2 remain required; no deployment, database action, push, provider call, credential access, or external asset/network activity occurred.
+
 ## Human structural close and V2-B2 replacement contract
 
 The Human rejected the original V2-B evidence as structurally too sparse: cover and closing direction were acceptable, but the middle pages did not carry enough related information, and the process/synthesis pages were decorative rather than decision-supporting. This report must not present V2-B as visually passed.

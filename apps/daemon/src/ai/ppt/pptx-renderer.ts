@@ -9,6 +9,7 @@ import { executiveHeroVisualDataUri } from './executive-editorial-visual.js';
 import { executiveEditorialHeroPhotoDataUri } from './executive-editorial-asset.js';
 import { EXECUTIVE_EDITORIAL_GEOMETRY } from './executive-editorial-geometry.js';
 import { isExecutiveEditorialV2B } from './executive-editorial-v2b.js';
+import { createV2B2RenderPlan } from './executive-editorial-v2b2-render-plan.js';
 import type { SlideSpec, SlideSpecSlide } from './types.js';
 
 const require = createRequire(import.meta.url);
@@ -154,6 +155,10 @@ function renderExecutiveEditorialV2BSlide(pptx: any, page: any, spec: SlideSpec,
   const bg = dark ? (role === 'capability-matrix' ? t.moss : t.ink) : t.paper;
   page.background = { color: bg };
   page.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 13.333, h: 7.5, fill: { color: bg }, line: { color: bg, transparency: 100 } });
+  // V2-B2 uses only this ledger renderer. The legacy body below is retained
+  // temporarily for a narrow, reversible diff but is intentionally bypassed.
+  return renderV2B2LedgerPptx(pptx, page, spec, slide, index, bg, dark);
+  /* v2-b2-legacy-body-unreachable
   const fg = dark ? t.paper : t.ink;
   const muted = dark ? t.mist : t.moss;
   const accent = role === 'data-evidence' || role === 'visual-synthesis' ? t.coral : t.lime;
@@ -227,6 +232,31 @@ function renderExecutiveEditorialV2BSlide(pptx: any, page: any, spec: SlideSpec,
     execText(page, 'NEXT\nMOVE', { x: 9.45, y: 3.35, w: 2.0, h: .5, fontSize: 21, bold: true, align: 'center', color: t.ink });
   }
   execText(page, 'TL / EDITORIAL', { x: .7, y: 7.0, w: 2.0, h: .12, fontSize: 6.8, bold: true, charSpacing: 1.3, color: muted });
+  */
+}
+
+function renderV2B2LedgerPptx(pptx: any, page: any, spec: SlideSpec, slide: SlideSpecSlide, index: number, _background: string, dark: boolean) {
+  const t = EXECUTIVE_EDITORIAL_TOKENS.palette;
+  const plan = createV2B2RenderPlan(spec.designCompiler!.pages[index]!, slide);
+  const fg = dark ? t.paper : t.ink;
+  const muted = dark ? t.mist : t.moss;
+  const accent = plan.role === 'data-evidence' || plan.role === 'visual-synthesis' ? t.coral : t.lime;
+  for (const item of plan.nodes) {
+    if (item.kind === 'container' || item.kind === 'node') page.addShape(pptx.ShapeType.rect, { ...item.rect, fill: { color: dark ? '2C6758' : 'FCFBF7' }, line: { color: dark ? '75A18E' : t.line, width: .65 } });
+    if (item.kind === 'connector') page.addShape(pptx.ShapeType.line, { ...item.rect, line: { color: t.coral, width: 1.25, endArrowType: 'triangle' } });
+    if (item.kind === 'text' && (item.text || item.id === 'chrome-number')) {
+      const chrome = item.id.startsWith('chrome-');
+      execText(page, item.id === 'chrome-number' ? `${String(index + 1).padStart(2, '0')} / 10` : item.text, { ...item.rect, fontSize: item.fontPt, bold: item.id === 'title' || item.id.endsWith('-claim') || chrome, align: item.id === 'chrome-number' ? 'right' : undefined, color: chrome ? muted : item.id.endsWith('-action') ? accent : fg, breakLine: false });
+    }
+  }
+  if (plan.role === 'hero-cover') {
+    const { photo, overlay, credit } = EXECUTIVE_EDITORIAL_GEOMETRY.hero;
+    page.addImage({ data: executiveEditorialHeroPhotoDataUri(), ...photo, sizing: { type: 'cover', w: photo.w, h: photo.h } });
+    page.addShape(pptx.ShapeType.rect, { ...photo, fill: { color: t.ink, transparency: 28 }, line: { color: t.ink, transparency: 100 } });
+    page.addImage({ data: executiveHeroVisualDataUri(), ...overlay, transparency: 8 });
+    execText(page, EXECUTIVE_EDITORIAL_VISUAL_CONTENT.heroPhotoCredit, { ...credit, fontSize: 8, color: t.mist, align: 'center' });
+  }
+  execText(page, 'TL / EDITORIAL', { x: .7, y: 7.0, w: 2.0, h: .16, fontSize: 8, bold: true, charSpacing: 1.3, color: muted });
 }
 
 function execText(page: any, text: string, options: Record<string, unknown>) {

@@ -1,4 +1,5 @@
-import type { DesignPageRole, EvidenceUnit, SlideSpecSlide } from './types.js';
+import { createV2B2RenderPlan, hasSafeV2B2RenderPlan } from './executive-editorial-v2b2-render-plan.js';
+import type { DesignPageRole, EvidenceUnit, PageIntent, SlideSpecSlide } from './types.js';
 
 export const EXECUTIVE_EDITORIAL_V2B2_TYPE = {
   title: 35,
@@ -41,11 +42,14 @@ export function canFitEditorialText(text: string, rect: Rect, fontPt: number): b
   return lines <= maxLines;
 }
 
-export function hasSafeV2B2Layout(role: DesignPageRole, slide: SlideSpecSlide, evidenceUnits: readonly EvidenceUnit[] | undefined): boolean {
+export function hasSafeV2B2Layout(role: DesignPageRole, slide: SlideSpecSlide, evidenceUnits: readonly EvidenceUnit[] | undefined, page?: PageIntent): boolean {
   const zones = EXECUTIVE_EDITORIAL_V2B2_SAFE_ZONES[role];
   if (!zones?.every(rectWithinCanvas) || !canFitEditorialText(slide.title, zones[0]!, EXECUTIVE_EDITORIAL_V2B2_TYPE.title)) return false;
   if (role === 'hero-cover' || role === 'closing') return true;
   if (!evidenceUnits || evidenceUnits.length < 2 || evidenceUnits.length > 3) return false;
   // One evidence unit has one purpose and must be short enough for its allocated editorial zone.
-  return evidenceUnits.every((unit) => [unit.claim, unit.evidence, unit.action].every((part) => canFitEditorialText(part, zones[Math.min(1, zones.length - 1)]!, EXECUTIVE_EDITORIAL_V2B2_TYPE.body)));
+  if (!evidenceUnits.every((unit) => [unit.claim, unit.evidence, unit.action].every((part) => canFitEditorialText(part, zones[Math.min(1, zones.length - 1)]!, EXECUTIVE_EDITORIAL_V2B2_TYPE.body)))) return false;
+  // The estimator is only an admission guard. The shared render-plan ledger is
+  // the authoritative geometry consumed by preview and PPTX.
+  return !!page && hasSafeV2B2RenderPlan(createV2B2RenderPlan(page, slide));
 }

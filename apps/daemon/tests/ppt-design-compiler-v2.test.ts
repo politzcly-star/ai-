@@ -6,6 +6,7 @@ import { renderPreview } from '../src/ai/ppt/preview.js';
 import { executiveHeroVisualDataUri, executiveHeroVisualSvg, sanitizeExecutiveEditorialSvg } from '../src/ai/ppt/executive-editorial-visual.js';
 import { EXECUTIVE_EDITORIAL_GEOMETRY, executiveEvidencePoints, executiveEvidenceStageLabelRect, executiveEvidenceValueLabelRect } from '../src/ai/ppt/executive-editorial-geometry.js';
 import { createExecutiveEditorialV2BPlan, createExecutiveEditorialV2BSpec, EXECUTIVE_EDITORIAL_V2B_ROLES, EXECUTIVE_EDITORIAL_V2B_VISUAL_SIGNATURES, hasThreeConsecutiveMateriallySameV2BSignatures, isExecutiveEditorialV2B } from '../src/ai/ppt/executive-editorial-v2b.js';
+import { createV2B2RenderPlan, EXECUTIVE_EDITORIAL_V2B2_TYPOGRAPHY, hasSafeV2B2RenderPlan } from '../src/ai/ppt/executive-editorial-v2b2-render-plan.js';
 
 describe('PPT Design Compiler V2-A Executive Editorial proof', () => {
   it('freezes a versioned offline four-page plan with a real role, wireframe, and asset boundary for every page', () => {
@@ -195,18 +196,18 @@ describe('PPT Design Compiler V2-B Executive Editorial ten-page slice', () => {
     const spec = createExecutiveEditorialV2BSpec();
     const preview = renderPreview(spec);
     expect([...preview.matchAll(/data-role="([^"]+)"/g)].map((match) => match[1])).toEqual(EXECUTIVE_EDITORIAL_V2B_ROLES);
-    expect(preview).toContain('class="compare"');
-    expect(preview).toContain('class="matrix"');
-    expect(preview).toContain('class="process"');
-    expect(preview).toContain('class="roadmap"');
-    expect(preview).toContain('class="synthesis"');
+    expect(preview).toContain('data-node="unit-1-claim"');
+    expect(preview).toContain('data-node="connector-1"');
+    expect(preview).toContain('font-size:35pt');
+    expect(preview).toContain('font-size:24pt');
+    expect(preview).toContain('font-size:16pt');
     const pptx = await renderPptx(spec);
     const zip = await JSZip.loadAsync(pptx);
     expect(Object.keys(zip.files).filter((name) => /^ppt\/slides\/slide\d+\.xml$/i.test(name))).toHaveLength(10);
     const allXml = await Promise.all(Array.from({ length: 10 }, (_, i) => zip.file(`ppt/slides/slide${i + 1}.xml`)!.async('string')));
     spec.slides.forEach((slide, index) => expect(allXml[index]).toContain(slide.title));
     expect(allXml[0]).toContain('Photo: Sonny Sixteen / Pexels');
-    expect(allXml[5]).toContain('定义方向');
+    expect(allXml[5]).toContain(spec.designCompiler!.pages[5]!.evidenceUnits![0]!.claim);
   });
 
   it('rejects debug or placeholder markers in every V2-B render-input boundary and falls back in both targets', async () => {
@@ -297,5 +298,26 @@ describe('PPT Design Compiler V2-B Executive Editorial ten-page slice', () => {
     const missingUnits = createExecutiveEditorialV2BSpec();
     missingUnits.designCompiler!.pages[6]!.evidenceUnits = [{ id: 'only', claim: 'x', evidence: 'y', action: 'z', visual: 'process' }];
     expect(isExecutiveEditorialV2B(missingUnits)).toBe(false);
+  });
+
+  it('uses the same typed units and minimum semantic typography in both actual render branches', async () => {
+    const spec = createExecutiveEditorialV2BSpec();
+    const page = spec.designCompiler!.pages[8]!;
+    const original = page.evidenceUnits![1]!.evidence;
+    page.evidenceUnits![1]!.evidence = 'proof-x';
+    expect(isExecutiveEditorialV2B(spec)).toBe(true);
+    const ledger = createV2B2RenderPlan(page, spec.slides[8]!);
+    expect(hasSafeV2B2RenderPlan(ledger)).toBe(true);
+    expect(ledger.nodes.filter((node) => node.semantic).every((node) => (node.fontPt ?? 0) >= EXECUTIVE_EDITORIAL_V2B2_TYPOGRAPHY.body)).toBe(true);
+    const preview = renderPreview(spec);
+    expect(preview).toContain(page.evidenceUnits![1]!.evidence);
+    expect(preview).not.toContain(original);
+    const zip = await JSZip.loadAsync(await renderPptx(spec));
+    const slideXml = await zip.file('ppt/slides/slide9.xml')!.async('string');
+    expect(slideXml).toContain(page.evidenceUnits![1]!.evidence);
+    // PptxGenJS writes font points as hundredths in a:rPr sz attributes.
+    expect(slideXml).toMatch(/<a:rPr[^>]*\bsz="3500"/);
+    expect(slideXml).toMatch(/<a:rPr[^>]*\bsz="2400"/);
+    expect(slideXml).toMatch(/<a:rPr[^>]*\bsz="1600"/);
   });
 });

@@ -90,11 +90,13 @@ function intent(role: DesignPageRole): PageIntent {
   const photo = role === 'hero-cover';
   const signature = EXECUTIVE_EDITORIAL_V2B_VISUAL_SIGNATURES[role];
   return {
-    role, takeaway, visualStory, artDirection: ART,
+    role, takeaway, visualStory, artDirection: { ...ART },
     wireframe: { id: `executive-editorial/${role}/v2-b2`, readingOrder: ['section', 'title', 'evidence', 'signal'], focalPoint: role, density, nativeZones: photo ? ['type', 'labels'] : ['type', 'original-shape-geometry', 'labels'], svgZones: photo ? ['original-editorial-hero-overlay'] : [], visualFamily: signature.visualFamily, structureSignature: signature.structureSignature },
     assetRequest: photo ? { kind: 'local-photo', subject: 'licensed local architectural facade photo', provenance: 'local-licensed-photo', externalFetch: false, assetRef: { manifestPath: 'evals/ppt-agent/fixtures/v2-a/assets/ASSET-MANIFEST.json', sha256: 'c28625a7183724ed5320ab03d2cca7b6b6b72ce9cbb217fdf5963cddd5e83533', sourcePage: 'https://www.pexels.com/photo/architectural-building-facade-at-sunset-29248853/', license: 'https://www.pexels.com/license/' } } : { kind: 'native-shape-geometry', subject: `${role} original native-shape geometry`, provenance: 'local-original', externalFetch: false },
     assetRequests: photo ? [{ kind: 'local-photo', subject: 'licensed local architectural facade photo', provenance: 'local-licensed-photo', externalFetch: false, assetRef: { manifestPath: 'evals/ppt-agent/fixtures/v2-a/assets/ASSET-MANIFEST.json', sha256: 'c28625a7183724ed5320ab03d2cca7b6b6b72ce9cbb217fdf5963cddd5e83533', sourcePage: 'https://www.pexels.com/photo/architectural-building-facade-at-sunset-29248853/', license: 'https://www.pexels.com/license/' } }, { kind: 'local-svg', subject: 'original editorial hero overlay SVG authored in this repository', provenance: 'local-original', externalFetch: false }] : [{ kind: 'native-shape-geometry', subject: `${role} original native-shape geometry`, provenance: 'local-original', externalFetch: false }],
-    evidenceUnits: role === 'hero-cover' || role === 'closing' ? undefined : [...units[role]],
+    // The fixture is deterministic but every plan owns its unit objects. A
+    // caller's validation mutation must not poison later plans/tests.
+    evidenceUnits: role === 'hero-cover' || role === 'closing' ? undefined : units[role].map((unit) => ({ ...unit })),
   };
 }
 
@@ -197,7 +199,7 @@ export function isExecutiveEditorialV2B(spec: SlideSpec): boolean {
   if (plan.contentBrief?.source !== 'deterministic-illustrative-fixture' || !isNonEmptyString(plan.contentBrief.topic) || !isNonEmptyString(plan.contentBrief.decision) || !plan.argumentMap || !isNonEmptyString(plan.argumentMap.claim) || !Array.isArray(plan.argumentMap.evidence) || plan.argumentMap.evidence.length !== 3 || !isNonEmptyString(plan.argumentMap.action)) return false;
   if (!Array.isArray(plan.narrative.rhythm) || plan.narrative.rhythm.length !== 10 || !plan.narrative.rhythm.every((item, index) => !!item && typeof item === 'object' && item.role === EXECUTIVE_EDITORIAL_V2B_ROLES[index] && ['dark', 'light', 'ink'].includes(item.tone))) return false;
   if (hasThreeConsecutiveMateriallySameV2BSignatures(pages) || !pages.every(isExpectedV2BPage)) return false;
-  if (!spec.slides.every((slide, index) => !!slide && typeof slide === 'object' && slide.type === V2B_SLIDE_TYPES[index] && isNonEmptyString(slide.title) && isNonEmptyString(slide.visualIntent) && hasSafeV2B2Layout(pages[index]!.role, slide, pages[index]!.evidenceUnits))) return false;
+  if (!spec.slides.every((slide, index) => !!slide && typeof slide === 'object' && slide.type === V2B_SLIDE_TYPES[index] && isNonEmptyString(slide.title) && isNonEmptyString(slide.visualIntent) && hasSafeV2B2Layout(pages[index]!.role, slide, pages[index]!.evidenceUnits, pages[index]!))) return false;
   const text = spec.slides.map((slide) => `${slide.title}|${slide.subtitle ?? ''}`);
   const titles = spec.slides.map((slide) => slide.title.trim());
   if (new Set(text).size !== text.length || new Set(titles).size !== titles.length) return false;

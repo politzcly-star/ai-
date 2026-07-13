@@ -118,3 +118,7 @@ Human Gate B is **STRUCTURAL CLOSE**, not a pass. The palette and cover/closing 
 - Hard layout safety is acceptance-critical: centralized tokens title >=35pt, section/subhead >=24pt, body >=16pt; no shrink-to-fit. Text is reflowed/rejected before overflow; all elements stay on canvas; text cannot intersect node/icon/connector safety zones; each role records safe zones. Long Chinese and English inputs must demonstrate legacy fallback instead of clipping.
 
 V2-B2 evidence must be written to a new additive local directory. The human reviews the re-rendered ten pages; no visual-Gate pass may be claimed before that review.
+
+### R3 implementation correction — 2026-07-13
+
+Luna's NO-GO requires the stated type and safe-layout contract to be enforced by the *actual* browser/PPTX render arguments, not a planning estimate. V2-B2 therefore owns one render-plan geometry ledger: exact semantic text rectangles, node rectangles, connector rectangles, allowed intended intersections, and shared 35pt title / 24pt section / 16pt body tokens. Preview and PPTX consume that ledger and consume the corresponding typed `EvidenceUnit` strings; fixed display copy is not an alternate source. Chrome is non-semantic and may use a documented 8pt token. A valid-unit mutation must be visible in both outputs; long/malicious content must choose legacy fallback. Any subsequent Office evidence pack is additive; the original R3 page-number failure remains retained evidence, and the R3 page-number-fix pack must visibly show `09 / 10` on page 9.
