@@ -120,7 +120,7 @@ export interface SlideSpec {
 }
 
 export type DesignStyleId = 'executive-editorial';
-export type DesignPageRole = 'hero-cover' | 'data-evidence' | 'capability-matrix';
+export type DesignPageRole = 'hero-cover' | 'data-evidence' | 'capability-matrix' | 'narrative-core-claim';
 
 export interface DesignBrief {
   version: 'v2';

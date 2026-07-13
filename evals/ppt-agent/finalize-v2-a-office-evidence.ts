@@ -10,7 +10,7 @@ const office = process.argv[2] ? path.resolve(process.argv[2]) : '';
 if (!office || !existsSync(office)) throw new Error('Pass an existing controlled local Office PNG directory.');
 const manifestFile = path.join(pack, 'manifest.json');
 const manifest = JSON.parse(readFileSync(manifestFile, 'utf8'));
-const pngs = [1, 2, 3].map((slide) => {
+const pngs = [1, 2, 3, 4].map((slide) => {
   const file = path.join(office, `slide-${slide}.png`);
   if (!existsSync(file)) throw new Error(`Missing Office evidence: ${file}`);
   return { slide, name: path.basename(file), bytes: statSync(file).size, sha256: createHash('sha256').update(readFileSync(file)).digest('hex') };

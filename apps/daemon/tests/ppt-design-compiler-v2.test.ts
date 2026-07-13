@@ -11,7 +11,7 @@ describe('PPT Design Compiler V2-A Executive Editorial proof', () => {
     const plan = createExecutiveEditorialPlan();
     expect(plan.brief.version).toBe('v2');
     expect(plan.brief.contentPolicy).toBe('illustrative-benchmark');
-    expect(plan.pages.map((page) => page.role)).toEqual(['hero-cover', 'data-evidence', 'capability-matrix']);
+    expect(plan.pages.map((page) => page.role)).toEqual(['hero-cover', 'data-evidence', 'capability-matrix', 'narrative-core-claim']);
     expect(plan.pages.every((page) => page.assetRequest.externalFetch === false)).toBe(true);
     expect(plan.pages[0]!.assetRequest).toMatchObject({
       kind: 'local-photo', provenance: 'local-licensed-photo',
@@ -36,12 +36,13 @@ describe('PPT Design Compiler V2-A Executive Editorial proof', () => {
     expect(preview).toContain('data-role="hero-cover"');
     expect(preview).toContain('data-role="data-evidence"');
     expect(preview).toContain('data-role="capability-matrix"');
+    expect(preview).toContain('data-role="narrative-core-claim"');
     expect(preview).not.toContain('data-q1-family=');
     expect(preview).not.toContain('TAKEAWAY');
     const pptx = await renderPptx(spec);
     expect(pptx.length).toBeGreaterThan(12_000);
     const zip = await JSZip.loadAsync(pptx);
-    expect(Object.keys(zip.files).filter((name) => /^ppt\/slides\/slide\d+\.xml$/i.test(name))).toHaveLength(3);
+    expect(Object.keys(zip.files).filter((name) => /^ppt\/slides\/slide\d+\.xml$/i.test(name))).toHaveLength(4);
   });
 
   it('writes the local hero photo with a PowerPoint-safe source rectangle', async () => {
@@ -75,6 +76,7 @@ describe('PPT Design Compiler V2-A Executive Editorial proof', () => {
     const evidenceXml = await zip.file('ppt/slides/slide2.xml')!.async('string');
     const matrixXml = await zip.file('ppt/slides/slide3.xml')!.async('string');
     expect(evidenceXml).toContain(EXECUTIVE_EDITORIAL_VISUAL_CONTENT.evidence.kicker);
+    expect(evidenceXml).toContain('增长不是一张趋势图，而是一条被团队复用的工作链。');
     expect(matrixXml).toContain('03 × 03');
     expect(EXECUTIVE_EDITORIAL_VISUAL_CONTENT.matrix.cells).toHaveLength(9);
   });
@@ -86,7 +88,7 @@ describe('PPT Design Compiler V2-A Executive Editorial proof', () => {
     expect(evidenceXml).not.toMatch(/<(?:a:off|a:ext)\b[^>]*\b(?:x|y|cx|cy)="-/);
   });
 
-  it('uses shared role geometry and keeps evidence labels clear of step points and stage labels', () => {
+  it('keeps the legacy shared evidence geometry valid even though the close repair uses a native text chain', () => {
     const geometry = EXECUTIVE_EDITORIAL_GEOMETRY;
     const points = executiveEvidencePoints([32, 47, 68, 84]);
     expect(geometry.hero.photo.x).toBeCloseTo(8.86);
@@ -109,6 +111,7 @@ describe('PPT Design Compiler V2-A Executive Editorial proof', () => {
     // byte substrings are not meaningful acceptance markers.
     expect(preview).toContain('V2-A review');
     expect(preview).toContain('示例数据');
+    expect(preview).toContain('纯文字叙事样板');
   });
 
   it('falls back safely for malformed plans, overlong titles, or dense benchmark copy', () => {

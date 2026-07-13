@@ -31,7 +31,7 @@ export async function captureV2AEvidence() {
   const pngs: string[] = [];
   try {
     if (browser) {
-      for (let index = 0; index < 3; index += 1) {
+      for (let index = 0; index < 4; index += 1) {
         const page = html.replace('</style>', `section.slide{display:none!important}section.slide:nth-of-type(${index + 1}){display:block!important}</style>`);
         const pageFile = path.join(output, `review-${index + 1}.html`); const pngFile = path.join(output, `slide-${index + 1}.png`);
         writeFileSync(pageFile, page);
@@ -48,7 +48,7 @@ export async function captureV2AEvidence() {
     assets: assetManifest.assets,
     renderedAssetRequests: spec.designCompiler!.pages.map((page) => ({ role: page.role, svgZones: page.wireframe.svgZones, assets: page.assetRequests.map((asset) => ({ kind: asset.kind, provenance: asset.provenance, subject: asset.subject, assetRef: asset.assetRef })) })),
     assetBoundary: 'One Pexels-licensed local JPEG fixture is declared by source, license, manifest path, and SHA-256. The hero also embeds one separately recorded local-original SVG overlay; remaining data/matrix geometry is native shapes. No external fetch occurs at capture time.',
-    files: { html: { name: path.basename(htmlFile), sha256: hash(htmlFile) }, pptx: { name: path.basename(pptxFile), sha256: hash(pptxFile), bytes: statSync(pptxFile).size, expectedSlideCount: 3 }, pngs }, temporaryProfileCleaned: !existsSync(profile),
+    files: { html: { name: path.basename(htmlFile), sha256: hash(htmlFile) }, pptx: { name: path.basename(pptxFile), sha256: hash(pptxFile), bytes: statSync(pptxFile).size, expectedSlideCount: 4 }, pngs }, temporaryProfileCleaned: !existsSync(profile),
   };
   writeFileSync(path.join(output, 'manifest.json'), JSON.stringify(manifest, null, 2));
 }

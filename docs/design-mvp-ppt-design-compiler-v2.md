@@ -42,3 +42,7 @@ Mechanical checks guard overflow, clipping, unsafe SVG, duplicate claims, missin
 ## Migration and rollback
 
 V2 is a style-selection seam. Legacy `SlideSpec` maps through a compatibility adapter, and the previous Q1 output remains available as a fallback. V2 makes no schema/API change, so rollback is selection disablement or reverting the V2 commits; it does not require data repair or release intervention.
+
+## V2-A Close evidence
+
+The close repair replaces the original right-side trend plot with a native-text evidence chain and removes the lower-left English template label from the data page. Its accompanying native-text narrative/core-claim sample is intentionally a supplementary fourth page: it proves that prompt-filled text can be the primary visual treatment while remaining editable, but does not alter the three-page Gate A or the ten-page V2-B contract.

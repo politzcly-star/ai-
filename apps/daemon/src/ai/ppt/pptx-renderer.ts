@@ -7,7 +7,7 @@ import { createSlidePlan, isQualityFamilyRenderable } from './quality-plan.js';
 import { EXECUTIVE_EDITORIAL_TOKENS, EXECUTIVE_EDITORIAL_VISUAL_CONTENT, isExecutiveEditorial } from './design-compiler.js';
 import { executiveHeroVisualDataUri } from './executive-editorial-visual.js';
 import { executiveEditorialHeroPhotoDataUri } from './executive-editorial-asset.js';
-import { EXECUTIVE_EDITORIAL_GEOMETRY, executiveEvidencePoints, executiveEvidenceStageLabelRect, executiveEvidenceValueLabelRect } from './executive-editorial-geometry.js';
+import { EXECUTIVE_EDITORIAL_GEOMETRY } from './executive-editorial-geometry.js';
 import type { SlideSpec, SlideSpecSlide } from './types.js';
 
 const require = createRequire(import.meta.url);
@@ -155,11 +155,12 @@ function renderExecutiveEditorialSlide(pptx: any, page: any, spec: SlideSpec, sl
   const t = EXECUTIVE_EDITORIAL_TOKENS.palette;
   const pagePlan = spec.designCompiler!.pages[index]!;
   const dark = pagePlan.role !== 'data-evidence';
-  const background = pagePlan.role === 'hero-cover' ? t.ink : pagePlan.role === 'data-evidence' ? t.paper : t.moss;
+  const background = pagePlan.role === 'hero-cover' || pagePlan.role === 'narrative-core-claim' ? t.ink : pagePlan.role === 'data-evidence' ? t.paper : t.moss;
   page.background = { color: background };
   page.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 13.333, h: 7.5, fill: { color: background }, line: { color: background, transparency: 100 } });
   if (pagePlan.role === 'hero-cover') return renderExecutiveHero(pptx, page, slide, index);
   if (pagePlan.role === 'data-evidence') return renderExecutiveEvidence(pptx, page, slide, index);
+  if (pagePlan.role === 'narrative-core-claim') return renderExecutiveNarrative(pptx, page, slide);
   return renderExecutiveMatrix(pptx, page, slide, index);
 }
 
@@ -188,37 +189,44 @@ function renderExecutiveHero(pptx: any, page: any, slide: SlideSpecSlide, index:
 
 function renderExecutiveEvidence(pptx: any, page: any, slide: SlideSpecSlide, index: number) {
   const t = EXECUTIVE_EDITORIAL_TOKENS.palette;
-  const chart = slide.chart!;
-  execText(page, 'EVIDENCE / ILLUSTRATIVE BENCHMARK', { x: .68, y: .68, w: 4.2, h: .14, fontSize: 7.2, bold: true, charSpacing: 1.5, color: t.coral });
+  execText(page, '证据 / 示例基准', { x: .68, y: .68, w: 4.2, h: .14, fontSize: 7.2, bold: true, charSpacing: 1.5, color: t.coral });
   execText(page, slide.title, { x: .68, y: 1.18, w: 8.15, h: .72, fontSize: 25, bold: true, color: t.ink });
   execText(page, slide.subtitle ?? '', { x: .72, y: 2.02, w: 6.8, h: .22, fontSize: 9.5, color: t.moss });
   execText(page, slide.metrics?.[0]?.value ?? '', { x: .7, y: 3.0, w: 2.75, h: .75, fontSize: 48, bold: true, color: t.moss });
-  execText(page, slide.metrics?.[0]?.label ?? '', { x: .74, y: 3.9, w: 2.35, h: .38, fontSize: 10.5, bold: true, color: t.ink });
+  execText(page, slide.metrics?.[0]?.label ?? '', { x: .74, y: 3.9, w: 2.45, h: .38, fontSize: 10.5, bold: true, color: t.ink });
   page.addShape(pptx.ShapeType.rect, { x: .72, y: 4.73, w: 2.3, h: .09, fill: { color: t.coral }, line: { color: t.coral } });
   execText(page, EXECUTIVE_EDITORIAL_VISUAL_CONTENT.evidence.annotation, { x: .74, y: 5.16, w: 2.75, h: .82, fontSize: 12.5, bold: true, color: t.ink, valign: 'mid' });
-  const { panel, plot } = EXECUTIVE_EDITORIAL_GEOMETRY.evidence;
+  const { panel } = EXECUTIVE_EDITORIAL_GEOMETRY.evidence;
   page.addShape(pptx.ShapeType.rect, { ...panel, fill: { color: 'FCFBF7' }, line: { color: t.line, transparency: 30, width: .8 } });
-  execText(page, EXECUTIVE_EDITORIAL_VISUAL_CONTENT.evidence.kicker, { x: 4.42, y: 3.03, w: 3.7, h: .15, fontSize: 7.3, bold: true, charSpacing: 1.25, color: t.coral });
-  execText(page, chart.title, { x: 4.42, y: 3.34, w: 5.4, h: .2, fontSize: 10, bold: true, color: t.ink });
-  const { x: chartX, y: chartY, w: chartW, h: chartH } = plot;
-  [0, 1, 2, 3].forEach((line) => page.addShape(pptx.ShapeType.line, { x: chartX, y: chartY - line * .43, w: chartW, h: 0, line: { color: t.line, transparency: 64, width: .45 } }));
-  const points = executiveEvidencePoints(chart.values);
-  chart.values.forEach((value, i) => {
-    const { x, y } = points[i]!;
-    page.addShape(pptx.ShapeType.line, { x, y: 3.8, w: 0, h: 1.7, line: { color: t.line, transparency: 72, width: .5 } });
-    page.addShape(pptx.ShapeType.ellipse, { x: x - .08, y: y - .08, w: .16, h: .16, fill: { color: i === chart.values.length - 1 ? t.lime : t.moss }, line: { color: i === chart.values.length - 1 ? t.lime : t.moss } });
-    execText(page, `${value}%`, { ...executiveEvidenceValueLabelRect(points, i), fontSize: 9.5, bold: true, align: 'center', color: t.ink });
-    execText(page, EXECUTIVE_EDITORIAL_VISUAL_CONTENT.evidence.stages[i] ?? chart.labels[i]!, { ...executiveEvidenceStageLabelRect(points, i), fontSize: 7.8, bold: i === chart.values.length - 1, align: 'center', color: i === chart.values.length - 1 ? t.moss : t.line });
+  execText(page, EXECUTIVE_EDITORIAL_VISUAL_CONTENT.evidence.kicker, { x: 4.48, y: 3.06, w: 3.7, h: .15, fontSize: 7.3, bold: true, charSpacing: 1.25, color: t.coral });
+  execText(page, '增长不是一张趋势图，而是一条被团队复用的工作链。', { x: 4.48, y: 3.42, w: 6.85, h: .3, fontSize: 16.5, bold: true, color: t.ink });
+  EXECUTIVE_EDITORIAL_VISUAL_CONTENT.evidence.stages.forEach((step, i) => {
+    const y = 4.12 + i * .46;
+    page.addShape(pptx.ShapeType.line, { x: 4.5, y: y + .12, w: 6.9, h: 0, line: { color: i === 3 ? t.lime : t.line, transparency: i === 3 ? 0 : 42, width: i === 3 ? 2.1 : .65 } });
+    execText(page, String(i + 1).padStart(2, '0'), { x: 4.5, y, w: .36, h: .16, fontSize: 7.4, bold: true, color: t.coral });
+    execText(page, step, { x: 5.02, y: y - .02, w: 1.38, h: .2, fontSize: 10.4, bold: true, color: t.ink });
+    execText(page, ['让目标与取舍被同一种语言理解', '把一次经验转成可调用的规则', '让成熟模块减少重复决策', '将交付效率沉淀为竞争壁垒'][i]!, { x: 6.67, y: y - .02, w: 4.35, h: .2, fontSize: 9.3, color: t.moss });
   });
-  // PptxGenJS serializes a negative line height into geometry that Office may
-  // reject. A ruled editorial step signal gives the same reading direction and
-  // keeps every Office-facing rectangle/line extent non-negative.
-  points.slice(0, -1).forEach((point, i) => {
-    const next = points[i + 1]!;
-    page.addShape(pptx.ShapeType.line, { x: point.x, y: next.y, w: 0, h: point.y - next.y, line: { color: t.moss, width: 2.4 } });
-    page.addShape(pptx.ShapeType.line, { x: point.x, y: next.y, w: next.x - point.x, h: 0, line: { color: t.moss, width: 2.4 } });
+  execText(page, '示例数据仅用于版式与叙事测试，不构成业务事实。', { x: .72, y: 6.94, w: 4.2, h: .12, fontSize: 6.4, color: t.moss });
+  execText(page, '02 / 03', { x: 11.55, y: 7.0, w: 1.08, h: .15, fontSize: 7.2, bold: true, align: 'right', color: t.moss });
+}
+
+/** Supplementary V2-A close sample: no icon or chart, only editable native text. */
+function renderExecutiveNarrative(pptx: any, page: any, slide: SlideSpecSlide) {
+  const t = EXECUTIVE_EDITORIAL_TOKENS.palette;
+  execText(page, '叙事样板 / 纯文字页面', { x: .68, y: .68, w: 3.3, h: .14, fontSize: 7.2, bold: true, charSpacing: 1.55, color: t.lime });
+  page.addShape(pptx.ShapeType.line, { x: .72, y: 1.2, w: 1.25, h: 0, line: { color: t.coral, width: 2 } });
+  execText(page, slide.title, { x: .7, y: 1.58, w: 9.9, h: 1.05, fontSize: 33, bold: true, color: t.paper, breakLine: false, valign: 'mid' });
+  execText(page, slide.subtitle ?? '', { x: .74, y: 2.9, w: 5.3, h: .2, fontSize: 10.5, color: t.mist });
+  execText(page, slide.visualIntent ?? '', { x: .76, y: 3.62, w: 7.18, h: .62, fontSize: 17.5, bold: true, color: t.paper, valign: 'mid' });
+  page.addShape(pptx.ShapeType.line, { x: 8.72, y: 3.48, w: 0, h: 2.18, line: { color: t.lime, transparency: 18, width: 1.1 } });
+  (slide.bullets ?? []).forEach((bullet, i) => {
+    const y = 3.65 + i * .7;
+    execText(page, `0${i + 1}`, { x: 9.16, y, w: .42, h: .15, fontSize: 7.1, bold: true, color: t.lime });
+    execText(page, bullet, { x: 9.75, y: y - .05, w: 2.6, h: .24, fontSize: 10.8, bold: true, color: t.paper });
   });
-  execFooter(page, index, false);
+  execText(page, 'TL / EDITORIAL', { x: .66, y: 7.02, w: 2.0, h: .12, fontSize: 6.8, bold: true, charSpacing: 1.4, color: t.mist });
+  execText(page, '附页 / 文本样板', { x: 10.75, y: 7.0, w: 1.88, h: .15, fontSize: 7.2, bold: true, align: 'right', color: t.lime });
 }
 
 function renderExecutiveMatrix(pptx: any, page: any, slide: SlideSpecSlide, index: number) {

@@ -16,9 +16,9 @@ export const EXECUTIVE_EDITORIAL_TOKENS = {
 export const EXECUTIVE_EDITORIAL_VISUAL_CONTENT = {
   heroPhotoCredit: 'Photo: Sonny Sixteen / Pexels · local fixture',
   evidence: {
-    kicker: 'SYSTEM SIGNAL / 2024 → 2027',
-    annotation: 'Reusable rules compound the value of every new delivery.',
-    stages: ['起点', '规范', '组件', '系统'],
+    kicker: '证据 / 示例基准',
+    annotation: '当规则可复用，交付速度才会沉淀为组织能力。',
+    stages: ['统一判断', '沉淀规范', '复用组件', '形成系统'],
   },
   matrix: {
     columns: ['品牌策略', '网格工程', '场景适配'],
@@ -65,12 +65,13 @@ export function createExecutiveEditorialPlan(): DesignCompilerPlan {
   return {
     brief: { version: 'v2', audience: '商业决策者', scenario: 'strategy benchmark', language: 'zh-CN', visualGoal: '可直接展示的 Executive Editorial 三页证明', contentPolicy: 'illustrative-benchmark' },
     narrative: { premise: '把视觉基建从交付成本转化为增长与组织能力。', rhythm: [
-      { role: 'hero-cover', tone: 'dark' }, { role: 'data-evidence', tone: 'light' }, { role: 'capability-matrix', tone: 'ink' },
+      { role: 'hero-cover', tone: 'dark' }, { role: 'data-evidence', tone: 'light' }, { role: 'capability-matrix', tone: 'ink' }, { role: 'narrative-core-claim', tone: 'dark' },
     ] },
     pages: [
       page('hero-cover', '视觉基建决定品牌能否被快速理解与持续选择。', '一组克制的编辑式标题与原创抽象结构建立主张。', ['eyebrow', 'claim', 'proof', 'abstract visual'], 'two-line Chinese claim', 'airy'),
-      page('data-evidence', '投入从一次性制作转向可复用的增长能力。', '大数字、单一趋势图与解释性结论形成证据链。', ['eyebrow', 'takeaway', 'metric', 'chart', 'caption'], 'evidence chart', 'balanced'),
+      page('data-evidence', '投资从一次性制作转向可复用的增长能力。', '大数字、清晰的四段因果链与解释性结论形成证据链，不把数据页做成仪表盘。', ['eyebrow', 'takeaway', 'metric', 'evidence chain', 'caption'], 'evidence chain', 'balanced'),
       page('capability-matrix', '三个横向能力与三个纵向系统共同形成护城河。', '真实三乘三能力矩阵取代重复卡片和项目符号。', ['eyebrow', 'takeaway', 'axes', 'matrix', 'legend'], '3 by 3 capability grid', 'balanced'),
+      page('narrative-core-claim', '文本本身也可以是页面的主视觉：先让读者读懂，再让版式放大判断。', '用一条可编辑的核心判断、一个论据段落和三个支撑短句，展示提示词生成后的纯文字页面。', ['section label', 'core claim', 'supporting paragraph', 'three proof lines'], 'editable Chinese core claim', 'airy'),
     ],
   };
 }
@@ -86,14 +87,15 @@ export function createExecutiveEditorialProofSpec(): SlideSpec {
       { type: 'cover', title: '视觉基建，让品牌被快速理解', subtitle: '淘龙设计工作室｜策略与表达的统一系统', bullets: ['为增长团队建立可复用的视觉表达能力'], visualIntent: plan.pages[0]!.takeaway },
       { type: 'chart', title: '视觉投入正从成本项转向增长杠杆', subtitle: '示例数据：用于验证信息表达，不构成事实主张', metrics: [{ value: '3.2×', label: '可复用资产的交付效率', note: 'illustrative benchmark' }], chart: { title: '团队采用统一系统后的交付效率', labels: ['起点', '规范', '组件', '系统'], values: [32, 47, 68, 84] }, bullets: ['统一规则减少重复沟通，使设计产出成为可持续资产'], visualIntent: plan.pages[1]!.takeaway },
       { type: 'matrix', title: '能力矩阵：三横三纵构筑视觉护城河', subtitle: '横向能力 × 纵向系统', visualIntent: plan.pages[2]!.takeaway },
+      { type: 'content', title: '先把判断说清楚，再让视觉放大它', subtitle: '纯文字叙事样板：所有内容均为原生可编辑文本', bullets: ['每一页只承担一个明确判断。', '证据先服务于阅读，再服务于装饰。', '留白让结论拥有被理解的空间。'], visualIntent: plan.pages[3]!.takeaway },
     ],
   };
 }
 
 export function isExecutiveEditorial(spec: SlideSpec): boolean {
   const plan = spec.designCompiler;
-  if (!plan || !Array.isArray(plan.pages) || plan.pages.length !== 3 || spec.slides.length !== 3) return false;
-  const roles: DesignPageRole[] = ['hero-cover', 'data-evidence', 'capability-matrix'];
+  if (!plan || !Array.isArray(plan.pages) || plan.pages.length !== 4 || spec.slides.length !== 4) return false;
+  const roles: DesignPageRole[] = ['hero-cover', 'data-evidence', 'capability-matrix', 'narrative-core-claim'];
   const maxTitle = spec.language === 'zh-CN' ? 22 : 48;
   return plan.pages.every((entry, index) => {
     const slide = spec.slides[index];
@@ -126,6 +128,6 @@ export function isExecutiveEditorial(spec: SlideSpec): boolean {
       ))
       && typeof slide?.title === 'string' && slide.title.trim().length > 0 && slide.title.trim().length <= maxTitle
       && (slide.subtitle == null || slide.subtitle.trim().length <= 42)
-      && (slide.bullets?.length ?? 0) <= 1;
+      && (roles[index] === 'narrative-core-claim' ? (slide.bullets?.length ?? 0) === 3 : (slide.bullets?.length ?? 0) <= 1);
   });
 }

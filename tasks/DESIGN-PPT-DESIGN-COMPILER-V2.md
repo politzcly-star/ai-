@@ -94,3 +94,7 @@ Gate reports:
 - `audits/DESIGN-PPT-DESIGN-COMPILER-V2-A-gate-report.md`
 - `audits/DESIGN-PPT-DESIGN-COMPILER-V2-B-gate-report.md`
 - `audits/DESIGN-PPT-DESIGN-COMPILER-V2-C-gate-report.md`
+
+## V2-A Close amendment — 2026-07-13
+
+Human Gate A marked the cover and capability matrix acceptable, and returned a bounded `close` for the data/evidence page: remove its lower-left English template label, replace the uncomfortable right-side trend chart, and demonstrate a native editable text-first layout for future prompt-generated content. This amendment authorizes only that repair. The revised review pack retains the original three Gate A roles and adds one clearly marked supplementary native-text narrative/core-claim sample; the supplementary page is evidence for text-fill behavior, not a fourth Gate A scoring requirement and not an advance into V2-B.

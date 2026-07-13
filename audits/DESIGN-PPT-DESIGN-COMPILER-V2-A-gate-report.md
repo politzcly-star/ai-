@@ -2,7 +2,13 @@
 
 Task: `DESIGN-PPT-DESIGN-COMPILER-V2`, milestone V2-A
 
-Decision: CONDITIONAL GO — local engineering evidence is accepted; V2-B is blocked pending Human Visual Gate A.
+Decision: CONDITIONAL GO — local engineering evidence is accepted; V2-B remains blocked pending the Human's close re-review of the data page and supplementary text sample.
+
+## Human close repair — 2026-07-13
+
+The Human accepted the cover and matrix directions, but returned a bounded close for the data/evidence page: delete the lower-left English template label, replace the uncomfortable right-side chart, and show how future prompt-derived text can fill a pure-text template. The repair keeps pages 1 and 3 intact, replaces page 2's native trend plot with an editable four-stage evidence chain, and adds one clearly marked supplementary fourth page (`narrative-core-claim`). All text on the supplementary page is native editable PowerPoint text; it has no icon, chart, or rasterized text. The original three pages remain the Gate A scoring set; page 4 is supplementary evidence only.
+
+Close evidence: `evals/ppt-agent/.artifacts/v2-a/office-png-v2a-close/slide-1.png` through `slide-4.png`, exported from the regenerated `executive-editorial-proof.pptx` by local hidden read-only PowerPoint COM. The revised capture has four browser preview PNGs and records `expectedSlideCount: 4`; the exporter produced four 1920×1080 Office PNGs and closed/released COM in `finally`.
 
 ## Scope and baseline
 
