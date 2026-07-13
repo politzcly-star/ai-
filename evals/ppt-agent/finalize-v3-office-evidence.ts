@@ -1,0 +1,11 @@
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const root = path.dirname(fileURLToPath(import.meta.url)); const pack = path.join(root, '.artifacts', 'v3-visual-proof-pack-r2'); const office = process.argv[2] ? path.resolve(process.argv[2]) : '';
+if (!office || !existsSync(office)) throw new Error('Pass the controlled local V3 Office PNG directory.');
+const manifestFile = path.join(pack, 'manifest.json'); const manifest = JSON.parse(readFileSync(manifestFile, 'utf8'));
+if (manifest.files?.pptx?.expectedSlideCount !== 6 || manifest.proofPages?.length !== 6) throw new Error('Captured V3 pack is not a six-page proof set.');
+const files = Array.from({ length: 6 }, (_, index) => { const file = path.join(office, `slide-${index + 1}.png`); if (!existsSync(file)) throw new Error(`Missing Office evidence: ${file}`); return { slide: index + 1, role: manifest.proofPages[index]?.proofRole, name: path.basename(file), bytes: statSync(file).size, sha256: createHash('sha256').update(readFileSync(file)).digest('hex') }; });
+manifest.officeRenderer = { status: 'passed-local-powerpoint-com', renderer: 'PowerPoint COM read-only PNG export', width: 1920, height: 1080, files, claim: 'Office opened and exported the actual generated PPTX. This is local renderability evidence, not browser pixel equivalence or Human visual acceptance.' };
+writeFileSync(manifestFile, JSON.stringify(manifest, null, 2));

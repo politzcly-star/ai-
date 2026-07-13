@@ -7,6 +7,8 @@ import { executiveHeroVisualDataUri, executiveHeroVisualSvg, sanitizeExecutiveEd
 import { EXECUTIVE_EDITORIAL_GEOMETRY, executiveEvidencePoints, executiveEvidenceStageLabelRect, executiveEvidenceValueLabelRect } from '../src/ai/ppt/executive-editorial-geometry.js';
 import { createExecutiveEditorialV2BPlan, createExecutiveEditorialV2BSpec, EXECUTIVE_EDITORIAL_V2B_ROLES, EXECUTIVE_EDITORIAL_V2B_VISUAL_SIGNATURES, hasThreeConsecutiveMateriallySameV2BSignatures, isExecutiveEditorialV2B } from '../src/ai/ppt/executive-editorial-v2b.js';
 import { createV2B2RenderPlan, EXECUTIVE_EDITORIAL_V2B2_TYPOGRAPHY, hasSafeV2B2RenderPlan } from '../src/ai/ppt/executive-editorial-v2b2-render-plan.js';
+import { createExecutiveEditorialV3Plan, createExecutiveEditorialV3Spec, EXECUTIVE_EDITORIAL_V3_PROOF_ROLES, isExecutiveEditorialV3 } from '../src/ai/ppt/executive-editorial-v3.js';
+import { createV3RenderPlan } from '../src/ai/ppt/executive-editorial-v3-render-plan.js';
 
 describe('PPT Design Compiler V2-A Executive Editorial proof', () => {
   it('freezes a versioned offline four-page plan with a real role, wireframe, and asset boundary for every page', () => {
@@ -384,6 +386,47 @@ describe('PPT Design Compiler V2-B Executive Editorial ten-page slice', () => {
       expect(isExecutiveEditorialV2B(spec)).toBe(false);
       expect(renderPreview(spec)).toContain('data-q1-plan=');
       const zip = await JSZip.loadAsync(await renderPptx(spec));
+      expect(await zip.file('ppt/slides/slide1.xml')!.async('string')).not.toContain('TL / EDITORIAL');
+    }
+  });
+});
+
+describe('PPT Design Compiler V3 visual proof pack', () => {
+  it('plans six content-driven proof pages independently of a fixed ten-page index', async () => {
+    const plan = createExecutiveEditorialV3Plan();
+    const spec = createExecutiveEditorialV3Spec();
+    expect(plan.pages.map((page) => page.role)).toEqual(EXECUTIVE_EDITORIAL_V3_PROOF_ROLES);
+    expect(plan.pages.map((page) => page.pageDesignBrief!.composition)).toEqual([
+      'decision-editorial-split', 'comparison-asymmetric-bento', 'process-evidence-rail', 'photo-insight-split', 'data-narrative', 'case-bento',
+    ]);
+    expect(new Set(plan.pages.map((page) => page.pageDesignBrief!.composition)).size).toBeGreaterThanOrEqual(4);
+    expect(plan.pages.every((page) => page.pageDesignBrief!.informationUnits.length >= 2)).toBe(true);
+    expect(isExecutiveEditorialV3(spec)).toBe(true);
+    const preview = renderPreview(spec);
+    expect([...preview.matchAll(/<section[^>]+data-composition="([^"]+)"/g)].map((match) => match[1])).toEqual(plan.pages.map((page) => page.pageDesignBrief!.composition));
+    expect(preview).toContain('data-track="text-display"');
+    const zip = await JSZip.loadAsync(await renderPptx(spec));
+    expect(Object.keys(zip.files).filter((name) => /^ppt\/slides\/slide\d+\.xml$/i.test(name))).toHaveLength(6);
+    const photoSlide = await zip.file('ppt/slides/slide4.xml')!.async('string');
+    expect(photoSlide).toContain(spec.slides[3]!.title);
+    expect(photoSlide).toContain('现场');
+  });
+
+  it('uses exact V3 ledger geometry and fails closed for unsafe Chinese or English text', async () => {
+    const spec = createExecutiveEditorialV3Spec();
+    for (let index = 0; index < 6; index += 1) expect(hasSafeV2B2RenderPlan(createV3RenderPlan(spec.designCompiler!.pages[index]!, spec.slides[index]!))).toBe(true);
+    const visible = createExecutiveEditorialV3Spec();
+    visible.designCompiler!.pages[4]!.evidenceUnits![0]!.claim = '4.0×';
+    expect(isExecutiveEditorialV3(visible)).toBe(true);
+    expect(renderPreview(visible)).toContain('4.0×');
+    const zip = await JSZip.loadAsync(await renderPptx(visible));
+    expect(await zip.file('ppt/slides/slide5.xml')!.async('string')).toContain('4.0×');
+    for (const unsafe of ['这是一个故意非常非常非常长的中文论证文本，用于确认页面不会通过缩小字体或裁切文字伪装成可用页面。'.repeat(8), 'This deliberately overlong English proof sentence repeats enough words to overflow an exact node rectangle and must select the legacy renderer before it can collide with a visual anchor '.repeat(8)]) {
+      const rejected = createExecutiveEditorialV3Spec();
+      rejected.designCompiler!.pages[1]!.evidenceUnits![1]!.evidence = unsafe;
+      expect(isExecutiveEditorialV3(rejected)).toBe(false);
+      expect(renderPreview(rejected)).toContain('data-q1-plan=');
+      const zip = await JSZip.loadAsync(await renderPptx(rejected));
       expect(await zip.file('ppt/slides/slide1.xml')!.async('string')).not.toContain('TL / EDITORIAL');
     }
   });

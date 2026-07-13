@@ -10,6 +10,8 @@ import { executiveEditorialHeroPhotoDataUri } from './executive-editorial-asset.
 import { EXECUTIVE_EDITORIAL_GEOMETRY } from './executive-editorial-geometry.js';
 import { isExecutiveEditorialV2B } from './executive-editorial-v2b.js';
 import { createV2B2RenderPlan } from './executive-editorial-v2b2-render-plan.js';
+import { isExecutiveEditorialV3 } from './executive-editorial-v3.js';
+import { createV3RenderPlan } from './executive-editorial-v3-render-plan.js';
 import type { SlideSpec, SlideSpecSlide } from './types.js';
 
 const require = createRequire(import.meta.url);
@@ -99,6 +101,10 @@ function renderQualityFamily(pptx: any, page: any, spec: SlideSpec, slide: Slide
 
 function renderSlide(pptx: any, spec: SlideSpec, slide: SlideSpecSlide, index: number) {
   const page = pptx.addSlide();
+  if (isExecutiveEditorialV3(spec)) {
+    renderExecutiveEditorialV3Slide(pptx, page, spec, slide, index);
+    return;
+  }
   if (isExecutiveEditorialV2B(spec)) {
     renderExecutiveEditorialV2BSlide(pptx, page, spec, slide, index);
     return;
@@ -148,6 +154,40 @@ function renderSlide(pptx: any, spec: SlideSpec, slide: SlideSpecSlide, index: n
 
 /** V2-B is intentionally native and role-specific. It shares text/shape data
  * with the preview, while retaining V2-A as its isolated compatibility path. */
+function renderExecutiveEditorialV3Slide(pptx: any, page: any, spec: SlideSpec, slide: SlideSpecSlide, index: number) {
+  const t = EXECUTIVE_EDITORIAL_TOKENS.palette;
+  const intent = spec.designCompiler!.pages[index]!;
+  const composition = intent.pageDesignBrief!.composition;
+  const dark = ['decision-editorial-split', 'process-evidence-rail', 'case-bento'].includes(composition);
+  const background = dark ? t.ink : t.paper;
+  page.background = { color: background };
+  page.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 13.333, h: 7.5, fill: { color: background }, line: { color: background, transparency: 100 } });
+  const plan = createV3RenderPlan(intent, slide);
+  const fg = dark ? t.paper : t.ink;
+  const muted = dark ? t.mist : t.moss;
+  if (composition === 'photo-insight-split') {
+    const anchor = plan.nodes.find((node) => node.id === 'photo-anchor')!.rect;
+    page.addImage({ data: executiveEditorialHeroPhotoDataUri(), ...anchor, sizing: { type: 'cover', w: anchor.w, h: anchor.h } });
+    page.addShape(pptx.ShapeType.rect, { ...anchor, fill: { color: t.ink, transparency: 38 }, line: { color: t.ink, transparency: 100 } });
+  }
+  for (const item of plan.nodes) {
+    if (item.kind === 'container' || item.kind === 'node') {
+      if (item.id === 'photo-anchor') continue;
+      const shape = item.shape === 'chevron' ? pptx.ShapeType.chevron : pptx.ShapeType.rect;
+      const focus = item.shape === 'focus';
+      page.addShape(shape, { ...item.rect, fill: { color: focus ? t.lime : dark ? '183C36' : 'FCFBF7' }, line: { color: focus ? t.lime : dark ? '75A18E' : t.line, width: .65 } });
+    }
+    if (item.kind === 'connector') page.addShape(pptx.ShapeType.line, { ...item.rect, line: { color: t.coral, width: 1.25, endArrowType: 'triangle' } });
+    if (item.kind === 'text' && (item.text || item.id === 'chrome-number')) {
+      const chrome = item.id.startsWith('chrome-');
+      const onFocus = ['decision-lead', 'decision-lead-note', 'data-number-value', 'data-number-label', 'case-main-label', 'case-main-claim', 'case-main-copy'].includes(item.id);
+      const photoOverlay = item.id === 'photo-anchor-overlay';
+      execText(page, item.id === 'chrome-number' ? `${String(index + 1).padStart(2, '0')} / 06` : item.text!, { ...item.rect, fontSize: item.fontPt, bold: item.id === 'title' || item.id.endsWith('-claim') || item.id.endsWith('-label') || chrome, align: item.id === 'chrome-number' ? 'right' : undefined, color: chrome ? muted : photoOverlay ? t.paper : onFocus ? t.ink : item.id.endsWith('-action') || item.id.endsWith('-next') ? t.coral : fg, breakLine: false });
+    }
+  }
+  execText(page, 'TL / EDITORIAL', { x: .7, y: 7.0, w: 2.0, h: .16, fontSize: 8, bold: true, charSpacing: 1.3, color: muted });
+}
+
 function renderExecutiveEditorialV2BSlide(pptx: any, page: any, spec: SlideSpec, slide: SlideSpecSlide, index: number) {
   const t = EXECUTIVE_EDITORIAL_TOKENS.palette;
   const role = spec.designCompiler!.pages[index]!.role;

@@ -15,7 +15,7 @@ $output = [IO.Path]::GetFullPath($OutputDirectory)
 $rootPrefix = $artifactRoot.TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
 if (!$output.StartsWith($rootPrefix, [StringComparison]::OrdinalIgnoreCase) -or $output -eq $artifactRoot) { throw 'OutputDirectory must be a controlled child of evals/ppt-agent/.artifacts.' }
 $relative = $output.Substring($rootPrefix.Length).Replace('\', '/')
-if ($relative -notmatch '^v2-(?:a|b(?:-r1)?|b2-r3(?:-page-number-fix)?|b2-r[124](?:-page-number-fix)?|b2-r4-role-geometry|b2-r5-node-fit|c-dual-track-r[23]|c-business-masters-r1)/office-png(?:-[a-z0-9-]+)?$') { throw 'OutputDirectory must be a controlled V2-A, V2-B, V2-B2, or V2-C office-png directory.' }
+if ($relative -notmatch '^(?:v2-(?:a|b(?:-r1)?|b2-r3(?:-page-number-fix)?|b2-r[124](?:-page-number-fix)?|b2-r4-role-geometry|b2-r5-node-fit|c-dual-track-r[23]|c-business-masters-r1)|v3-visual-proof-pack-r[12])/office-png(?:-[a-z0-9-]+)?$') { throw 'OutputDirectory must be a controlled V2 or V3 office-png directory.' }
 foreach ($ancestor in @($artifactRoot, (Split-Path -Parent $output))) {
   if ((Test-Path -LiteralPath $ancestor) -and ((Get-Item -LiteralPath $ancestor -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Reparse-point evidence paths are not permitted.' }
 }

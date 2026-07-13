@@ -141,7 +141,7 @@ export type DesignPageRole =
   | 'closing';
 
 export interface DesignBrief {
-  version: 'v2';
+  version: 'v2' | 'v3';
   audience: string;
   scenario: string;
   language: PptLanguage;
@@ -172,7 +172,7 @@ export interface Wireframe {
 
 export interface ArtDirection {
   styleId: DesignStyleId;
-  styleVersion: 'v2-a' | 'v2-b' | 'v2-b2' | 'v2-c';
+  styleVersion: 'v2-a' | 'v2-b' | 'v2-b2' | 'v2-c' | 'v3';
   tokenSet: 'executive-editorial-v1';
   motif: string;
   typeSystem: string;
@@ -232,6 +232,23 @@ export interface PageIntent {
   assetRequests: AssetRequest[];
   /** V2-B2 content-density contract. Cover and closing deliberately omit it. */
   evidenceUnits?: EvidenceUnit[];
+  /** V3 keeps the content-planning decision separate from the renderer.
+   * It is deliberately fixture-only until a later, separately authorised
+   * prompt-analysis boundary exists. */
+  pageDesignBrief?: PageDesignBrief;
+}
+
+export type PresentationTrack = 'showcase' | 'text' | 'text-display';
+export type V3Composition = 'decision-editorial-split' | 'comparison-asymmetric-bento' | 'process-evidence-rail' | 'photo-insight-split' | 'data-narrative' | 'case-bento';
+export interface PageDesignBrief {
+  audienceDecision: string;
+  centralClaim: string;
+  informationUnits: string[];
+  relationship: 'parallel' | 'cause' | 'comparison' | 'progression' | 'layer';
+  track: PresentationTrack;
+  composition: V3Composition;
+  visualAnchor: string;
+  assetBrief: string;
 }
 
 export interface DesignCompilerPlan {
