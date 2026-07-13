@@ -15,6 +15,17 @@ The scoped R3 repair introduces one shared render-plan ledger consumed by both `
 
 This is repair evidence only. Luna re-review and Human Gate B2 remain required; no deployment, database action, push, provider call, credential access, or external asset/network activity occurred.
 
+## V2-B2 R4 role-geometry repair evidence
+
+R4 preserves the hard V2-B visual-role invariants in the actual shared render-plan geometry rather than only in a role label. The capability-matrix role now emits three row labels, three column labels, and nine `EvidenceUnit`-derived cells in both browser and PPTX. The process role is the documented narrow exception to the normal 2–3 information-unit rule: it emits four independent, connected stages—input, decision gate, rule/component, and output/delivery—without merging them or using text below 16pt. The synthesis role remains three separately structured layers.
+
+- Focused V2 test: `corepack pnpm@10.33.2 exec vitest run -c vitest.config.ts tests/ppt-design-compiler-v2.test.ts` from `apps/daemon` — **PASS, 22/22**. It structurally asserts the 3×3/9-cell matrix, four process stages/three connectors, three synthesis rows, and fail-closed out-of-canvas, text/text, text/node, and text/connector mutations. It also verifies actual browser/PPTX legacy fallback for unsafe evidence input; only declared text-in-own-container containment remains permitted.
+- Daemon build — **PASS** with pinned pnpm 10.33.2.
+- Additive evidence pack: `evals/ppt-agent/.artifacts/v2-b2-r4-page-number-fix/`; browser/PPTX capture completed, and hidden read-only PowerPoint COM exported **10/10** PNGs at 1920×1080 with cleanup true. The finalized manifest records the actual PPTX SHA-256 and Office PNG hashes.
+- Direct visual inspection of the actual Office paths `office-png-r4/slide-6.png`, `slide-7.png`, and `slide-9.png` confirms a 3×3 matrix, four labelled process stages, three synthesis rows, full light page background, and visible complete `09 / 10` page number. A previous black-looking image was a viewer-canvas interpretation, not those PNG pixel values; R4 does not retain it as a failure.
+
+This is local engineering evidence, not Human Gate B2 approval or cross-machine/WPS pixel equivalence. No deployment, database action, push, provider call, credential access, or external asset/network activity occurred.
+
 ## Human structural close and V2-B2 replacement contract
 
 The Human rejected the original V2-B evidence as structurally too sparse: cover and closing direction were acceptable, but the middle pages did not carry enough related information, and the process/synthesis pages were decorative rather than decision-supporting. This report must not present V2-B as visually passed.

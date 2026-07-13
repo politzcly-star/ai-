@@ -46,7 +46,11 @@ export function hasSafeV2B2Layout(role: DesignPageRole, slide: SlideSpecSlide, e
   const zones = EXECUTIVE_EDITORIAL_V2B2_SAFE_ZONES[role];
   if (!zones?.every(rectWithinCanvas) || !canFitEditorialText(slide.title, zones[0]!, EXECUTIVE_EDITORIAL_V2B2_TYPE.title)) return false;
   if (role === 'hero-cover' || role === 'closing') return true;
-  if (!evidenceUnits || evidenceUnits.length < 2 || evidenceUnits.length > 3) return false;
+  // The process role is the narrow, explicit exception to the deck-wide
+  // 2–3-unit density rule: its four independent stages are the frozen
+  // input → decision gate → rule/component → output/delivery contract.
+  const expectedUnits = role === 'process-architecture' ? 4 : undefined;
+  if (!evidenceUnits || (expectedUnits ? evidenceUnits.length !== expectedUnits : evidenceUnits.length < 2 || evidenceUnits.length > 3)) return false;
   // One evidence unit has one purpose and must be short enough for its allocated editorial zone.
   if (!evidenceUnits.every((unit) => [unit.claim, unit.evidence, unit.action].every((part) => canFitEditorialText(part, zones[Math.min(1, zones.length - 1)]!, EXECUTIVE_EDITORIAL_V2B2_TYPE.body)))) return false;
   // The estimator is only an admission guard. The shared render-plan ledger is

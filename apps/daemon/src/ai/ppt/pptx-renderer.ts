@@ -237,6 +237,7 @@ function renderExecutiveEditorialV2BSlide(pptx: any, page: any, spec: SlideSpec,
 
 function renderV2B2LedgerPptx(pptx: any, page: any, spec: SlideSpec, slide: SlideSpecSlide, index: number, _background: string, dark: boolean) {
   const t = EXECUTIVE_EDITORIAL_TOKENS.palette;
+  page.background = { color: dark ? t.ink : t.paper };
   const plan = createV2B2RenderPlan(spec.designCompiler!.pages[index]!, slide);
   const fg = dark ? t.paper : t.ink;
   const muted = dark ? t.mist : t.moss;

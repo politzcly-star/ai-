@@ -287,7 +287,7 @@ describe('PPT Design Compiler V2-B Executive Editorial ten-page slice', () => {
     const spec = createExecutiveEditorialV2BSpec();
     expect(spec.designCompiler!.contentBrief?.source).toBe('deterministic-illustrative-fixture');
     expect(spec.designCompiler!.argumentMap?.evidence).toHaveLength(3);
-    expect(spec.designCompiler!.pages.slice(1, 9).every((page) => (page.evidenceUnits?.length ?? 0) >= 2 && (page.evidenceUnits?.length ?? 0) <= 3)).toBe(true);
+    expect(spec.designCompiler!.pages.slice(1, 9).every((page) => page.role === 'process-architecture' ? (page.evidenceUnits?.length ?? 0) === 4 : (page.evidenceUnits?.length ?? 0) >= 2 && (page.evidenceUnits?.length ?? 0) <= 3)).toBe(true);
     const tooLongChinese = createExecutiveEditorialV2BSpec();
     tooLongChinese.slides[6]!.title = '这是一个故意非常非常长的中文流程标题，用于证明布局系统不会通过缩小字体或让文字覆盖流程节点与连接线来伪装成可用页面，而是必须在渲染前回退到旧版安全路径';
     expect(isExecutiveEditorialV2B(tooLongChinese)).toBe(false);
@@ -319,5 +319,42 @@ describe('PPT Design Compiler V2-B Executive Editorial ten-page slice', () => {
     expect(slideXml).toMatch(/<a:rPr[^>]*\bsz="3500"/);
     expect(slideXml).toMatch(/<a:rPr[^>]*\bsz="2400"/);
     expect(slideXml).toMatch(/<a:rPr[^>]*\bsz="1600"/);
+  });
+
+  it('renders the frozen matrix, four-stage process, and synthesis signatures from the shared ledger', async () => {
+    const spec = createExecutiveEditorialV2BSpec();
+    const matrix = createV2B2RenderPlan(spec.designCompiler!.pages[5]!, spec.slides[5]!);
+    const process = createV2B2RenderPlan(spec.designCompiler!.pages[6]!, spec.slides[6]!);
+    const synthesis = createV2B2RenderPlan(spec.designCompiler!.pages[8]!, spec.slides[8]!);
+    expect(matrix.nodes.filter((node) => /^matrix-cell-\d-\d$/.test(node.id))).toHaveLength(9);
+    expect(matrix.nodes.filter((node) => /^matrix-row-\d$/.test(node.id))).toHaveLength(3);
+    expect(matrix.nodes.filter((node) => /^matrix-column-\d$/.test(node.id))).toHaveLength(3);
+    expect(process.nodes.filter((node) => /^unit-\d-claim$/.test(node.id))).toHaveLength(4);
+    expect(process.nodes.filter((node) => /^connector-\d$/.test(node.id))).toHaveLength(3);
+    expect(synthesis.nodes.filter((node) => /^unit-\d-box$/.test(node.id))).toHaveLength(3);
+    const preview = renderPreview(spec);
+    expect(preview).toContain('data-node="matrix-cell-3-3"');
+    expect(preview).toContain('data-node="unit-4-action"');
+    const zip = await JSZip.loadAsync(await renderPptx(spec));
+    expect(await zip.file('ppt/slides/slide6.xml')!.async('string')).toContain(spec.designCompiler!.pages[5]!.evidenceUnits![2]!.action);
+    expect(await zip.file('ppt/slides/slide7.xml')!.async('string')).toContain(spec.designCompiler!.pages[6]!.evidenceUnits![3]!.claim);
+  });
+
+  it('fails closed for exact unsafe ledger geometry and falls back in both renderers for unsafe evidence input', async () => {
+    const spec = createExecutiveEditorialV2BSpec();
+    const ledger = createV2B2RenderPlan(spec.designCompiler!.pages[6]!, spec.slides[6]!);
+    const mutate = (id: string, rect: { x: number; y: number; w: number; h: number }) => ({ ...ledger, nodes: ledger.nodes.map((node) => node.id === id ? { ...node, rect } : node) });
+    expect(hasSafeV2B2RenderPlan(mutate('unit-1-claim', { x: 12.9, y: 3, w: 1, h: .4 }))).toBe(false);
+    expect(hasSafeV2B2RenderPlan(mutate('unit-2-claim', ledger.nodes.find((node) => node.id === 'unit-1-claim')!.rect))).toBe(false);
+    expect(hasSafeV2B2RenderPlan(mutate('unit-1-claim', ledger.nodes.find((node) => node.id === 'unit-2-box')!.rect))).toBe(false);
+    expect(hasSafeV2B2RenderPlan(mutate('connector-1', ledger.nodes.find((node) => node.id === 'unit-1-claim')!.rect))).toBe(false);
+    // Own text-to-container containment is intentional and must remain valid.
+    expect(hasSafeV2B2RenderPlan(ledger)).toBe(true);
+    const unsafe = createExecutiveEditorialV2BSpec();
+    unsafe.designCompiler!.pages[6]!.evidenceUnits![1]!.evidence = 'unsafe evidence '.repeat(80);
+    expect(isExecutiveEditorialV2B(unsafe)).toBe(false);
+    expect(renderPreview(unsafe)).toContain('data-q1-plan=');
+    const zip = await JSZip.loadAsync(await renderPptx(unsafe));
+    expect(await zip.file('ppt/slides/slide1.xml')!.async('string')).not.toContain('TL / EDITORIAL');
   });
 });

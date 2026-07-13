@@ -59,7 +59,8 @@ const units: Record<Exclude<DesignPageRole, 'hero-cover' | 'closing'>, readonly 
   'process-architecture': [
     { id: 'input', claim: '输入先被结构化', evidence: '问题、材料与限制进入同一入口', action: '明确问题边界', visual: 'process' },
     { id: 'gate', claim: '判断门决定是否继续', evidence: '目标、证据与风险在此校验', action: '通过后才调用规则', visual: 'process' },
-    { id: 'delivery', claim: '规则变成可审阅交付', evidence: '组件、资产与交付物留下追溯关系', action: '复用并复盘', visual: 'process' },
+    { id: 'rule', claim: '规则与组件接住判断', evidence: '把通过条件转成可调用的版式、组件与资产', action: '按规则生成并校验', visual: 'process' },
+    { id: 'delivery', claim: '输出形成可审阅交付', evidence: 'PPTX、预览与审阅记录留下追溯关系', action: '交付、复用并复盘', visual: 'process' },
   ],
   'roadmap': [
     { id: 'define', claim: '阶段一：定义', evidence: '统一语言、范围与度量口径', action: '冻结最小规则集', visual: 'roadmap' },
