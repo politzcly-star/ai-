@@ -160,6 +160,32 @@ The fixed ten-page sequence remains compatible, but each role now has a declared
 
 Allowed scope is the existing PPT planner/renderers, focused tests/evidence scripts, and this Packet/Gate Report. Preserve the branch/worktree and all V2-A/B evidence; no reset, cleanup of inherited work, provider call, external asset download, font/license decision, database migration, deployment, restart, push, or credential/private-browser access is authorized. A new external asset, licensed-font, real-content, production, or cross-machine/WPS claim is a separate boundary. Stop only for one of those boundaries, unsafe verification, a material visual-contract change, or the Human V2-C Gate.
 
+## V2-C common-business-text-master reset — 2026-07-13
+
+The Human rejects the V2-C text-page aesthetic while retaining the showcase track, palette, and original-brand boundary. The V2-C engineering evidence remains retained and is not a Human visual pass. This reset replaces the bespoke editorial-row text compositions with familiar, commercially common **business presentation information masters**. The Human explicitly authorizes the implementation to select these conventional layout grammars without submitting third-party reference pages for per-page review.
+
+### Frozen text master mapping
+
+| Text role | Master | Required information grammar |
+| --- | --- | --- |
+| 3 narrative-core-claim | Executive split | A short thesis/lead on one side; a numbered, icon-supported explanation stack on the other. |
+| 5 comparison | Before/after comparison | Two balanced but visually differentiated lanes, three aligned comparison criteria, and one integrated outcome/decision band. |
+| 6 capability-matrix | Capability heatmap | A labelled 3x3 business matrix with a highlighted focus relationship, row/column hierarchy, and a concise reading key; not nine generic cards. |
+| 7 process-architecture | Four-step chevron process | Four connected stages, each with one concise title and explanation; the directional flow is the primary visual. |
+| 9 visual-synthesis | Three-pillar executive summary | Three pillar blocks with an icon/number, concise supporting explanation, and a shared outcome line. |
+
+### Reset acceptance
+
+1. Text masters must resemble normal commercial PowerPoint information-page conventions at a structural level, while remaining an original implementation: no third-party template, screenshot, image, copy, SVG, font, or layout asset may be copied, embedded, downloaded, or distributed.
+2. The existing Executive Editorial palette, central typography tokens, native editable PPTX shapes/text, local-only asset policy, showcase pages, role order, content seams, and fail-closed layout safety are retained.
+3. Repeated bespoke editorial rows, equal large filled cards, free-floating action labels, and decoration that does not encode information are forbidden for text roles.
+4. Every text master must use its stated visual grammar in both actual preview and PPTX geometry. It must preserve the 35/24/16pt minima, use no shrink-to-fit, align all rails/cells/steps to a shared grid, and choose legacy fallback for unsafe text input.
+5. The verification sequence repeats focused tests, daemon build, `git diff --check`, additive browser/PPTX capture, hidden read-only local Office export, direct key-page inspection, and Luna read-only review. Human Gate remains required afterward.
+
+### Research and non-goals
+
+The design vocabulary is based on public, generic category research (editable executive-summary, comparison, process, matrix, and roadmap templates). Research is used only to identify common information structures; it imports no asset and grants no license. No external download, login, paid resource, provider call, real content planning, font decision, production change, database change, deployment, or WPS/cross-machine claim is authorized by this reset.
+
 ### R3 implementation correction — 2026-07-13
 
 Luna's NO-GO requires the stated type and safe-layout contract to be enforced by the *actual* browser/PPTX render arguments, not a planning estimate. V2-B2 therefore owns one render-plan geometry ledger: exact semantic text rectangles, node rectangles, connector rectangles, allowed intended intersections, and shared 35pt title / 24pt section / 16pt body tokens. Preview and PPTX consume that ledger and consume the corresponding typed `EvidenceUnit` strings; fixed display copy is not an alternate source. Chrome is non-semantic and may use a documented 8pt token. A valid-unit mutation must be visible in both outputs; long/malicious content must choose legacy fallback. Any subsequent Office evidence pack is additive; the original R3 page-number failure remains retained evidence, and the R3 page-number-fix pack must visibly show `09 / 10` on page 9.
