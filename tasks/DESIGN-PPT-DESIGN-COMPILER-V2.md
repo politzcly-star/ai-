@@ -186,6 +186,44 @@ The Human rejects the V2-C text-page aesthetic while retaining the showcase trac
 
 The design vocabulary is based on public, generic category research (editable executive-summary, comparison, process, matrix, and roadmap templates). Research is used only to identify common information structures; it imports no asset and grants no license. No external download, login, paid resource, provider call, real content planning, font decision, production change, database change, deployment, or WPS/cross-machine claim is authorized by this reset.
 
+## V3 visual-proof-pack amendment — 2026-07-13
+
+The Human has confirmed that the product's minimum visual target is the previously supplied blogger result: visually useful content pages with the same commercial credibility as the accepted V2-B showcase direction, not merely safe business templates. V2-C text-master engineering evidence remains retained but is **not** a Human visual pass and is not the V3 aesthetic baseline. V3 preserves the accepted V2-B showcase language while proving a different content-driven page-planning and visual-composition path before any ten-page expansion.
+
+### Goal and communication job
+
+Deliver an original six-page local proof pack for a business audience. By the end, the audience should understand a clear operating change and its evidence because every page turns one decision into a visually legible combination of claim, evidence, and implication. Visible copy remains deterministic illustrative-fixture content; V3 neither implements nor claims real provider content, RAG, factual research, or prompt understanding.
+
+### Page taxonomy and proof pack
+
+| Track | Purpose | Proof pages |
+| --- | --- | --- |
+| Showcase | One memorable claim with controlled whitespace, strong hierarchy, and a visual anchor. | Existing V2-B showcase baseline remains protected; it is not redesigned in this milestone. |
+| Text | Explain logic, comparison, process, or a decision with text as the primary medium and structural visuals as support. | 3 pages: `decision-evidence`, `comparison-evidence`, `process-evidence`. |
+| Text-display | Explain content through text plus a photo, illustration, data/table, or original visual anchor in a non-symmetric composition. | 3 pages: `photo-insight`, `data-narrative`, `case-bento`. |
+
+Every proof page must own a `PageDesignBrief`: audience decision, central claim, 2–4 information units, relationship (parallel/cause/comparison/progression/layer), selected track, chosen composition, visual anchor, and an `AssetBrief`. The renderer must choose composition from this brief rather than from a fixed slide index.
+
+### Composition contract
+
+1. Text pages may use editorial split, evidence table, comparison, matrix, or process grammar, but must avoid equal generic cards, repeated decorative rows, and low-information whitespace.
+2. Text-display pages use a content-driven asymmetric Bento, image/text split, data narrative, or case composition. Card sizes, hierarchy, and placement must reflect information weight; a visual anchor has a defined semantic role, not decorative filler.
+3. At least four distinct compositions must appear across the six pages. No three consecutive material-equivalent compositions may be admitted.
+4. Existing V2-B showcase render output is a non-regression baseline. V3 must not reduce its role order, local-only behavior, native editable-or-hybrid output, or accepted visual rhythm.
+5. Preview and PPTX consume one V3 geometry ledger. Semantic type is title >=35pt, section >=24pt, body >=16pt; no shrink-to-fit. All text is exact-node fit checked, stays in canvas, and cannot overlap an unowned text/node/icon/connector safe zone. Unsafe Chinese or English input selects legacy fallback.
+
+### Bounded free development fixtures
+
+The Human authorizes manually selected local **development fixtures** from free sources only: Pexels or Unsplash photography, unDraw illustrations, and Material Symbols icons. Each selected fixture must record source URL, creator/attribution where supplied, source license URL/snapshot note, retrieval date, SHA-256, intended proof-page use, crop/transform note, and a statement that it is not a Behance/blogger/reference derivative. No account/login, paid item, API key, scraping/crawling, bulk ingestion, runtime fetch, or automatic catalog-building is allowed. At most six external fixtures may be downloaded for V3; all must be removable and kept in a fixture-local manifest. Do not use recognizable brands, logos, prominent real people, or copyrighted works as a visual anchor. Existing cover fixture remains unchanged.
+
+### Acceptance and route
+
+V3 is S4: Terra implementation -> focused checks -> browser/PPTX/local Office evidence -> Luna read-only review -> Human Gate. The Human evaluates the six proof pages as a group against the blogger/V2-B minimum: each page must feel purpose-composed rather than template-swapped; text must remain readable; text-display pages must have an integrated visual anchor; and no page may look materially weaker than V2-B showcase pages. A Human pass advances to ten-page expansion; feedback triggers a bounded V3 repair. No visual pass may be claimed from automated or engineering evidence.
+
+### Scope and exclusions
+
+Allowed changes are the PPT planner/renderers/types, focused tests/evidence scripts, fixture-local assets/manifests, this Packet, and matching V3 Gate Report. No production deployment/restart, push, database change, provider call, secrets/config access, real-user data, external runtime fetch, broad asset library, final font decision, RAG, model training, multi-agent feature, or full ten-page redesign is included. WPS/cross-machine pixel equivalence remains a later boundary.
+
 ### R3 implementation correction — 2026-07-13
 
 Luna's NO-GO requires the stated type and safe-layout contract to be enforced by the *actual* browser/PPTX render arguments, not a planning estimate. V2-B2 therefore owns one render-plan geometry ledger: exact semantic text rectangles, node rectangles, connector rectangles, allowed intended intersections, and shared 35pt title / 24pt section / 16pt body tokens. Preview and PPTX consume that ledger and consume the corresponding typed `EvidenceUnit` strings; fixed display copy is not an alternate source. Chrome is non-semantic and may use a documented 8pt token. A valid-unit mutation must be visible in both outputs; long/malicious content must choose legacy fallback. Any subsequent Office evidence pack is additive; the original R3 page-number failure remains retained evidence, and the R3 page-number-fix pack must visibly show `09 / 10` on page 9.
