@@ -154,10 +154,19 @@ export interface ArtDirection {
 }
 
 export interface AssetRequest {
-  kind: 'native-shape-geometry';
+  kind: 'native-shape-geometry' | 'local-photo' | 'local-svg';
   subject: string;
-  provenance: 'local-original';
+  /** `local-original` is reserved for geometry authored in this repository.
+   * A downloaded fixture must carry its actual licensing provenance instead. */
+  provenance: 'local-original' | 'local-licensed-photo' | 'pexels-license';
   externalFetch: false;
+  /** Required when the request is backed by a local third-party fixture. */
+  assetRef?: {
+    manifestPath: string;
+    sha256: string;
+    sourcePage: string;
+    license: string;
+  };
 }
 
 export interface PageIntent {
@@ -166,7 +175,10 @@ export interface PageIntent {
   visualStory: string;
   wireframe: Wireframe;
   artDirection: ArtDirection;
+  /** Every rendered asset is recorded separately. `assetRequest` remains the
+   * primary request for compatibility with the initial V2-A contract. */
   assetRequest: AssetRequest;
+  assetRequests: AssetRequest[];
 }
 
 export interface DesignCompilerPlan {

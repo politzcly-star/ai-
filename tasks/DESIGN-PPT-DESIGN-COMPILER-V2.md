@@ -21,12 +21,16 @@ S4 milestone delivery under the active Goal. Each milestone follows: Terra imple
 5. The initial Chinese font is an implementation placeholder selected from locally available fonts. All type selection must be centralized in named tokens so a later licensed-font decision can replace it without layout-system redesign. Do not claim a font license decision has been made.
 6. Content factual accuracy, enterprise RAG, long-term memory, training/fine-tuning, broad style catalogs, production deployment, and broad PPT Studio UX redesign are not V2-A acceptance goals.
 
+### Authorized V2-A asset pilot
+
+The Human's 2026-07-13 instruction that material supply follows the proposed legal-public-source policy authorizes one bounded local fixture pilot. It may use manually selected, free-to-use Pexels or Unsplash imagery only when the exact source page, creator, license page, retrieval date, SHA-256, local purpose, and non-reference relationship are recorded in a fixture-local manifest. No API key, account, paid material, automated scraping/crawling, image-search index, bulk library, or production runtime fetch is allowed. The pilot must use at most three manually selected assets, keep them out of global/public catalog claims, and remain removable with the V2-A fixture. Behance reference work remains strictly prohibited as source material.
+
 ## Milestones and rollback points
 
 ### V2-A — Executive Editorial contract and three-page proof
 
 - Add the pure planning and art-direction contracts, an Executive Editorial token system, content-density / title-length constraints, page-role selection, and native/SVG capability boundary.
-- Build three original benchmark pages from one fixed prompt: a hero cover, a data/evidence page, and a matrix-or-architecture page. They must be visibly distinct, use no copied reference assets, and render through the actual PPT preview/PPTX path.
+- Build three original benchmark pages from one fixed prompt: a hero cover, a data/evidence page, and a matrix-or-architecture page. They must be visibly distinct, use no copied reference assets, and render through the actual PPT preview/PPTX path. Every SVG zone must be registered in the plan and evidence manifest; a licensed local photo and a local-original SVG are distinct asset classes.
 - Add deterministic fixtures, rendered PNG evidence, structural/safety checks, and a visual-review pack that contains no model/version labels.
 - **Human visual Gate A:** the Human marks all three pages `pass`, `close`, or `fail`. Any `fail` blocks V2-B; a `close` permits only the bounded repair described in the review result.
 - Rollback: keep V2 behind a versioned style/feature selection seam; legacy Q1 planning/rendering remains callable and tested.

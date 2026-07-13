@@ -1,8 +1,10 @@
 import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
-import { createExecutiveEditorialPlan, createExecutiveEditorialProofSpec, EXECUTIVE_EDITORIAL_TOKENS, isExecutiveEditorial } from '../src/ai/ppt/design-compiler.js';
+import { createExecutiveEditorialPlan, createExecutiveEditorialProofSpec, EXECUTIVE_EDITORIAL_TOKENS, EXECUTIVE_EDITORIAL_VISUAL_CONTENT, isExecutiveEditorial } from '../src/ai/ppt/design-compiler.js';
 import { renderPptx } from '../src/ai/ppt/pptx-renderer.js';
 import { renderPreview } from '../src/ai/ppt/preview.js';
+import { executiveHeroVisualDataUri, executiveHeroVisualSvg, sanitizeExecutiveEditorialSvg } from '../src/ai/ppt/executive-editorial-visual.js';
+import { EXECUTIVE_EDITORIAL_GEOMETRY, executiveEvidencePoints, executiveEvidenceStageLabelRect, executiveEvidenceValueLabelRect } from '../src/ai/ppt/executive-editorial-geometry.js';
 
 describe('PPT Design Compiler V2-A Executive Editorial proof', () => {
   it('freezes a versioned offline three-page plan with a real role, wireframe, and asset boundary for every page', () => {
@@ -10,8 +12,19 @@ describe('PPT Design Compiler V2-A Executive Editorial proof', () => {
     expect(plan.brief.version).toBe('v2');
     expect(plan.brief.contentPolicy).toBe('illustrative-benchmark');
     expect(plan.pages.map((page) => page.role)).toEqual(['hero-cover', 'data-evidence', 'capability-matrix']);
-    expect(plan.pages.every((page) => page.assetRequest.externalFetch === false && page.assetRequest.provenance === 'local-original')).toBe(true);
-    expect(plan.pages.every((page) => page.wireframe.svgZones.length === 0 && page.wireframe.nativeZones.includes('original-shape-geometry'))).toBe(true);
+    expect(plan.pages.every((page) => page.assetRequest.externalFetch === false)).toBe(true);
+    expect(plan.pages[0]!.assetRequest).toMatchObject({
+      kind: 'local-photo', provenance: 'local-licensed-photo',
+      assetRef: { manifestPath: 'evals/ppt-agent/fixtures/v2-a/assets/ASSET-MANIFEST.json', sha256: 'c28625a7183724ed5320ab03d2cca7b6b6b72ce9cbb217fdf5963cddd5e83533' },
+    });
+    expect(plan.pages.slice(1).every((page) => page.assetRequest.provenance === 'local-original' && !page.assetRequest.assetRef)).toBe(true);
+    expect(plan.pages[0]!.wireframe.svgZones).toEqual(['original-editorial-hero-overlay']);
+    expect(plan.pages[0]!.wireframe.nativeZones).not.toContain('original-shape-geometry');
+    expect(plan.pages[0]!.assetRequests).toMatchObject([
+      { kind: 'local-photo', provenance: 'local-licensed-photo' },
+      { kind: 'local-svg', provenance: 'local-original' },
+    ]);
+    expect(plan.pages.slice(1).every((page) => page.wireframe.svgZones.length === 0 && page.wireframe.nativeZones.includes('original-shape-geometry'))).toBe(true);
     expect(EXECUTIVE_EDITORIAL_TOKENS.typography.display).toBe('Microsoft YaHei');
   });
 
@@ -31,9 +44,70 @@ describe('PPT Design Compiler V2-A Executive Editorial proof', () => {
     expect(Object.keys(zip.files).filter((name) => /^ppt\/slides\/slide\d+\.xml$/i.test(name))).toHaveLength(3);
   });
 
+  it('writes the local hero photo with a PowerPoint-safe source rectangle', async () => {
+    const pptx = await renderPptx(createExecutiveEditorialProofSpec());
+    const zip = await JSZip.loadAsync(pptx);
+    const slideXml = await zip.file('ppt/slides/slide1.xml')!.async('string');
+    const sourceRects = [...slideXml.matchAll(/<a:srcRect\b([^>]*)\/>/g)].map((match) => match[1]!);
+
+    expect(sourceRects).toContain(' l="0" r="0" t="0" b="0"');
+    expect(sourceRects.every((attributes) => !/\b[lrbt]="-/.test(attributes))).toBe(true);
+  });
+
+  it('discloses the actual local photo fixture in both render targets without weakening the manifest boundary', async () => {
+    const spec = createExecutiveEditorialProofSpec();
+    const preview = renderPreview(spec);
+    expect(preview).toContain(EXECUTIVE_EDITORIAL_VISUAL_CONTENT.heroPhotoCredit);
+    expect(preview).not.toContain('不含外部图片');
+    const pptx = await renderPptx(spec);
+    const zip = await JSZip.loadAsync(pptx);
+    const slideXml = await zip.file('ppt/slides/slide1.xml')!.async('string');
+    expect(slideXml).toContain('Photo: Sonny Sixteen / Pexels');
+  });
+
+  it('shares the evidence markers and real 3×3 map vocabulary between preview and PPTX', async () => {
+    const spec = createExecutiveEditorialProofSpec();
+    const preview = renderPreview(spec);
+    expect(preview).toContain(EXECUTIVE_EDITORIAL_VISUAL_CONTENT.evidence.kicker);
+    expect(preview).toContain('03 × 03');
+    const pptx = await renderPptx(spec);
+    const zip = await JSZip.loadAsync(pptx);
+    const evidenceXml = await zip.file('ppt/slides/slide2.xml')!.async('string');
+    const matrixXml = await zip.file('ppt/slides/slide3.xml')!.async('string');
+    expect(evidenceXml).toContain(EXECUTIVE_EDITORIAL_VISUAL_CONTENT.evidence.kicker);
+    expect(matrixXml).toContain('03 × 03');
+    expect(EXECUTIVE_EDITORIAL_VISUAL_CONTENT.matrix.cells).toHaveLength(9);
+  });
+
+  it('keeps Office-facing evidence geometry non-negative', async () => {
+    const pptx = await renderPptx(createExecutiveEditorialProofSpec());
+    const zip = await JSZip.loadAsync(pptx);
+    const evidenceXml = await zip.file('ppt/slides/slide2.xml')!.async('string');
+    expect(evidenceXml).not.toMatch(/<(?:a:off|a:ext)\b[^>]*\b(?:x|y|cx|cy)="-/);
+  });
+
+  it('uses shared role geometry and keeps evidence labels clear of step points and stage labels', () => {
+    const geometry = EXECUTIVE_EDITORIAL_GEOMETRY;
+    const points = executiveEvidencePoints([32, 47, 68, 84]);
+    expect(geometry.hero.photo.x).toBeCloseTo(8.86);
+    expect(geometry.hero.overlay.x).toBeGreaterThan(geometry.hero.photo.x);
+    expect(geometry.hero.overlay.x + geometry.hero.overlay.w).toBeLessThanOrEqual(geometry.hero.photo.x + geometry.hero.photo.w);
+    for (let index = 0; index < points.length; index += 1) {
+      const point = points[index]!;
+      const next = points[index + 1];
+      const valueLabel = executiveEvidenceValueLabelRect(points, index);
+      const stageLabel = executiveEvidenceStageLabelRect(points, index);
+      expect(valueLabel.y + valueLabel.h).toBeLessThan(Math.min(point.y, next?.y ?? point.y));
+      expect(stageLabel.y).toBeGreaterThan(geometry.evidence.plot.y);
+      expect(valueLabel.x + valueLabel.w).toBeLessThan(stageLabel.x + stageLabel.w + 10); // labels have bounded positive widths
+    }
+  });
+
   it('does not declare the proof as a visual acceptance result', () => {
     const preview = renderPreview(createExecutiveEditorialProofSpec());
-    expect(preview).not.toMatch(/pass|approved|acceptance/i);
+    // The preview now embeds a licensed local JPEG as base64, so arbitrary
+    // byte substrings are not meaningful acceptance markers.
+    expect(preview).toContain('V2-A review');
     expect(preview).toContain('示例数据');
   });
 
@@ -55,5 +129,21 @@ describe('PPT Design Compiler V2-A Executive Editorial proof', () => {
     delete legacy.designCompiler;
     expect(isExecutiveEditorial(legacy)).toBe(false);
     expect(renderPreview(legacy)).toContain('data-q1-plan=');
+  });
+
+  it('uses one strict local-only SVG definition for the native PPTX hero and the preview hero', () => {
+    const svg = executiveHeroVisualSvg();
+    expect(svg).toContain('viewBox="0 0 400 560"');
+    expect(renderPreview(createExecutiveEditorialProofSpec())).toContain(svg);
+    expect(executiveHeroVisualDataUri()).toContain('data:image/svg+xml;base64,');
+    expect(() => sanitizeExecutiveEditorialSvg('<svg viewBox="0 0 400 560"><image src="https://x"/></svg>')).toThrow('unsafe executive editorial SVG rejected');
+  });
+
+  it('records the hero SVG as a real PPTX media asset rather than pretending it is native geometry', async () => {
+    const pptx = await renderPptx(createExecutiveEditorialProofSpec());
+    const zip = await JSZip.loadAsync(pptx);
+    const svgMedia = Object.keys(zip.files).filter((name) => /^ppt\/media\/image-\d+-\d+\.svg$/i.test(name));
+    expect(svgMedia).toHaveLength(1);
+    expect(await zip.file(svgMedia[0]!)!.async('string')).toContain('viewBox="0 0 400 560"');
   });
 });

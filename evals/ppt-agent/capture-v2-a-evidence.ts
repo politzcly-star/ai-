@@ -10,6 +10,7 @@ import { renderPptx } from '../../apps/daemon/src/ai/ppt/pptx-renderer.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const output = path.join(root, '.artifacts', 'v2-a');
+const assetManifestFile = path.join(root, 'fixtures', 'v2-a', 'assets', 'ASSET-MANIFEST.json');
 const browser = ['C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'].find(existsSync);
 const hash = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex');
 
@@ -39,7 +40,16 @@ export async function captureV2AEvidence() {
       }
     }
   } finally { rmSync(profile, { recursive: true, force: true }); }
-  const manifest = { style: 'executive-editorial', roles: spec.designCompiler!.pages.map((page) => page.role), renderer: { pptx: 'native-pptx-shapes-and-text', preview: 'matching-role-specific-html' }, officeRenderer: 'not available or invoked by this offline capture; PPTX evidence is structural, not a visual-equivalence claim', files: { html: { name: path.basename(htmlFile), sha256: hash(htmlFile) }, pptx: { name: path.basename(pptxFile), sha256: hash(pptxFile), bytes: statSync(pptxFile).size, expectedSlideCount: 3 }, pngs }, temporaryProfileCleaned: !existsSync(profile) };
+  const assetManifest = JSON.parse(readFileSync(assetManifestFile, 'utf8'));
+  const manifest = {
+    style: 'executive-editorial', capturedAt: new Date().toISOString(), roles: spec.designCompiler!.pages.map((page) => page.role),
+    renderer: { pptx: 'native-pptx-shapes-text-plus-disclosed-local-photo-plus-local-original-svg-overlay', preview: 'matching-role-specific-html-from-shared-role-geometry' },
+    officeRenderer: { status: 'pending-local-powerpoint-export', claim: 'PPTX evidence awaits the controlled local PowerPoint COM export; it is not a visual-equivalence claim.' },
+    assets: assetManifest.assets,
+    renderedAssetRequests: spec.designCompiler!.pages.map((page) => ({ role: page.role, svgZones: page.wireframe.svgZones, assets: page.assetRequests.map((asset) => ({ kind: asset.kind, provenance: asset.provenance, subject: asset.subject, assetRef: asset.assetRef })) })),
+    assetBoundary: 'One Pexels-licensed local JPEG fixture is declared by source, license, manifest path, and SHA-256. The hero also embeds one separately recorded local-original SVG overlay; remaining data/matrix geometry is native shapes. No external fetch occurs at capture time.',
+    files: { html: { name: path.basename(htmlFile), sha256: hash(htmlFile) }, pptx: { name: path.basename(pptxFile), sha256: hash(pptxFile), bytes: statSync(pptxFile).size, expectedSlideCount: 3 }, pngs }, temporaryProfileCleaned: !existsSync(profile),
+  };
   writeFileSync(path.join(output, 'manifest.json'), JSON.stringify(manifest, null, 2));
 }
 

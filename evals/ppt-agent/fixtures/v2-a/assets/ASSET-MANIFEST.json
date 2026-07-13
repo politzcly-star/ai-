@@ -1,0 +1,15 @@
+{
+  "version": "v2-a-asset-pilot-1",
+  "assets": [
+    {
+      "file": "hero-architectural-facade.jpg",
+      "sha256": "c28625a7183724ed5320ab03d2cca7b6b6b72ce9cbb217fdf5963cddd5e83533",
+      "sourcePage": "https://www.pexels.com/photo/architectural-building-facade-at-sunset-29248853/",
+      "creator": "Sonny Sixteen",
+      "license": "https://www.pexels.com/license/",
+      "retrievalDate": "2026-07-13",
+      "purpose": "V2-A Executive Editorial hero-cover fixture only",
+      "nonReferenceDeclaration": "This licensed photo is not a Behance or community reference image and is not used to copy any reference composition."
+    }
+  ]
+}

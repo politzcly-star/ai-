@@ -9,16 +9,55 @@ export const EXECUTIVE_EDITORIAL_TOKENS = {
   geometry: { width: 13.333, height: 7.5, rail: 0.62 },
 } as const;
 
+/**
+ * Fixed V2-A visual vocabulary shared by the HTML preview and native PPTX
+ * renderers. This prevents either output from becoming a separate mockup.
+ */
+export const EXECUTIVE_EDITORIAL_VISUAL_CONTENT = {
+  heroPhotoCredit: 'Photo: Sonny Sixteen / Pexels · local fixture',
+  evidence: {
+    kicker: 'SYSTEM SIGNAL / 2024 → 2027',
+    annotation: 'Reusable rules compound the value of every new delivery.',
+    stages: ['起点', '规范', '组件', '系统'],
+  },
+  matrix: {
+    columns: ['品牌策略', '网格工程', '场景适配'],
+    rows: ['洞察判断', '规范自动化', '效果归因'],
+    cells: ['定义方向', '建立规则', '形成场景', '同步语言', '系统化交付', '快速适配', '验证认知', '度量效率', '沉淀资产'],
+  },
+} as const;
+
 const ART: ArtDirection = {
   styleId: 'executive-editorial', styleVersion: 'v2-a', tokenSet: EXECUTIVE_EDITORIAL_TOKENS.id,
   motif: 'offset editorial blocks with a restrained lime signal', typeSystem: 'centralized local Chinese placeholder tokens',
 };
 
 function page(role: DesignPageRole, takeaway: string, visualStory: string, readingOrder: string[], focalPoint: string, density: 'airy' | 'balanced'): PageIntent {
+  const isHero = role === 'hero-cover';
+  const primaryAsset = isHero
+    ? {
+      kind: 'local-photo' as const, subject: 'licensed local architectural facade photo',
+      provenance: 'local-licensed-photo' as const, externalFetch: false as const,
+      assetRef: {
+        manifestPath: 'evals/ppt-agent/fixtures/v2-a/assets/ASSET-MANIFEST.json',
+        sha256: 'c28625a7183724ed5320ab03d2cca7b6b6b72ce9cbb217fdf5963cddd5e83533',
+        sourcePage: 'https://www.pexels.com/photo/architectural-building-facade-at-sunset-29248853/',
+        license: 'https://www.pexels.com/license/',
+      },
+    }
+    : { kind: 'native-shape-geometry' as const, subject: `${role} original native-shape geometry`, provenance: 'local-original' as const, externalFetch: false as const };
+  const assetRequests = isHero
+    ? [primaryAsset, { kind: 'local-svg' as const, subject: 'original editorial hero overlay SVG authored in this repository', provenance: 'local-original' as const, externalFetch: false as const }]
+    : [primaryAsset];
   return {
     role, takeaway, visualStory, artDirection: ART,
-    wireframe: { id: `executive-editorial/${role}/v1`, readingOrder, focalPoint, density, nativeZones: ['type', 'data', 'labels', 'original-shape-geometry'], svgZones: [] },
-    assetRequest: { kind: 'native-shape-geometry', subject: `${role} original native-shape geometry`, provenance: 'local-original', externalFetch: false },
+    wireframe: {
+      id: `executive-editorial/${role}/v1`, readingOrder, focalPoint, density,
+      nativeZones: isHero ? ['type', 'labels'] : ['type', 'data', 'labels', 'original-shape-geometry'],
+      svgZones: isHero ? ['original-editorial-hero-overlay'] : [],
+    },
+    assetRequest: primaryAsset,
+    assetRequests,
   };
 }
 
@@ -62,10 +101,29 @@ export function isExecutiveEditorial(spec: SlideSpec): boolean {
       && entry.artDirection?.styleId === 'executive-editorial'
       && entry.wireframe?.id === `executive-editorial/${roles[index]}/v1`
       && Array.isArray(entry.wireframe.nativeZones)
-      && Array.isArray(entry.wireframe.svgZones) && entry.wireframe.svgZones.length === 0
-      && entry.assetRequest?.kind === 'native-shape-geometry'
-      && entry.assetRequest?.provenance === 'local-original'
+      && Array.isArray(entry.wireframe.svgZones)
+      && (roles[index] === 'hero-cover'
+        ? entry.wireframe.svgZones.length === 1 && entry.wireframe.svgZones[0] === 'original-editorial-hero-overlay'
+        : entry.wireframe.svgZones.length === 0)
+      && entry.assetRequest?.kind === (roles[index] === 'hero-cover' ? 'local-photo' : 'native-shape-geometry')
+      && entry.assetRequest?.provenance === (roles[index] === 'hero-cover' ? 'local-licensed-photo' : 'local-original')
       && entry.assetRequest?.externalFetch === false
+      && Array.isArray(entry.assetRequests)
+      && (roles[index] === 'hero-cover'
+        ? entry.assetRequests.length === 2
+          && entry.assetRequests[0]?.kind === 'local-photo'
+          && entry.assetRequests[0]?.provenance === 'local-licensed-photo'
+          && entry.assetRequests[1]?.kind === 'local-svg'
+          && entry.assetRequests[1]?.provenance === 'local-original'
+        : entry.assetRequests.length === 1
+          && entry.assetRequests[0]?.kind === 'native-shape-geometry'
+          && entry.assetRequests[0]?.provenance === 'local-original')
+      && (roles[index] !== 'hero-cover' || (
+        entry.assetRequest.assetRef?.manifestPath === 'evals/ppt-agent/fixtures/v2-a/assets/ASSET-MANIFEST.json'
+        && entry.assetRequest.assetRef.sha256 === 'c28625a7183724ed5320ab03d2cca7b6b6b72ce9cbb217fdf5963cddd5e83533'
+        && entry.assetRequest.assetRef.sourcePage.startsWith('https://www.pexels.com/')
+        && entry.assetRequest.assetRef.license === 'https://www.pexels.com/license/'
+      ))
       && typeof slide?.title === 'string' && slide.title.trim().length > 0 && slide.title.trim().length <= maxTitle
       && (slide.subtitle == null || slide.subtitle.trim().length <= 42)
       && (slide.bullets?.length ?? 0) <= 1;
