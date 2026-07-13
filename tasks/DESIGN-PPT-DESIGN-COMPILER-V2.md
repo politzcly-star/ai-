@@ -98,3 +98,9 @@ Gate reports:
 ## V2-A Close amendment — 2026-07-13
 
 Human Gate A marked the cover and capability matrix acceptable, and returned a bounded `close` for the data/evidence page: remove its lower-left English template label, replace the uncomfortable right-side trend chart, and demonstrate a native editable text-first layout for future prompt-generated content. This amendment authorizes only that repair. V2-A evidence is four pages in one ordered proof pack: the original three core Gate A proof roles (`hero-cover`, `data-evidence`, `capability-matrix`) plus one clearly marked supplementary `narrative-core-claim` text page. The supplementary page is not a fourth Gate A scoring requirement and is not an advance into V2-B. It must be a text-led composition (thesis, supporting prose, pull quote, marginal annotation), not a bullet/card template.
+
+## V2-B implementation baseline — 2026-07-13
+
+Human Gate A is **PASS**. V2-B now has a local, offline ten-page baseline in the exact frozen order: cover, narrative opening, core claim, data/evidence, comparison, real capability matrix, process/architecture, roadmap, visual synthesis, closing. The initial deterministic variation changes one narrative claim only; it is an offline fixture, not a public style selector. The V2-B rendering seam remains opt-in through a versioned plan; malformed, duplicate, unsupported, or debug-labelled plans fall back to the legacy renderer.
+
+The bounded asset policy remains unchanged: cover only reuses the already recorded V2-A local Pexels fixture; every other V2-B visual is native original shape geometry. The V2-B R1 evidence pack is additive and never overwrites the first local capture.

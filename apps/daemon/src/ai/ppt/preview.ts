@@ -7,6 +7,7 @@ import { EXECUTIVE_EDITORIAL_TOKENS, EXECUTIVE_EDITORIAL_VISUAL_CONTENT, isExecu
 import { executiveHeroVisualSvg } from './executive-editorial-visual.js';
 import { executiveEditorialHeroPhotoDataUri } from './executive-editorial-asset.js';
 import { EXECUTIVE_EDITORIAL_GEOMETRY, executivePercent } from './executive-editorial-geometry.js';
+import { isExecutiveEditorialV2B } from './executive-editorial-v2b.js';
 import { cleanText, cssFont, escapeHtml } from './text-utils.js';
 import type { SlideContentStrategy, SlideSpec, SlideSpecSlide } from './types.js';
 import { visualSystemFor } from './visual-system.js';
@@ -121,6 +122,7 @@ function qualityPreview(spec: SlideSpec, slide: SlideSpecSlide, index: number): 
 }
 
 export function renderPreview(spec: SlideSpec): string {
+  if (isExecutiveEditorialV2B(spec)) return renderExecutiveEditorialV2BPreview(spec);
   if (isExecutiveEditorial(spec)) return renderExecutiveEditorialPreview(spec);
   const lang = spec.language === 'zh-CN' ? 'zh-CN' : 'en';
   const persona = SCENARIO_PERSONAS[spec.scenario];
@@ -364,6 +366,26 @@ export function renderPreview(spec: SlideSpec): string {
 </head>
 <body><main>${slides}</main></body>
 </html>`;
+}
+
+function renderExecutiveEditorialV2BPreview(spec: SlideSpec): string {
+  const t = EXECUTIVE_EDITORIAL_TOKENS.palette; const esc = escapeHtml;
+  const roles = spec.designCompiler!.pages.map((page) => page.role);
+  const dark = new Set(['hero-cover', 'narrative-core-claim', 'comparison', 'capability-matrix', 'roadmap', 'closing']);
+  const copy = (role: string, slide: SlideSpecSlide, i: number) => {
+    if (role === 'data-evidence') return `<div class="metric">${esc(slide.metrics?.[0]?.value ?? '3.2×')}</div><div class="chain">${['统一判断','沉淀规则','复用组件','形成系统'].map((x,n)=>`<div><b>0${n+1}</b><strong>${x}</strong><span>${['同一语言理解取舍','经验成为可调用规则','模块减少重复决策','效率沉淀为壁垒'][n]}</span></div>`).join('')}</div>`;
+    if (role === 'comparison') return `<div class="compare"><section><b>一次性制作</b><p>经验在个人</p><p>每次重新判断</p><p>交付不可预测</p></section><i></i><section><b>可复用系统</b><p>规则进入团队</p><p>组件可被调用</p><p>质量可被审阅</p></section></div>`;
+    if (role === 'capability-matrix') return `<div class="matrix"><span></span>${['品牌策略','网格工程','场景适配'].map(x=>`<b>${x}</b>`).join('')}${['洞察判断','规范自动化','效果归因'].flatMap((r,ri)=>[`<b>${r}</b>`,...['定义方向','建立规则','形成场景'].map((x,ci)=>`<i class="${ri===1&&ci===1?'hot':''}">${x}</i>`)]).join('')}</div>`;
+    if (role === 'process-architecture') return `<div class="process">${['问题','判断','规则','资产','交付'].map(x=>`<div>${x}</div>`).join('')}</div>`;
+    if (role === 'roadmap') return `<div class="roadmap">${['定义','试点','规模化'].map((x,n)=>`<div><i>0${n+1}</i><b>${x}</b><span>${['明确语言与边界','验证模板与协作','形成组织资产'][n]}</span></div>`).join('')}</div>`;
+    if (role === 'visual-synthesis') return `<div class="rings"><i></i><i></i><i></i><i></i><b>统一的判断<br>可复用的表达<br>持续的增长</b></div>`;
+    if (role === 'hero-cover') return `<div class="photo" style="background-image:linear-gradient(90deg,#102a2866,#102a2811),url('${executiveEditorialHeroPhotoDataUri()}')"></div><div class="hero-shape">${executiveHeroVisualSvg()}</div><p class="takeaway">${esc(spec.designCompiler!.pages[i]!.takeaway)}</p>`;
+    if (role === 'narrative-opening' || role === 'narrative-core-claim') return `<div class="prose"><p>${esc(slide.editorialText?.body ?? '当判断被共同理解，视觉不再是最后一步的装饰，而是让团队把注意力放回真正重要的问题。')}</p><q>${esc(slide.editorialText?.pullQuote ?? '“经验必须能够被下一次调用。”')}</q></div>`;
+    if (role === 'closing') return `<div class="next">NEXT<br>MOVE</div><p class="takeaway">从一个清晰的问题开始。</p>`;
+    return '';
+  };
+  const slides = spec.slides.map((slide, i) => { const role = roles[i]!; return `<section class="slide ${dark.has(role)?'dark':'light'} role-${role}" data-style="executive-editorial" data-role="${role}" data-wireframe="${esc(spec.designCompiler!.pages[i]!.wireframe.id)}"><em>${esc(role.replaceAll('-', ' / ').toUpperCase())}</em><small>${String(i+1).padStart(2,'0')} / 10</small><h1>${esc(slide.title)}</h1><h2>${esc(slide.subtitle ?? '')}</h2>${copy(role,slide,i)}<footer>TL / EDITORIAL</footer></section>`; }).join('');
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${esc(spec.title)} - V2-B review</title><style>:root{--ink:#${t.ink};--paper:#${t.paper};--moss:#${t.moss};--lime:#${t.lime};--coral:#${t.coral};--mist:#${t.mist};--line:#${t.line}}*{box-sizing:border-box}body{margin:0;background:#dce3dd;font-family:"Microsoft YaHei",Arial,sans-serif}main{display:grid;gap:22px;max-width:1280px;margin:auto;padding:22px}.slide{position:relative;aspect-ratio:16/9;overflow:hidden;padding:5.5%;box-shadow:0 18px 46px #102a2840}.dark{background:var(--ink);color:var(--paper)}.light{background:var(--paper);color:var(--ink)}em,small,footer{position:absolute;font-size:10px;letter-spacing:.14em;font-style:normal;font-weight:800}em{top:7%;left:5.5%;color:var(--coral)}.dark em{color:var(--lime)}small{top:7%;right:5.5%;color:var(--mist)}.light small{color:var(--moss)}footer{left:5.5%;bottom:5%;color:var(--mist)}.light footer{color:var(--moss)}h1{position:relative;margin:8% 0 1%;width:76%;font-size:clamp(28px,4vw,64px);line-height:1.12;letter-spacing:-.06em}h2{position:relative;margin:0;font-size:14px;font-weight:400;color:var(--mist)}.light h2{color:var(--moss)}.takeaway{position:absolute;left:5.5%;bottom:18%;width:43%;font-size:20px;font-weight:800;line-height:1.45}.photo{position:absolute;right:0;top:0;width:35%;height:100%;background-size:cover;background-position:center}.hero-shape{position:absolute;right:6%;top:18%;width:22%;height:68%}.metric{position:absolute;left:6%;top:43%;font-size:80px;font-weight:900;color:var(--moss)}.chain{position:absolute;left:34%;top:43%;width:54%}.chain div{display:grid;grid-template-columns:46px 120px 1fr;padding:12px 0;border-bottom:1px solid #9db7aa80}.chain b{color:var(--coral)}.chain span{color:var(--moss)}.compare{position:absolute;left:9%;top:39%;width:78%;display:grid;grid-template-columns:1fr 2px 1fr;gap:7%;font-size:19px}.compare i{background:var(--lime)}.compare b{font-size:22px;color:var(--lime)}.compare p{border-bottom:1px solid #dde7dd66;padding-bottom:9px}.matrix{position:absolute;left:16%;top:38%;width:68%;display:grid;grid-template-columns:1.1fr repeat(3,1fr);gap:8px;font-size:12px}.matrix b{padding:9px;text-align:center;color:var(--lime)}.matrix i{padding:16px 10px;background:#2c6758;border:1px solid #75a18e;font-style:normal}.matrix i.hot{background:var(--lime);color:var(--ink);font-weight:800}.process{position:absolute;left:9%;top:48%;width:82%;display:flex;justify-content:space-between;align-items:center}.process div{width:17%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line);font-weight:800}.process div:not(:last-child)::after{content:'→';position:absolute;margin-left:17%;color:var(--coral);font-size:24px}.roadmap{position:absolute;left:10%;top:48%;width:78%;display:flex;justify-content:space-between;border-top:2px solid var(--lime)}.roadmap div{position:relative;padding-top:34px;width:27%}.roadmap i{position:absolute;top:-15px;left:0;width:30px;height:30px;border-radius:50%;background:var(--lime);color:var(--ink);display:grid;place-items:center;font-size:9px;font-style:normal;font-weight:800}.roadmap b{display:block;font-size:21px}.roadmap span{display:block;margin-top:14px;color:var(--mist)}.rings{position:absolute;right:23%;top:29%;width:260px;height:260px}.rings i{position:absolute;border-radius:50%;border:2px solid var(--moss);inset:0}.rings i:nth-child(2){inset:17px;border-color:var(--coral)}.rings i:nth-child(3){inset:34px;border-color:var(--line)}.rings i:nth-child(4){inset:51px;border-color:var(--lime)}.rings b{position:absolute;inset:75px 0;text-align:center;line-height:1.5}.prose{position:absolute;left:6%;top:47%;width:80%;display:grid;grid-template-columns:1.4fr 1fr;gap:14%;font-size:18px;line-height:1.55}.prose q{color:var(--lime);font-size:25px;font-weight:800;align-self:center}.next{position:absolute;right:12%;top:34%;width:180px;height:180px;background:var(--lime);display:grid;place-items:center;text-align:center;font-size:28px;font-weight:900;color:var(--ink)}@media(max-width:720px){main{padding:0;gap:8px}.slide{box-shadow:none}.chain{font-size:10px}.compare{font-size:12px}.metric{font-size:46px}}</style></head><body><main>${slides}</main></body></html>`;
 }
 
 function renderExecutiveEditorialPreview(spec: SlideSpec): string {

@@ -128,7 +128,17 @@ export interface SlideSpec {
 }
 
 export type DesignStyleId = 'executive-editorial';
-export type DesignPageRole = 'hero-cover' | 'data-evidence' | 'capability-matrix' | 'narrative-core-claim';
+export type DesignPageRole =
+  | 'hero-cover'
+  | 'narrative-opening'
+  | 'narrative-core-claim'
+  | 'data-evidence'
+  | 'comparison'
+  | 'capability-matrix'
+  | 'process-architecture'
+  | 'roadmap'
+  | 'visual-synthesis'
+  | 'closing';
 
 export interface DesignBrief {
   version: 'v2';
@@ -155,7 +165,7 @@ export interface Wireframe {
 
 export interface ArtDirection {
   styleId: DesignStyleId;
-  styleVersion: 'v2-a';
+  styleVersion: 'v2-a' | 'v2-b';
   tokenSet: 'executive-editorial-v1';
   motif: string;
   typeSystem: string;

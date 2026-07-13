@@ -8,6 +8,7 @@ import { EXECUTIVE_EDITORIAL_TOKENS, EXECUTIVE_EDITORIAL_VISUAL_CONTENT, isExecu
 import { executiveHeroVisualDataUri } from './executive-editorial-visual.js';
 import { executiveEditorialHeroPhotoDataUri } from './executive-editorial-asset.js';
 import { EXECUTIVE_EDITORIAL_GEOMETRY } from './executive-editorial-geometry.js';
+import { isExecutiveEditorialV2B } from './executive-editorial-v2b.js';
 import type { SlideSpec, SlideSpecSlide } from './types.js';
 
 const require = createRequire(import.meta.url);
@@ -97,6 +98,10 @@ function renderQualityFamily(pptx: any, page: any, spec: SlideSpec, slide: Slide
 
 function renderSlide(pptx: any, spec: SlideSpec, slide: SlideSpecSlide, index: number) {
   const page = pptx.addSlide();
+  if (isExecutiveEditorialV2B(spec)) {
+    renderExecutiveEditorialV2BSlide(pptx, page, spec, slide, index);
+    return;
+  }
   if (isExecutiveEditorial(spec)) {
     renderExecutiveEditorialSlide(pptx, page, spec, slide, index);
     return;
@@ -138,6 +143,69 @@ function renderSlide(pptx: any, spec: SlideSpec, slide: SlideSpecSlide, index: n
   if (layout === 'quote') return renderQuoteSlide(pptx, page, themedSpec, slide);
   if (layout === 'closing') return renderClosing(pptx, page, themedSpec, slide);
   return renderContentSlide(pptx, page, themedSpec, slide);
+}
+
+/** V2-B is intentionally native and role-specific. It shares text/shape data
+ * with the preview, while retaining V2-A as its isolated compatibility path. */
+function renderExecutiveEditorialV2BSlide(pptx: any, page: any, spec: SlideSpec, slide: SlideSpecSlide, index: number) {
+  const t = EXECUTIVE_EDITORIAL_TOKENS.palette;
+  const role = spec.designCompiler!.pages[index]!.role;
+  const dark = ['hero-cover', 'narrative-core-claim', 'comparison', 'capability-matrix', 'roadmap', 'closing'].includes(role);
+  const bg = dark ? (role === 'capability-matrix' ? t.moss : t.ink) : t.paper;
+  page.background = { color: bg };
+  page.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 13.333, h: 7.5, fill: { color: bg }, line: { color: bg, transparency: 100 } });
+  const fg = dark ? t.paper : t.ink;
+  const muted = dark ? t.mist : t.moss;
+  const accent = role === 'data-evidence' || role === 'visual-synthesis' ? t.coral : t.lime;
+  const number = `${String(index + 1).padStart(2, '0')} / 10`;
+  execText(page, role.replaceAll('-', ' / ').toUpperCase(), { x: .7, y: .62, w: 4.7, h: .14, fontSize: 7.2, bold: true, charSpacing: 1.4, color: accent });
+  execText(page, number, { x: 11.45, y: .62, w: 1.15, h: .14, fontSize: 7.2, bold: true, align: 'right', color: muted });
+  const titleSize = role === 'hero-cover' || role === 'closing' ? 35 : role === 'narrative-opening' || role === 'narrative-core-claim' ? 31 : 25;
+  execText(page, slide.title, { x: .7, y: 1.18, w: role === 'hero-cover' ? 7.25 : 9.65, h: role === 'hero-cover' ? 1.55 : .72, fontSize: titleSize, bold: true, color: fg, breakLine: false, valign: 'mid' });
+  execText(page, slide.subtitle ?? '', { x: .74, y: role === 'hero-cover' ? 3.1 : 2.02, w: 6.7, h: .26, fontSize: 10.5, color: muted });
+  if (role === 'hero-cover') {
+    const { photo, overlay, credit } = EXECUTIVE_EDITORIAL_GEOMETRY.hero;
+    page.addImage({ data: executiveEditorialHeroPhotoDataUri(), ...photo, sizing: { type: 'cover', w: photo.w, h: photo.h } });
+    page.addShape(pptx.ShapeType.rect, { ...photo, fill: { color: t.ink, transparency: 28 }, line: { color: t.ink, transparency: 100 } });
+    page.addImage({ data: executiveHeroVisualDataUri(), ...overlay, transparency: 8 });
+    execText(page, spec.designCompiler!.pages[index]!.takeaway, { x: .75, y: 4.3, w: 5.7, h: .65, fontSize: 15, bold: true, color: fg });
+    execText(page, EXECUTIVE_EDITORIAL_VISUAL_CONTENT.heroPhotoCredit, { ...credit, fontSize: 6.1, color: t.mist, align: 'center' });
+  } else if (role === 'narrative-opening' || role === 'narrative-core-claim') {
+    page.addShape(pptx.ShapeType.line, { x: .74, y: 3.05, w: 1.2, h: 0, line: { color: accent, width: 2 } });
+    const copy = slide.editorialText?.body ?? '当判断被共同理解，视觉不再是最后一步的装饰，而是让团队把注意力放回真正重要的问题。';
+    execText(page, copy, { x: .75, y: 3.65, w: 6.25, h: 1.2, fontSize: 16, color: fg, breakLine: false });
+    execText(page, slide.editorialText?.pullQuote ?? '“经验必须能够被下一次调用。”', { x: 8.0, y: 3.3, w: 3.7, h: 1.0, fontSize: 20, bold: true, italic: true, color: accent, breakLine: false });
+    execText(page, slide.editorialText?.marginalia ?? '叙事开场 / 从共识开始。', { x: 8.05, y: 5.35, w: 3.3, h: .42, fontSize: 8.8, color: muted });
+  } else if (role === 'data-evidence') {
+    execText(page, slide.metrics?.[0]?.value ?? '3.2×', { x: .75, y: 3.05, w: 2.7, h: .78, fontSize: 50, bold: true, color: t.moss });
+    execText(page, slide.metrics?.[0]?.label ?? '', { x: .78, y: 3.95, w: 2.5, h: .34, fontSize: 10.5, bold: true, color: t.ink });
+    ['统一判断', '沉淀规则', '复用组件', '形成系统'].forEach((label, i) => { const y = 3.2 + i * .63; page.addShape(pptx.ShapeType.line, { x: 4.35, y: y + .18, w: 6.7, h: 0, line: { color: i === 3 ? t.lime : t.line, width: i === 3 ? 2 : .7 } }); execText(page, `0${i + 1}`, { x: 4.35, y, w: .35, h: .15, fontSize: 7.4, bold: true, color: t.coral }); execText(page, label, { x: 4.95, y: y - .02, w: 1.35, h: .18, fontSize: 10.5, bold: true, color: t.ink }); execText(page, ['同一语言理解取舍', '经验成为可调用规则', '模块减少重复决策', '效率沉淀为壁垒'][i]!, { x: 6.8, y: y - .02, w: 3.8, h: .18, fontSize: 9.2, color: t.moss }); });
+  } else if (role === 'comparison') {
+    const left = ['经验在个人', '每次重新判断', '交付不可预测']; const right = ['规则进入团队', '组件可被调用', '质量可被审阅'];
+    page.addShape(pptx.ShapeType.line, { x: 6.65, y: 2.75, w: 0, h: 3.15, line: { color: t.lime, width: 1.25 } });
+    execText(page, '一次性制作', { x: 1.05, y: 2.75, w: 3.6, h: .3, fontSize: 17, bold: true, color: t.mist }); execText(page, '可复用系统', { x: 7.3, y: 2.75, w: 3.6, h: .3, fontSize: 17, bold: true, color: t.lime });
+    left.forEach((item, i) => execText(page, item, { x: 1.05, y: 3.45 + i * .65, w: 4.2, h: .25, fontSize: 15, color: t.paper })); right.forEach((item, i) => execText(page, item, { x: 7.3, y: 3.45 + i * .65, w: 4.2, h: .25, fontSize: 15, bold: true, color: t.paper }));
+  } else if (role === 'capability-matrix') {
+    const columns = ['品牌策略', '网格工程', '场景适配']; const rows = ['洞察判断', '规范自动化', '效果归因'];
+    columns.forEach((label, c) => execText(page, label, { x: 4 + c * 2.45, y: 2.45, w: 2.1, h: .18, fontSize: 9.5, bold: true, align: 'center', color: t.lime }));
+    rows.forEach((label, r) => { execText(page, label, { x: 1.35, y: 3 + r * .82, w: 1.8, h: .18, fontSize: 9.5, bold: true, align: 'right', color: t.paper }); columns.forEach((_, c) => { const hi = r === 1 && c === 1; page.addShape(pptx.ShapeType.rect, { x: 4 + c * 2.45, y: 2.85 + r * .82, w: 2.2, h: .65, fill: { color: hi ? t.lime : '2C6758' }, line: { color: hi ? t.lime : '75A18E', width: .6 } }); execText(page, ['定义方向','建立规则','形成场景','同步语言','系统交付','快速适配','验证认知','度量效率','沉淀资产'][r * 3 + c]!, { x: 4.17 + c * 2.45, y: 3.08 + r * .82, w: 1.85, h: .16, fontSize: 8.8, bold: hi, color: hi ? t.ink : t.paper }); }); });
+  } else if (role === 'process-architecture') {
+    const steps = ['问题', '判断', '规则', '资产', '交付']; steps.forEach((step, i) => { const x = .95 + i * 2.38; if (i) page.addShape(pptx.ShapeType.line, { x: x - .52, y: 4.1, w: .5, h: 0, line: { color: t.coral, width: 1.5, beginArrowType: 'none', endArrowType: 'triangle' } }); page.addShape(pptx.ShapeType.ellipse, { x, y: 3.45, w: 1.25, h: 1.25, fill: { color: i === 2 ? t.lime : 'FCFBF7' }, line: { color: i === 2 ? t.lime : t.line, width: .8 } }); execText(page, step, { x: x + .12, y: 3.9, w: 1.0, h: .2, fontSize: 11, bold: true, align: 'center', color: i === 2 ? t.ink : t.moss }); });
+  } else if (role === 'roadmap') {
+    const phases = ['定义', '试点', '规模化']; page.addShape(pptx.ShapeType.line, { x: 1.15, y: 4.35, w: 10.7, h: 0, line: { color: t.lime, width: 1.25 } }); phases.forEach((phase, i) => { const x = 1.45 + i * 3.75; page.addShape(pptx.ShapeType.ellipse, { x, y: 4.05, w: .6, h: .6, fill: { color: t.lime }, line: { color: t.lime } }); execText(page, `0${i + 1}`, { x: x + .1, y: 4.23, w: .4, h: .12, fontSize: 7, bold: true, align: 'center', color: t.ink }); execText(page, phase, { x: x - .05, y: 3.25, w: 2.2, h: .25, fontSize: 17, bold: true, color: t.paper }); execText(page, ['明确语言与边界', '验证模板与协作', '形成组织资产'][i]!, { x: x - .05, y: 4.95, w: 2.35, h: .35, fontSize: 10, color: t.mist }); });
+  } else if (role === 'visual-synthesis') {
+    // PptxGenJS arcs otherwise receive PowerPoint's opaque default fill,
+    // which can cover the light canvas. Explicit transparent fill keeps this
+    // role an abstract line composition in both renderers.
+    [0,1,2,3,4].forEach((i) => page.addShape(pptx.ShapeType.arc, { x: 5.15 + i * .25, y: 2.15 + i * .22, w: 3.2 - i * .2, h: 3.2 - i * .2, fill: { color: t.paper, transparency: 100 }, line: { color: i === 4 ? t.coral : t.moss, transparency: 12 + i * 12, width: 1.1 } }));
+    execText(page, '统一的判断\n可复用的表达\n持续的增长', { x: 5.5, y: 3.15, w: 2.4, h: 1.0, fontSize: 17, bold: true, align: 'center', color: t.ink, valign: 'mid' });
+  } else if (role === 'closing') {
+    page.addShape(pptx.ShapeType.line, { x: .75, y: 3.25, w: 2.1, h: 0, line: { color: t.lime, width: 2 } });
+    execText(page, '从一个清晰的问题开始。', { x: .75, y: 4.15, w: 6.4, h: .42, fontSize: 20, bold: true, color: t.lime });
+    page.addShape(pptx.ShapeType.rect, { x: 9.1, y: 2.45, w: 2.7, h: 2.7, fill: { color: t.lime, transparency: 8 }, line: { color: t.lime, transparency: 100 } });
+    execText(page, 'NEXT\nMOVE', { x: 9.45, y: 3.35, w: 2.0, h: .5, fontSize: 21, bold: true, align: 'center', color: t.ink });
+  }
+  execText(page, 'TL / EDITORIAL', { x: .7, y: 7.0, w: 2.0, h: .12, fontSize: 6.8, bold: true, charSpacing: 1.3, color: muted });
 }
 
 function execText(page: any, text: string, options: Record<string, unknown>) {

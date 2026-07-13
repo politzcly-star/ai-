@@ -5,6 +5,7 @@ import { renderPptx } from '../src/ai/ppt/pptx-renderer.js';
 import { renderPreview } from '../src/ai/ppt/preview.js';
 import { executiveHeroVisualDataUri, executiveHeroVisualSvg, sanitizeExecutiveEditorialSvg } from '../src/ai/ppt/executive-editorial-visual.js';
 import { EXECUTIVE_EDITORIAL_GEOMETRY, executiveEvidencePoints, executiveEvidenceStageLabelRect, executiveEvidenceValueLabelRect } from '../src/ai/ppt/executive-editorial-geometry.js';
+import { createExecutiveEditorialV2BPlan, createExecutiveEditorialV2BSpec, EXECUTIVE_EDITORIAL_V2B_ROLES, isExecutiveEditorialV2B } from '../src/ai/ppt/executive-editorial-v2b.js';
 
 describe('PPT Design Compiler V2-A Executive Editorial proof', () => {
   it('freezes a versioned offline four-page plan with a real role, wireframe, and asset boundary for every page', () => {
@@ -171,5 +172,51 @@ describe('PPT Design Compiler V2-A Executive Editorial proof', () => {
     const svgMedia = Object.keys(zip.files).filter((name) => /^ppt\/media\/image-\d+-\d+\.svg$/i.test(name));
     expect(svgMedia).toHaveLength(1);
     expect(await zip.file(svgMedia[0]!)!.async('string')).toContain('viewBox="0 0 400 560"');
+  });
+});
+
+describe('PPT Design Compiler V2-B Executive Editorial ten-page slice', () => {
+  it('freezes the exact ordered role set and an offline deterministic variation set', () => {
+    const plan = createExecutiveEditorialV2BPlan();
+    const baseline = createExecutiveEditorialV2BSpec();
+    const alternate = createExecutiveEditorialV2BSpec('alternate');
+    expect(plan.pages.map((page) => page.role)).toEqual(EXECUTIVE_EDITORIAL_V2B_ROLES);
+    expect(plan.narrative.rhythm.map((item) => item.role)).toEqual(EXECUTIVE_EDITORIAL_V2B_ROLES);
+    expect(isExecutiveEditorialV2B(baseline)).toBe(true);
+    expect(isExecutiveEditorialV2B(alternate)).toBe(true);
+    expect(baseline.slides.map((slide) => slide.title)).not.toEqual(alternate.slides.map((slide) => slide.title));
+    expect(plan.pages.every((page) => page.assetRequest.externalFetch === false)).toBe(true);
+    expect(new Set(baseline.slides.map((slide) => `${slide.title}|${slide.subtitle ?? ''}`)).size).toBe(10);
+  });
+
+  it('renders ten distinct shared-role preview pages and ten native PPTX slides', async () => {
+    const spec = createExecutiveEditorialV2BSpec();
+    const preview = renderPreview(spec);
+    expect([...preview.matchAll(/data-role="([^"]+)"/g)].map((match) => match[1])).toEqual(EXECUTIVE_EDITORIAL_V2B_ROLES);
+    expect(preview).toContain('class="compare"');
+    expect(preview).toContain('class="matrix"');
+    expect(preview).toContain('class="process"');
+    expect(preview).toContain('class="roadmap"');
+    expect(preview).toContain('class="rings"');
+    const pptx = await renderPptx(spec);
+    const zip = await JSZip.loadAsync(pptx);
+    expect(Object.keys(zip.files).filter((name) => /^ppt\/slides\/slide\d+\.xml$/i.test(name))).toHaveLength(10);
+    const allXml = await Promise.all(Array.from({ length: 10 }, (_, i) => zip.file(`ppt/slides/slide${i + 1}.xml`)!.async('string')));
+    spec.slides.forEach((slide, index) => expect(allXml[index]).toContain(slide.title));
+    expect(allXml[0]).toContain('Photo: Sonny Sixteen / Pexels');
+    expect(allXml[5]).toContain('定义方向');
+  });
+
+  it('falls back to legacy for malformed, duplicate, or unsupported V2-B plans', () => {
+    const malformed = createExecutiveEditorialV2BSpec();
+    malformed.designCompiler!.pages[0]!.role = 'roadmap';
+    expect(isExecutiveEditorialV2B(malformed)).toBe(false);
+    const duplicate = createExecutiveEditorialV2BSpec();
+    duplicate.slides[1]!.title = duplicate.slides[0]!.title;
+    expect(isExecutiveEditorialV2B(duplicate)).toBe(false);
+    const unsupported = createExecutiveEditorialV2BSpec();
+    unsupported.designCompiler!.pages.pop();
+    expect(isExecutiveEditorialV2B(unsupported)).toBe(false);
+    expect(renderPreview(malformed)).toContain('data-q1-plan=');
   });
 });

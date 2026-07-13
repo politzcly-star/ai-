@@ -15,8 +15,8 @@ $output = [IO.Path]::GetFullPath($OutputDirectory)
 $rootPrefix = $artifactRoot.TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
 if (!$output.StartsWith($rootPrefix, [StringComparison]::OrdinalIgnoreCase) -or $output -eq $artifactRoot) { throw 'OutputDirectory must be a controlled child of evals/ppt-agent/.artifacts.' }
 $relative = $output.Substring($rootPrefix.Length).Replace('\', '/')
-if ($relative -notmatch '^v2-a/office-png(?:-[a-z0-9-]+)?$') { throw 'OutputDirectory must be the controlled V2-A office-png directory or a named rerun child.' }
-foreach ($ancestor in @($artifactRoot, (Join-Path $artifactRoot 'v2-a'))) {
+if ($relative -notmatch '^v2-(?:a|b(?:-r1)?)/office-png(?:-[a-z0-9-]+)?$') { throw 'OutputDirectory must be a controlled V2-A or V2-B office-png directory.' }
+foreach ($ancestor in @($artifactRoot, (Split-Path -Parent $output))) {
   if ((Test-Path -LiteralPath $ancestor) -and ((Get-Item -LiteralPath $ancestor -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Reparse-point evidence paths are not permitted.' }
 }
 if (Test-Path -LiteralPath $output) {
