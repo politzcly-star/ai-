@@ -220,6 +220,10 @@ The Human authorizes manually selected local **development fixtures** from free 
 
 V3 is S4: Terra implementation -> focused checks -> browser/PPTX/local Office evidence -> Luna read-only review -> Human Gate. The Human evaluates the six proof pages as a group against the blogger/V2-B minimum: each page must feel purpose-composed rather than template-swapped; text must remain readable; text-display pages must have an integrated visual anchor; and no page may look materially weaker than V2-B showcase pages. A Human pass advances to ten-page expansion; feedback triggers a bounded V3 repair. No visual pass may be claimed from automated or engineering evidence.
 
+### V3 Human Gate close — 2026-07-13
+
+The Human has passed the frozen six-page V3 visual proof pack. This accepts the direction for the three text and three text-display compositions, with V2-B showcase output preserved as the visual baseline. It authorizes neither an automatic ten-page rollout nor any excluded boundary: real prompt/content planning, production provider calls, external runtime assets, final font licensing, database changes, WPS/cross-machine claim, push, deployment, or restart each remain separate decisions.
+
 ### Scope and exclusions
 
 Allowed changes are the PPT planner/renderers/types, focused tests/evidence scripts, fixture-local assets/manifests, this Packet, and matching V3 Gate Report. No production deployment/restart, push, database change, provider call, secrets/config access, real-user data, external runtime fetch, broad asset library, final font decision, RAG, model training, multi-agent feature, or full ten-page redesign is included. WPS/cross-machine pixel equivalence remains a later boundary.
