@@ -41,14 +41,17 @@ export async function captureV2AEvidence() {
     }
   } finally { rmSync(profile, { recursive: true, force: true }); }
   const assetManifest = JSON.parse(readFileSync(assetManifestFile, 'utf8'));
+  const roles = spec.designCompiler!.pages.map((page) => page.role);
+  if (roles.join(',') !== 'hero-cover,data-evidence,capability-matrix,narrative-core-claim') throw new Error('V2-A role order is not the frozen four-page evidence contract.');
+  if (pngs.length !== 4) throw new Error(`Expected four role-specific preview PNGs, got ${pngs.length}.`);
   const manifest = {
-    style: 'executive-editorial', capturedAt: new Date().toISOString(), roles: spec.designCompiler!.pages.map((page) => page.role),
+    style: 'executive-editorial', capturedAt: new Date().toISOString(), roles,
     renderer: { pptx: 'native-pptx-shapes-text-plus-disclosed-local-photo-plus-local-original-svg-overlay', preview: 'matching-role-specific-html-from-shared-role-geometry' },
     officeRenderer: { status: 'pending-local-powerpoint-export', claim: 'PPTX evidence awaits the controlled local PowerPoint COM export; it is not a visual-equivalence claim.' },
     assets: assetManifest.assets,
     renderedAssetRequests: spec.designCompiler!.pages.map((page) => ({ role: page.role, svgZones: page.wireframe.svgZones, assets: page.assetRequests.map((asset) => ({ kind: asset.kind, provenance: asset.provenance, subject: asset.subject, assetRef: asset.assetRef })) })),
     assetBoundary: 'One Pexels-licensed local JPEG fixture is declared by source, license, manifest path, and SHA-256. The hero also embeds one separately recorded local-original SVG overlay; remaining data/matrix geometry is native shapes. No external fetch occurs at capture time.',
-    files: { html: { name: path.basename(htmlFile), sha256: hash(htmlFile) }, pptx: { name: path.basename(pptxFile), sha256: hash(pptxFile), bytes: statSync(pptxFile).size, expectedSlideCount: 4 }, pngs }, temporaryProfileCleaned: !existsSync(profile),
+    files: { html: { name: path.basename(htmlFile), sha256: hash(htmlFile) }, pptx: { name: path.basename(pptxFile), sha256: hash(pptxFile), bytes: statSync(pptxFile).size, expectedSlideCount: 4 }, previewPngs: pngs.map((name, index) => ({ slide: index + 1, role: roles[index], name })) }, temporaryProfileCleaned: !existsSync(profile),
   };
   writeFileSync(path.join(output, 'manifest.json'), JSON.stringify(manifest, null, 2));
 }

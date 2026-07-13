@@ -10,7 +10,7 @@ The primary comparison bar is the supplied Behance reference set: Corporate Prof
 
 ## S-level and route
 
-S4 milestone delivery under the active Goal. Each milestone follows: Terra implementation -> project-native checks -> Luna independent read-only review -> root Gate Report. The first implementation milestone is V2-A, `Executive Editorial design contract and three-page proof`. The route must not advance from the three-page proof to the full ten-page vertical slice until the Human completes the frozen visual Gate.
+S4 milestone delivery under the active Goal. Each milestone follows: Terra implementation -> project-native checks -> Luna independent read-only review -> root Gate Report. The first implementation milestone is V2-A, `Executive Editorial design contract, three core proof pages, and one supplementary text page`. The route must not advance from the four-page evidence pack to the full ten-page vertical slice until the Human completes the frozen visual Gate for its three core pages.
 
 ## Frozen product contract
 
@@ -27,10 +27,10 @@ The Human's 2026-07-13 instruction that material supply follows the proposed leg
 
 ## Milestones and rollback points
 
-### V2-A — Executive Editorial contract and three-page proof
+### V2-A — Executive Editorial contract, three core proof pages, and one supplementary text page
 
 - Add the pure planning and art-direction contracts, an Executive Editorial token system, content-density / title-length constraints, page-role selection, and native/SVG capability boundary.
-- Build three original benchmark pages from one fixed prompt: a hero cover, a data/evidence page, and a matrix-or-architecture page. They must be visibly distinct, use no copied reference assets, and render through the actual PPT preview/PPTX path. Every SVG zone must be registered in the plan and evidence manifest; a licensed local photo and a local-original SVG are distinct asset classes.
+- Build the three original Gate A benchmark pages from one fixed prompt: a hero cover, a data/evidence page, and a matrix-or-architecture page. Add a fourth, supplementary native-text `narrative-core-claim` page that demonstrates prompt-derived prose without bullets, cards, charts, or image elements. The four pages must be visibly distinct, use no copied reference assets, and render through the actual PPT preview/PPTX path. Every SVG zone must be registered in the plan and evidence manifest; a licensed local photo and a local-original SVG are distinct asset classes.
 - Add deterministic fixtures, rendered PNG evidence, structural/safety checks, and a visual-review pack that contains no model/version labels.
 - **Human visual Gate A:** the Human marks all three pages `pass`, `close`, or `fail`. Any `fail` blocks V2-B; a `close` permits only the bounded repair described in the review result.
 - Rollback: keep V2 behind a versioned style/feature selection seam; legacy Q1 planning/rendering remains callable and tested.
@@ -97,4 +97,4 @@ Gate reports:
 
 ## V2-A Close amendment — 2026-07-13
 
-Human Gate A marked the cover and capability matrix acceptable, and returned a bounded `close` for the data/evidence page: remove its lower-left English template label, replace the uncomfortable right-side trend chart, and demonstrate a native editable text-first layout for future prompt-generated content. This amendment authorizes only that repair. The revised review pack retains the original three Gate A roles and adds one clearly marked supplementary native-text narrative/core-claim sample; the supplementary page is evidence for text-fill behavior, not a fourth Gate A scoring requirement and not an advance into V2-B.
+Human Gate A marked the cover and capability matrix acceptable, and returned a bounded `close` for the data/evidence page: remove its lower-left English template label, replace the uncomfortable right-side trend chart, and demonstrate a native editable text-first layout for future prompt-generated content. This amendment authorizes only that repair. V2-A evidence is four pages in one ordered proof pack: the original three core Gate A proof roles (`hero-cover`, `data-evidence`, `capability-matrix`) plus one clearly marked supplementary `narrative-core-claim` text page. The supplementary page is not a fourth Gate A scoring requirement and is not an advance into V2-B. It must be a text-led composition (thesis, supporting prose, pull quote, marginal annotation), not a bullet/card template.

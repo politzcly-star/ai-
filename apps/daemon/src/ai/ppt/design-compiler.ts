@@ -87,7 +87,7 @@ export function createExecutiveEditorialProofSpec(): SlideSpec {
       { type: 'cover', title: '视觉基建，让品牌被快速理解', subtitle: '淘龙设计工作室｜策略与表达的统一系统', bullets: ['为增长团队建立可复用的视觉表达能力'], visualIntent: plan.pages[0]!.takeaway },
       { type: 'chart', title: '视觉投入正从成本项转向增长杠杆', subtitle: '示例数据：用于验证信息表达，不构成事实主张', metrics: [{ value: '3.2×', label: '可复用资产的交付效率', note: 'illustrative benchmark' }], chart: { title: '团队采用统一系统后的交付效率', labels: ['起点', '规范', '组件', '系统'], values: [32, 47, 68, 84] }, bullets: ['统一规则减少重复沟通，使设计产出成为可持续资产'], visualIntent: plan.pages[1]!.takeaway },
       { type: 'matrix', title: '能力矩阵：三横三纵构筑视觉护城河', subtitle: '横向能力 × 纵向系统', visualIntent: plan.pages[2]!.takeaway },
-      { type: 'content', title: '先把判断说清楚，再让视觉放大它', subtitle: '纯文字叙事样板：所有内容均为原生可编辑文本', bullets: ['每一页只承担一个明确判断。', '证据先服务于阅读，再服务于装饰。', '留白让结论拥有被理解的空间。'], visualIntent: plan.pages[3]!.takeaway },
+      { type: 'content', title: '先把判断说清楚，再让视觉放大它', subtitle: '纯文字叙事样板：所有内容均为原生可编辑文本', visualIntent: plan.pages[3]!.takeaway, editorialText: { body: '当内容先把立场、证据与取舍说清楚，版式就不必用图标或卡片替代思考。它只需要组织阅读的节奏，让关键信息在合适的位置被看见。', pullQuote: '“不是把文字塞进模板，而是让文字决定版式的重心。”', marginalia: '注：适用于观点、策略、复盘、倡议与结论页；正文可由后续提示词分析结果直接填充。' } },
     ],
   };
 }
@@ -128,6 +128,8 @@ export function isExecutiveEditorial(spec: SlideSpec): boolean {
       ))
       && typeof slide?.title === 'string' && slide.title.trim().length > 0 && slide.title.trim().length <= maxTitle
       && (slide.subtitle == null || slide.subtitle.trim().length <= 42)
-      && (roles[index] === 'narrative-core-claim' ? (slide.bullets?.length ?? 0) === 3 : (slide.bullets?.length ?? 0) <= 1);
+      && (roles[index] === 'narrative-core-claim'
+        ? !slide.bullets?.length && Boolean(slide.editorialText?.body?.trim()) && Boolean(slide.editorialText?.pullQuote?.trim()) && Boolean(slide.editorialText?.marginalia?.trim())
+        : (slide.bullets?.length ?? 0) <= 1);
   });
 }

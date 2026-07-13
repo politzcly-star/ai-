@@ -214,17 +214,15 @@ function renderExecutiveEvidence(pptx: any, page: any, slide: SlideSpecSlide, in
 /** Supplementary V2-A close sample: no icon or chart, only editable native text. */
 function renderExecutiveNarrative(pptx: any, page: any, slide: SlideSpecSlide) {
   const t = EXECUTIVE_EDITORIAL_TOKENS.palette;
+  const copy = slide.editorialText!;
   execText(page, '叙事样板 / 纯文字页面', { x: .68, y: .68, w: 3.3, h: .14, fontSize: 7.2, bold: true, charSpacing: 1.55, color: t.lime });
   page.addShape(pptx.ShapeType.line, { x: .72, y: 1.2, w: 1.25, h: 0, line: { color: t.coral, width: 2 } });
   execText(page, slide.title, { x: .7, y: 1.58, w: 9.9, h: 1.05, fontSize: 33, bold: true, color: t.paper, breakLine: false, valign: 'mid' });
   execText(page, slide.subtitle ?? '', { x: .74, y: 2.9, w: 5.3, h: .2, fontSize: 10.5, color: t.mist });
-  execText(page, slide.visualIntent ?? '', { x: .76, y: 3.62, w: 7.18, h: .62, fontSize: 17.5, bold: true, color: t.paper, valign: 'mid' });
-  page.addShape(pptx.ShapeType.line, { x: 8.72, y: 3.48, w: 0, h: 2.18, line: { color: t.lime, transparency: 18, width: 1.1 } });
-  (slide.bullets ?? []).forEach((bullet, i) => {
-    const y = 3.65 + i * .7;
-    execText(page, `0${i + 1}`, { x: 9.16, y, w: .42, h: .15, fontSize: 7.1, bold: true, color: t.lime });
-    execText(page, bullet, { x: 9.75, y: y - .05, w: 2.6, h: .24, fontSize: 10.8, bold: true, color: t.paper });
-  });
+  execText(page, copy.body, { x: .76, y: 3.6, w: 6.65, h: 1.05, fontSize: 15.2, color: t.paper, breakLine: false, valign: 'mid' });
+  page.addShape(pptx.ShapeType.line, { x: 8.26, y: 3.35, w: 0, h: 2.4, line: { color: t.lime, transparency: 18, width: 1.1 } });
+  execText(page, copy.pullQuote, { x: 8.75, y: 3.58, w: 3.55, h: .85, fontSize: 19.5, bold: true, italic: true, color: t.lime, breakLine: false, valign: 'mid' });
+  execText(page, copy.marginalia, { x: 8.75, y: 5.25, w: 3.35, h: .55, fontSize: 8.7, color: t.mist, breakLine: false, valign: 'mid' });
   execText(page, 'TL / EDITORIAL', { x: .66, y: 7.02, w: 2.0, h: .12, fontSize: 6.8, bold: true, charSpacing: 1.4, color: t.mist });
   execText(page, '附页 / 文本样板', { x: 10.75, y: 7.0, w: 1.88, h: .15, fontSize: 7.2, bold: true, align: 'right', color: t.lime });
 }

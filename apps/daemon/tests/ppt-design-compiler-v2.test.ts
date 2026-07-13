@@ -7,7 +7,7 @@ import { executiveHeroVisualDataUri, executiveHeroVisualSvg, sanitizeExecutiveEd
 import { EXECUTIVE_EDITORIAL_GEOMETRY, executiveEvidencePoints, executiveEvidenceStageLabelRect, executiveEvidenceValueLabelRect } from '../src/ai/ppt/executive-editorial-geometry.js';
 
 describe('PPT Design Compiler V2-A Executive Editorial proof', () => {
-  it('freezes a versioned offline three-page plan with a real role, wireframe, and asset boundary for every page', () => {
+  it('freezes a versioned offline four-page plan with a real role, wireframe, and asset boundary for every page', () => {
     const plan = createExecutiveEditorialPlan();
     expect(plan.brief.version).toBe('v2');
     expect(plan.brief.contentPolicy).toBe('illustrative-benchmark');
@@ -28,7 +28,7 @@ describe('PPT Design Compiler V2-A Executive Editorial proof', () => {
     expect(EXECUTIVE_EDITORIAL_TOKENS.typography.display).toBe('Microsoft YaHei');
   });
 
-  it('keeps legacy selection available while rendering the three page proof through both actual output paths', async () => {
+  it('renders exactly four ordered Executive Editorial preview sections and four PPTX slides', async () => {
     const spec = createExecutiveEditorialProofSpec();
     expect(isExecutiveEditorial(spec)).toBe(true);
     const preview = renderPreview(spec);
@@ -37,12 +37,35 @@ describe('PPT Design Compiler V2-A Executive Editorial proof', () => {
     expect(preview).toContain('data-role="data-evidence"');
     expect(preview).toContain('data-role="capability-matrix"');
     expect(preview).toContain('data-role="narrative-core-claim"');
+    expect([...preview.matchAll(/data-role="([^"]+)"/g)].map((match) => match[1])).toEqual([
+      'hero-cover', 'data-evidence', 'capability-matrix', 'narrative-core-claim',
+    ]);
     expect(preview).not.toContain('data-q1-family=');
     expect(preview).not.toContain('TAKEAWAY');
     const pptx = await renderPptx(spec);
     expect(pptx.length).toBeGreaterThan(12_000);
     const zip = await JSZip.loadAsync(pptx);
     expect(Object.keys(zip.files).filter((name) => /^ppt\/slides\/slide\d+\.xml$/i.test(name))).toHaveLength(4);
+  });
+
+  it('renders the supplementary narrative as editable text, not a bullet/card/chart template', async () => {
+    const spec = createExecutiveEditorialProofSpec();
+    const text = spec.slides[3]!.editorialText!;
+    expect(spec.slides[3]!.bullets).toBeUndefined();
+    const preview = renderPreview(spec);
+    expect(preview).toContain(text.body);
+    expect(preview).toContain(text.pullQuote);
+    expect(preview).toContain(text.marginalia);
+    expect(preview).not.toContain('class="proofs"');
+    const pptx = await renderPptx(spec);
+    const zip = await JSZip.loadAsync(pptx);
+    const narrativeXml = await zip.file('ppt/slides/slide4.xml')!.async('string');
+    expect(narrativeXml).toContain(text.body);
+    expect(narrativeXml).toContain(text.pullQuote);
+    expect(narrativeXml).toContain(text.marginalia);
+    expect(narrativeXml).not.toContain('<a:buChar');
+    expect(narrativeXml).not.toContain('<a:blip');
+    expect(narrativeXml).not.toContain('<c:chart');
   });
 
   it('writes the local hero photo with a PowerPoint-safe source rectangle', async () => {

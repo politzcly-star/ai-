@@ -77,6 +77,13 @@ export interface SlideContentStrategy {
   takeaway: string;
 }
 
+/** Text-led editorial copy; deliberately distinct from a bullet list. */
+export interface EditorialTextSpec {
+  body: string;
+  pullQuote: string;
+  marginalia: string;
+}
+
 export interface SlideSpecSlide {
   type: SlideType;
   title: string;
@@ -86,6 +93,7 @@ export interface SlideSpecSlide {
   metrics?: MetricSpec[];
   speakerNotes?: string;
   visualIntent?: string;
+  editorialText?: EditorialTextSpec;
   contentStrategy?: SlideContentStrategy;
 }
 
