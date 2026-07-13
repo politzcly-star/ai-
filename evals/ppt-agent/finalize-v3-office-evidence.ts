@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-const root = path.dirname(fileURLToPath(import.meta.url)); const pack = path.join(root, '.artifacts', 'v3-visual-proof-pack-r2'); const office = process.argv[2] ? path.resolve(process.argv[2]) : '';
+const root = path.dirname(fileURLToPath(import.meta.url)); const pack = path.join(root, '.artifacts', 'v3-visual-proof-pack-r3'); const office = process.argv[2] ? path.resolve(process.argv[2]) : '';
 if (!office || !existsSync(office)) throw new Error('Pass the controlled local V3 Office PNG directory.');
 const manifestFile = path.join(pack, 'manifest.json'); const manifest = JSON.parse(readFileSync(manifestFile, 'utf8'));
 if (manifest.files?.pptx?.expectedSlideCount !== 6 || manifest.proofPages?.length !== 6) throw new Error('Captured V3 pack is not a six-page proof set.');

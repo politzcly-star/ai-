@@ -54,9 +54,10 @@ function photo(units: readonly EvidenceUnit[]): RenderNode[] {
     { id: 'photo-rule', kind: 'connector', rect: rect(.74, 3.0, 1.22, .035) },
     text('photo-claim', rect(.78, 3.4, 5.55, .64), units[0]!.claim, 24),
     text('photo-evidence', rect(.78, 4.38, 5.55, .46), units[0]!.evidence, 16),
-    box('photo-insight', rect(.78, 5.26, 5.55, .78), ['photo-insight-title', 'photo-insight-copy']),
-    text('photo-insight-title', rect(1.02, 5.47, 1.52, .22), units[1]!.claim, 16, ['photo-insight']),
-    text('photo-insight-copy', rect(2.78, 5.32, 3.08, .62), `${units[1]!.evidence} · ${units[1]!.action}`, 16, ['photo-insight']),
+    box('photo-insight', rect(.78, 5.18, 5.55, .92), ['photo-insight-title', 'photo-insight-copy']),
+    // Office's Chinese line breaking is stricter than the generic estimator.
+    text('photo-insight-title', rect(1.02, 5.38, 2.08, .52), units[1]!.claim, 16, ['photo-insight']),
+    text('photo-insight-copy', rect(3.36, 5.32, 2.22, .62), units[1]!.action, 16, ['photo-insight']),
   ];
 }
 
@@ -64,7 +65,7 @@ function data(units: readonly EvidenceUnit[]): RenderNode[] {
   const nodes: RenderNode[] = [
     box('data-number', rect(.78, 2.92, 2.72, 2.48), ['data-number-value', 'data-number-label'], 'focus'), text('data-number-value', rect(1.03, 3.4, 2.18, .6), units[0]!.claim, 35, ['data-number']), text('data-number-label', rect(1.03, 4.32, 2.18, .62), units[0]!.evidence, 16, ['data-number']),
     box('data-bars', rect(3.88, 2.92, 4.22, 2.48), ['data-bar-1', 'data-bar-2', 'data-bar-3', 'data-bar-4']),
-    box('data-action', rect(8.52, 2.92, 3.8, 2.48), ['data-action-claim', 'data-action-evidence', 'data-action-next'], 'focus'), text('data-action-claim', rect(8.83, 3.28, 3.18, .42), units[1]!.claim, 24, ['data-action']), text('data-action-evidence', rect(8.83, 4.0, 3.18, .36), units[1]!.evidence, 16, ['data-action']), text('data-action-next', rect(8.83, 4.68, 3.18, .22), units[2]!.action, 16, ['data-action']),
+    box('data-action', rect(8.52, 2.92, 3.8, 2.48), ['data-action-claim', 'data-action-evidence', 'data-action-next'], 'focus'), text('data-action-claim', rect(8.83, 3.28, 3.18, .42), units[1]!.claim, 24, ['data-action']), text('data-action-evidence', rect(8.83, 3.94, 3.18, .64), units[1]!.evidence, 16, ['data-action']), text('data-action-next', rect(8.83, 4.84, 3.18, .22), units[2]!.action, 16, ['data-action']),
     text('data-implication', rect(.8, 5.88, 11.5, .34), `${units[2]!.claim}：${units[2]!.evidence}`, 16),
   ];
   [1.12, 1.56, .82, 1.9].forEach((height, index) => nodes.push(box(`data-bar-${index + 1}`, rect(4.3 + index * .78, 5.0 - height, .45, height), [], index === 3 ? 'focus' : 'rect')));

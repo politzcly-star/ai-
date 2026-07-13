@@ -421,6 +421,14 @@ describe('PPT Design Compiler V3 visual proof pack', () => {
     expect(renderPreview(visible)).toContain('4.0×');
     const zip = await JSZip.loadAsync(await renderPptx(visible));
     expect(await zip.file('ppt/slides/slide5.xml')!.async('string')).toContain('4.0×');
+    // These narrow Chinese rails are explicitly regression-tested because
+    // local Office wraps CJK labels more conservatively than a browser.
+    const unsafePhotoLabel = createExecutiveEditorialV3Spec();
+    unsafePhotoLabel.designCompiler!.pages[3]!.evidenceUnits![1]!.claim = '\u8fd9\u662f\u4e00\u4e2a\u5fc5\u987b\u5728\u7167\u7247\u6d1e\u5bdf\u6807\u7b7e\u4e2d\u88ab\u62d2\u7edd\u7684\u8d85\u957f\u4e2d\u6587\u6807\u9898';
+    expect(isExecutiveEditorialV3(unsafePhotoLabel)).toBe(false);
+    const unsafeDataEvidence = createExecutiveEditorialV3Spec();
+    unsafeDataEvidence.designCompiler!.pages[4]!.evidenceUnits![1]!.evidence = '\u8fd9\u662f\u4e00\u4e2a\u5fc5\u987b\u5728\u6570\u636e\u53d9\u4e8b\u8bf4\u660e\u680f\u4e2d\u88ab\u62d2\u7edd\u7684\u8d85\u957f\u4e2d\u6587\u8bc1\u636e\u6587\u672c\uff0c\u4e0d\u80fd\u4f9d\u8d56\u7f29\u5c0f\u5b57\u4f53\u6216\u88c1\u5207\u6765\u4f2a\u88c5\u53ef\u7528';
+    expect(isExecutiveEditorialV3(unsafeDataEvidence)).toBe(false);
     for (const unsafe of ['这是一个故意非常非常非常长的中文论证文本，用于确认页面不会通过缩小字体或裁切文字伪装成可用页面。'.repeat(8), 'This deliberately overlong English proof sentence repeats enough words to overflow an exact node rectangle and must select the legacy renderer before it can collide with a visual anchor '.repeat(8)]) {
       const rejected = createExecutiveEditorialV3Spec();
       rejected.designCompiler!.pages[1]!.evidenceUnits![1]!.evidence = unsafe;
