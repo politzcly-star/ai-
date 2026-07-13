@@ -172,10 +172,36 @@ export interface Wireframe {
 
 export interface ArtDirection {
   styleId: DesignStyleId;
-  styleVersion: 'v2-a' | 'v2-b';
+  styleVersion: 'v2-a' | 'v2-b' | 'v2-b2';
   tokenSet: 'executive-editorial-v1';
   motif: string;
   typeSystem: string;
+}
+
+/**
+ * A future prompt analyser can populate this seam without owning rendering.
+ * V2-B2 ships only a deterministic, explicitly illustrative fixture.
+ */
+export interface ContentBrief {
+  source: 'deterministic-illustrative-fixture' | 'future-prompt-analyser';
+  topic: string;
+  audience: string;
+  decision: string;
+}
+
+export interface ArgumentMap {
+  claim: string;
+  evidence: string[];
+  action: string;
+}
+
+/** One page-level relationship, not a generic UI card. */
+export interface EvidenceUnit {
+  id: string;
+  claim: string;
+  evidence: string;
+  action: string;
+  visual: 'prose' | 'metric' | 'comparison' | 'matrix' | 'process' | 'roadmap' | 'synthesis';
 }
 
 export interface AssetRequest {
@@ -204,12 +230,16 @@ export interface PageIntent {
    * primary request for compatibility with the initial V2-A contract. */
   assetRequest: AssetRequest;
   assetRequests: AssetRequest[];
+  /** V2-B2 content-density contract. Cover and closing deliberately omit it. */
+  evidenceUnits?: EvidenceUnit[];
 }
 
 export interface DesignCompilerPlan {
   brief: DesignBrief;
   narrative: DeckNarrative;
   pages: PageIntent[];
+  contentBrief?: ContentBrief;
+  argumentMap?: ArgumentMap;
 }
 
 export interface PptAgentDelivery {

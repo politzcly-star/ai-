@@ -1,6 +1,25 @@
 # DESIGN-PPT-DESIGN-COMPILER-V2-B Gate Report
 
-Status: **CONDITIONAL GO — engineering evidence complete; Human visual Gate B pending.**
+Status: **NO-GO for original V2-B visual Gate; V2-B2 density-first repair in progress.**
+
+## Human structural close and V2-B2 replacement contract
+
+The Human rejected the original V2-B evidence as structurally too sparse: cover and closing direction were acceptable, but the middle pages did not carry enough related information, and the process/synthesis pages were decorative rather than decision-supporting. This report must not present V2-B as visually passed.
+
+V2-B2 keeps the palette, ten-role order, local-only asset boundary, and editable native rendering. It requires slides 2–9 to expose two or three claim/evidence/action units; role 7 becomes an input → decision gate → rule/component → output/delivery chain; role 9 becomes definition → reusable assets → organisational result/measure. It adds typed deterministic-fixture ContentBrief/ArgumentMap/EvidenceUnit seams and strict role-safe-zone validation. Minimum type is title 35pt, section/subhead 24pt, body 16pt; text is rejected/reflowed rather than shrink-to-fit, and text/node/connector overlap is a hard failure.
+
+New V2-B2 browser/PPTX/Office proof must use a new additive evidence directory. No Gate result is available until its focused tests, build, capture, Office inspection, independent review, and Human visual review are complete.
+
+### V2-B2 local implementation evidence
+
+- New retained evidence: `evals/ppt-agent/.artifacts/v2-b2-r2/` (the preceding `v2-b2-r1/` pack is retained because it exposed a page-number text-box clipping defect; it was not deleted or treated as final).
+- Focused V2 test: `corepack pnpm@10.33.2 exec vitest run -c vitest.config.ts tests/ppt-design-compiler-v2.test.ts` — PASS, 19/19. It includes per-role 2–3 unit checks, deterministic-fixture seam checks, and deliberately long Chinese/English input fallback checks.
+- `corepack pnpm@10.33.2 --filter @taolong/daemon build` — PASS.
+- `node --import tsx evals/ppt-agent/capture-v2-b2-evidence.ts` — PASS, ten browser PNGs and one ten-slide native PPTX.
+- Hidden read-only PowerPoint COM export plus `finalize-v2-b2-office-evidence.ts` — PASS, 10/10 PNGs at 1920×1080, cleanup true. Visual inspection specifically confirmed that roles 7 and 9 show the required dense structures without observed text/node/connector overlap; the r2 re-export fixes the r1 page-number clipping.
+- `git diff --check` — PASS. A root-directory attempt to invoke package-local Vitest was skipped as an invalid command location; the same focused test was rerun and passed from `apps/daemon`.
+
+Residual risk remains: the conservative text-fit estimator is an admission guard, not a font-rasterization proof for every Office/WPS machine; Office evidence is local renderability, not cross-machine pixel equivalence. Independent read-only review and Human Gate B2 remain required.
 
 ## Post-review repair (V2-B admission guard)
 

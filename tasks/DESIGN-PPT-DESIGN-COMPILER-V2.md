@@ -106,3 +106,15 @@ Human Gate A is **PASS**. V2-B now has a local, offline ten-page baseline in the
 The V2-B rendering seam remains opt-in through a versioned plan. Admission validates every render-input string in `SlideSpec` and `DesignCompilerPlan` (including PageIntent, Wireframe, ArtDirection, and AssetRequest), rejects malformed, duplicate, unsupported, debug/placeholder-labelled plans, and rejects three consecutive equal `(visualFamily, structureSignature)` compositions. Any rejected plan falls back to the legacy renderer in both browser preview and PPTX generation. The fixed ten-role signature contract is: photo-overlay cover; two distinct editorial-prose structures; metric/evidence chain; two-column comparison; 3×3 matrix; node flow; stage axis; concentric synthesis; and next-move closing.
 
 The bounded asset policy remains unchanged: cover only reuses the already recorded V2-A local Pexels fixture; every other V2-B visual is native original shape geometry. The V2-B R1 evidence pack is additive and never overwrites the first local capture.
+
+## V2-B2 density-first amendment — 2026-07-13
+
+Human Gate B is **STRUCTURAL CLOSE**, not a pass. The palette and cover/closing direction may remain, but the ten-page deck is not accepted when middle pages are decorative, sparse, or use a large icon/diagram in place of an argument. This amendment replaces the pending V2-B Gate with V2-B2; it does not claim the original V2-B passed.
+
+- Slides 2–9 must each contain two or three semantically related information units. Each unit explicitly connects a claim, supporting evidence, and an action/decision; it is not a generic dashboard card. Cover and closing may remain deliberately minimal.
+- Role 7 is `input → decision gate → rule/component → output/delivery`; every stage states its input/evidence and output/decision. Role 9 is a three-layer synthesis: shared-language definition, reusable assets, and organisational result/measure.
+- Retain the exact ten-role order and offline/no-network asset boundary. Other than the already recorded cover fixture, use native editable shapes/text and original diagrams only; do not add licensed or unlicensed assets.
+- Add typed `ContentBrief`, `ArgumentMap`, and `EvidenceUnit` seams. Current copy must stay labelled a deterministic illustrative fixture; this work neither implements nor claims a provider, RAG, production prompt analysis, or factual content generation.
+- Hard layout safety is acceptance-critical: centralized tokens title >=35pt, section/subhead >=24pt, body >=16pt; no shrink-to-fit. Text is reflowed/rejected before overflow; all elements stay on canvas; text cannot intersect node/icon/connector safety zones; each role records safe zones. Long Chinese and English inputs must demonstrate legacy fallback instead of clipping.
+
+V2-B2 evidence must be written to a new additive local directory. The human reviews the re-rendered ten pages; no visual-Gate pass may be claimed before that review.

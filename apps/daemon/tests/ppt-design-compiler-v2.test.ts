@@ -199,7 +199,7 @@ describe('PPT Design Compiler V2-B Executive Editorial ten-page slice', () => {
     expect(preview).toContain('class="matrix"');
     expect(preview).toContain('class="process"');
     expect(preview).toContain('class="roadmap"');
-    expect(preview).toContain('class="rings"');
+    expect(preview).toContain('class="synthesis"');
     const pptx = await renderPptx(spec);
     const zip = await JSZip.loadAsync(pptx);
     expect(Object.keys(zip.files).filter((name) => /^ppt\/slides\/slide\d+\.xml$/i.test(name))).toHaveLength(10);
@@ -280,5 +280,22 @@ describe('PPT Design Compiler V2-B Executive Editorial ten-page slice', () => {
     (malformedPage.designCompiler!.pages as any)[4] = {};
     expect(() => isExecutiveEditorialV2B(malformedPage)).not.toThrow();
     expect(isExecutiveEditorialV2B(malformedPage)).toBe(false);
+  });
+
+  it('requires two or three evidence units for every non-minimal V2-B2 role and falls back before long text can overflow', () => {
+    const spec = createExecutiveEditorialV2BSpec();
+    expect(spec.designCompiler!.contentBrief?.source).toBe('deterministic-illustrative-fixture');
+    expect(spec.designCompiler!.argumentMap?.evidence).toHaveLength(3);
+    expect(spec.designCompiler!.pages.slice(1, 9).every((page) => (page.evidenceUnits?.length ?? 0) >= 2 && (page.evidenceUnits?.length ?? 0) <= 3)).toBe(true);
+    const tooLongChinese = createExecutiveEditorialV2BSpec();
+    tooLongChinese.slides[6]!.title = '这是一个故意非常非常长的中文流程标题，用于证明布局系统不会通过缩小字体或让文字覆盖流程节点与连接线来伪装成可用页面，而是必须在渲染前回退到旧版安全路径';
+    expect(isExecutiveEditorialV2B(tooLongChinese)).toBe(false);
+    expect(renderPreview(tooLongChinese)).toContain('data-q1-plan=');
+    const tooLongEnglish = createExecutiveEditorialV2BSpec();
+    tooLongEnglish.designCompiler!.pages[8]!.evidenceUnits![0]!.evidence = 'This deliberately overlong evidence sentence repeats enough words to exceed the recorded safe zone and prove the planner rejects it before a text box can collide with a diagram, connector, or page edge '.repeat(4);
+    expect(isExecutiveEditorialV2B(tooLongEnglish)).toBe(false);
+    const missingUnits = createExecutiveEditorialV2BSpec();
+    missingUnits.designCompiler!.pages[6]!.evidenceUnits = [{ id: 'only', claim: 'x', evidence: 'y', action: 'z', visual: 'process' }];
+    expect(isExecutiveEditorialV2B(missingUnits)).toBe(false);
   });
 });

@@ -1,6 +1,7 @@
 import { templatePackFor } from './catalog.js';
 import { EXECUTIVE_EDITORIAL_TOKENS } from './design-compiler.js';
-import type { ArtDirection, DesignCompilerPlan, DesignPageRole, PageIntent, SlideSpec } from './types.js';
+import { hasSafeV2B2Layout } from './executive-editorial-v2b2-layout.js';
+import type { ArtDirection, DesignCompilerPlan, DesignPageRole, EvidenceUnit, PageIntent, SlideSpec } from './types.js';
 
 export const EXECUTIVE_EDITORIAL_V2B_ROLES: readonly DesignPageRole[] = [
   'hero-cover', 'narrative-opening', 'narrative-core-claim', 'data-evidence', 'comparison',
@@ -16,18 +17,61 @@ export const EXECUTIVE_EDITORIAL_V2B_ROLES: readonly DesignPageRole[] = [
  */
 export const EXECUTIVE_EDITORIAL_V2B_VISUAL_SIGNATURES: Readonly<Record<DesignPageRole, Readonly<{ visualFamily: string; structureSignature: string }>>> = {
   'hero-cover': { visualFamily: 'photo-editorial', structureSignature: 'photo-overlay-title' },
-  'narrative-opening': { visualFamily: 'editorial-prose', structureSignature: 'opening-prose-pullquote' },
-  'narrative-core-claim': { visualFamily: 'editorial-prose', structureSignature: 'claim-prose-pullquote' },
-  'data-evidence': { visualFamily: 'evidence-chain', structureSignature: 'metric-four-stage-chain' },
+  'narrative-opening': { visualFamily: 'editorial-prose', structureSignature: 'opening-argument-columns' },
+  'narrative-core-claim': { visualFamily: 'editorial-prose', structureSignature: 'claim-prose-evidence-margin' },
+  'data-evidence': { visualFamily: 'evidence-chain', structureSignature: 'metric-three-evidence-chain' },
   'comparison': { visualFamily: 'contrast', structureSignature: 'two-column-divider' },
   'capability-matrix': { visualFamily: 'matrix', structureSignature: 'three-by-three-map' },
-  'process-architecture': { visualFamily: 'process', structureSignature: 'five-node-flow' },
+  'process-architecture': { visualFamily: 'process', structureSignature: 'auditable-input-gate-rule-output' },
   'roadmap': { visualFamily: 'roadmap', structureSignature: 'three-stage-axis' },
-  'visual-synthesis': { visualFamily: 'synthesis', structureSignature: 'concentric-rings-statement' },
+  'visual-synthesis': { visualFamily: 'synthesis', structureSignature: 'three-layer-definition-assets-results' },
   'closing': { visualFamily: 'closing', structureSignature: 'next-move-block' },
 };
 
-const ART: ArtDirection = { styleId: 'executive-editorial', styleVersion: 'v2-b', tokenSet: EXECUTIVE_EDITORIAL_TOKENS.id, motif: 'editorial blocks, measured lines, and restrained lime signals', typeSystem: 'centralized local Chinese type tokens' };
+const ART: ArtDirection = { styleId: 'executive-editorial', styleVersion: 'v2-b2', tokenSet: EXECUTIVE_EDITORIAL_TOKENS.id, motif: 'information-dense editorial blocks, evidence lines, and restrained lime signals', typeSystem: 'centralized local Chinese type tokens; never shrink text to fit' };
+
+const units: Record<Exclude<DesignPageRole, 'hero-cover' | 'closing'>, readonly EvidenceUnit[]> = {
+  'narrative-opening': [
+    { id: 'friction', claim: '问题不在页面数量', evidence: '判断停留在个人经验里', action: '先统一决策语言', visual: 'prose' },
+    { id: 'cost', claim: '重复沟通正在消耗团队', evidence: '每次都重新解释取舍', action: '把共识写成规则', visual: 'prose' },
+    { id: 'result', claim: '可复用比更快更重要', evidence: '下一次能直接调用', action: '沉淀为资产', visual: 'prose' },
+  ],
+  'narrative-core-claim': [
+    { id: 'position', claim: '先说清判断', evidence: '读者先理解立场与取舍', action: '再安排视觉重心', visual: 'prose' },
+    { id: 'proof', claim: '文字承担论证', evidence: '引语与边注补足语境', action: '图形只解释关系', visual: 'prose' },
+    { id: 'use', claim: '一页服务一个决定', evidence: '避免标题、图标与正文重复', action: '留下下一步', visual: 'prose' },
+  ],
+  'data-evidence': [
+    { id: 'metric', claim: '3.2×是示例效率信号', evidence: '统一规则降低返工', action: '先验证可复用率', visual: 'metric' },
+    { id: 'mechanism', claim: '效率来自四段工作链', evidence: '判断、规则、组件、交付彼此衔接', action: '按链路排查损耗', visual: 'metric' },
+    { id: 'decision', claim: '数据必须导向动作', evidence: '不是展示一条漂亮趋势线', action: '优先投入规则与组件', visual: 'metric' },
+  ],
+  'comparison': [
+    { id: 'before', claim: '一次性制作', evidence: '经验留在个人，每次重新判断', action: '识别重复成本', visual: 'comparison' },
+    { id: 'after', claim: '可复用系统', evidence: '规则进入团队，组件可被调用', action: '建立公共资产', visual: 'comparison' },
+    { id: 'choice', claim: '取舍必须显性', evidence: '质量才能被审阅和复盘', action: '选择可复用路径', visual: 'comparison' },
+  ],
+  'capability-matrix': [
+    { id: 'axis', claim: '横向能力定义覆盖面', evidence: '策略、网格、场景共同约束', action: '看清能力缺口', visual: 'matrix' },
+    { id: 'cells', claim: '纵向系统决定深度', evidence: '洞察、规范、归因在矩阵中相交', action: '标注关键投资点', visual: 'matrix' },
+    { id: 'result', claim: '九个交点形成护城河', evidence: '不是九张互不相关的卡片', action: '按组合建设', visual: 'matrix' },
+  ],
+  'process-architecture': [
+    { id: 'input', claim: '输入先被结构化', evidence: '问题、材料与限制进入同一入口', action: '明确问题边界', visual: 'process' },
+    { id: 'gate', claim: '判断门决定是否继续', evidence: '目标、证据与风险在此校验', action: '通过后才调用规则', visual: 'process' },
+    { id: 'delivery', claim: '规则变成可审阅交付', evidence: '组件、资产与交付物留下追溯关系', action: '复用并复盘', visual: 'process' },
+  ],
+  'roadmap': [
+    { id: 'define', claim: '阶段一：定义', evidence: '统一语言、范围与度量口径', action: '冻结最小规则集', visual: 'roadmap' },
+    { id: 'pilot', claim: '阶段二：试点', evidence: '在真实任务中验证模板和协作', action: '记录失败模式', visual: 'roadmap' },
+    { id: 'scale', claim: '阶段三：规模化', evidence: '高频资产进入组织复用', action: '按指标迭代', visual: 'roadmap' },
+  ],
+  'visual-synthesis': [
+    { id: 'definition', claim: '共同语言', evidence: '把判断、层级和信号说成同一种语言', action: '减少解释成本', visual: 'synthesis' },
+    { id: 'assets', claim: '可复用资产', evidence: '规则、组件、示例和版式能够被调用', action: '缩短下一次交付', visual: 'synthesis' },
+    { id: 'measure', claim: '组织结果', evidence: '更稳定的质量、效率与复盘依据', action: '用指标持续校正', visual: 'synthesis' },
+  ],
+};
 const roleCopy: Record<DesignPageRole, [string, string, 'airy' | 'balanced', 'dark' | 'light' | 'ink']> = {
   'hero-cover': ['视觉基建，让品牌被快速理解', '摄影、原生覆盖图与克制的大标题建立第一印象。', 'airy', 'dark'],
   'narrative-opening': ['真正的问题不是做不出页面，而是判断无法被复用。', '用一段打开叙事，先说明为何现在需要改变。', 'airy', 'light'],
@@ -47,14 +91,15 @@ function intent(role: DesignPageRole): PageIntent {
   const signature = EXECUTIVE_EDITORIAL_V2B_VISUAL_SIGNATURES[role];
   return {
     role, takeaway, visualStory, artDirection: ART,
-    wireframe: { id: `executive-editorial/${role}/v2-b`, readingOrder: ['section', 'title', 'evidence', 'signal'], focalPoint: role, density, nativeZones: photo ? ['type', 'labels'] : ['type', 'original-shape-geometry', 'labels'], svgZones: photo ? ['original-editorial-hero-overlay'] : [], visualFamily: signature.visualFamily, structureSignature: signature.structureSignature },
+    wireframe: { id: `executive-editorial/${role}/v2-b2`, readingOrder: ['section', 'title', 'evidence', 'signal'], focalPoint: role, density, nativeZones: photo ? ['type', 'labels'] : ['type', 'original-shape-geometry', 'labels'], svgZones: photo ? ['original-editorial-hero-overlay'] : [], visualFamily: signature.visualFamily, structureSignature: signature.structureSignature },
     assetRequest: photo ? { kind: 'local-photo', subject: 'licensed local architectural facade photo', provenance: 'local-licensed-photo', externalFetch: false, assetRef: { manifestPath: 'evals/ppt-agent/fixtures/v2-a/assets/ASSET-MANIFEST.json', sha256: 'c28625a7183724ed5320ab03d2cca7b6b6b72ce9cbb217fdf5963cddd5e83533', sourcePage: 'https://www.pexels.com/photo/architectural-building-facade-at-sunset-29248853/', license: 'https://www.pexels.com/license/' } } : { kind: 'native-shape-geometry', subject: `${role} original native-shape geometry`, provenance: 'local-original', externalFetch: false },
     assetRequests: photo ? [{ kind: 'local-photo', subject: 'licensed local architectural facade photo', provenance: 'local-licensed-photo', externalFetch: false, assetRef: { manifestPath: 'evals/ppt-agent/fixtures/v2-a/assets/ASSET-MANIFEST.json', sha256: 'c28625a7183724ed5320ab03d2cca7b6b6b72ce9cbb217fdf5963cddd5e83533', sourcePage: 'https://www.pexels.com/photo/architectural-building-facade-at-sunset-29248853/', license: 'https://www.pexels.com/license/' } }, { kind: 'local-svg', subject: 'original editorial hero overlay SVG authored in this repository', provenance: 'local-original', externalFetch: false }] : [{ kind: 'native-shape-geometry', subject: `${role} original native-shape geometry`, provenance: 'local-original', externalFetch: false }],
+    evidenceUnits: role === 'hero-cover' || role === 'closing' ? undefined : [...units[role]],
   };
 }
 
 export function createExecutiveEditorialV2BPlan(): DesignCompilerPlan {
-  return { brief: { version: 'v2', audience: '商业决策者', scenario: 'strategy benchmark', language: 'zh-CN', visualGoal: '十页 Executive Editorial 商业展示基准', contentPolicy: 'illustrative-benchmark' }, narrative: { premise: '把视觉基建从一次性交付转化为组织可复用的增长能力。', rhythm: EXECUTIVE_EDITORIAL_V2B_ROLES.map((role) => ({ role, tone: roleCopy[role][3] })) }, pages: EXECUTIVE_EDITORIAL_V2B_ROLES.map(intent) };
+  return { brief: { version: 'v2', audience: '商业决策者', scenario: 'strategy benchmark', language: 'zh-CN', visualGoal: '十页 Executive Editorial 信息密度商业展示基准', contentPolicy: 'illustrative-benchmark' }, contentBrief: { source: 'deterministic-illustrative-fixture', topic: '视觉系统如何成为组织资产', audience: '商业决策者', decision: '是否先投资规则、组件与审阅链路' }, argumentMap: { claim: '视觉系统不是装饰，而是可复用的决策基础设施', evidence: ['统一语言减少重复解释', '规则与组件缩短交付', '审阅与度量让质量可持续'], action: '从一个可审阅的工作链开始试点' }, narrative: { premise: '把视觉基建从一次性交付转化为组织可复用的增长能力。', rhythm: EXECUTIVE_EDITORIAL_V2B_ROLES.map((role) => ({ role, tone: roleCopy[role][3] })) }, pages: EXECUTIVE_EDITORIAL_V2B_ROLES.map(intent) };
 }
 
 const slides = [
@@ -130,8 +175,8 @@ function isExpectedV2BPage(page: PageIntent, index: number): boolean {
   const wireframe = page.wireframe;
   const art = page.artDirection;
   if (!wireframe || typeof wireframe !== 'object' || !art || typeof art !== 'object' || !isNonEmptyString(page.takeaway) || !isNonEmptyString(page.visualStory)) return false;
-  if (art.styleId !== 'executive-editorial' || art.styleVersion !== 'v2-b' || art.tokenSet !== EXECUTIVE_EDITORIAL_TOKENS.id || !isNonEmptyString(art.motif) || !isNonEmptyString(art.typeSystem)) return false;
-  if (wireframe.id !== `executive-editorial/${role}/v2-b` || wireframe.focalPoint !== role || !arraysEqual(wireframe.readingOrder, REQUIRED_READING_ORDER) || wireframe.visualFamily !== signature.visualFamily || wireframe.structureSignature !== signature.structureSignature) return false;
+  if (art.styleId !== 'executive-editorial' || art.styleVersion !== 'v2-b2' || art.tokenSet !== EXECUTIVE_EDITORIAL_TOKENS.id || !isNonEmptyString(art.motif) || !isNonEmptyString(art.typeSystem)) return false;
+  if (wireframe.id !== `executive-editorial/${role}/v2-b2` || wireframe.focalPoint !== role || !arraysEqual(wireframe.readingOrder, REQUIRED_READING_ORDER) || wireframe.visualFamily !== signature.visualFamily || wireframe.structureSignature !== signature.structureSignature) return false;
   if (wireframe.density !== roleCopy[role][2] || !arraysEqual(wireframe.nativeZones, photo ? ['type', 'labels'] : ['type', 'original-shape-geometry', 'labels']) || !arraysEqual(wireframe.svgZones, photo ? ['original-editorial-hero-overlay'] : [])) return false;
   if (!isLocalAssetRequest(page.assetRequest, photo) || !Array.isArray(page.assetRequests) || page.assetRequests.length !== (photo ? 2 : 1) || !page.assetRequests.every((request) => !!request && typeof request === 'object' && request.externalFetch === false)) return false;
   if (!photo) return page.assetRequests[0]!.kind === 'native-shape-geometry' && page.assetRequests[0]!.provenance === 'local-original' && !page.assetRequests[0]!.assetRef;
@@ -149,9 +194,10 @@ export function isExecutiveEditorialV2B(spec: SlideSpec): boolean {
   const pages = plan?.pages;
   if (!plan || typeof plan !== 'object' || !Array.isArray(pages) || pages.length !== 10 || spec.slides.length !== 10 || spec.language !== 'zh-CN' || !plan.brief || typeof plan.brief !== 'object' || !plan.narrative || typeof plan.narrative !== 'object') return false;
   if (plan.brief.version !== 'v2' || plan.brief.language !== spec.language || plan.brief.contentPolicy !== 'illustrative-benchmark' || !isNonEmptyString(plan.brief.audience) || !isNonEmptyString(plan.brief.scenario) || !isNonEmptyString(plan.brief.visualGoal) || !isNonEmptyString(plan.narrative.premise)) return false;
+  if (plan.contentBrief?.source !== 'deterministic-illustrative-fixture' || !isNonEmptyString(plan.contentBrief.topic) || !isNonEmptyString(plan.contentBrief.decision) || !plan.argumentMap || !isNonEmptyString(plan.argumentMap.claim) || !Array.isArray(plan.argumentMap.evidence) || plan.argumentMap.evidence.length !== 3 || !isNonEmptyString(plan.argumentMap.action)) return false;
   if (!Array.isArray(plan.narrative.rhythm) || plan.narrative.rhythm.length !== 10 || !plan.narrative.rhythm.every((item, index) => !!item && typeof item === 'object' && item.role === EXECUTIVE_EDITORIAL_V2B_ROLES[index] && ['dark', 'light', 'ink'].includes(item.tone))) return false;
   if (hasThreeConsecutiveMateriallySameV2BSignatures(pages) || !pages.every(isExpectedV2BPage)) return false;
-  if (!spec.slides.every((slide, index) => !!slide && typeof slide === 'object' && slide.type === V2B_SLIDE_TYPES[index] && isNonEmptyString(slide.title) && isNonEmptyString(slide.visualIntent))) return false;
+  if (!spec.slides.every((slide, index) => !!slide && typeof slide === 'object' && slide.type === V2B_SLIDE_TYPES[index] && isNonEmptyString(slide.title) && isNonEmptyString(slide.visualIntent) && hasSafeV2B2Layout(pages[index]!.role, slide, pages[index]!.evidenceUnits))) return false;
   const text = spec.slides.map((slide) => `${slide.title}|${slide.subtitle ?? ''}`);
   const titles = spec.slides.map((slide) => slide.title.trim());
   if (new Set(text).size !== text.length || new Set(titles).size !== titles.length) return false;
