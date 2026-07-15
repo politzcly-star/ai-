@@ -11,9 +11,13 @@ describe('PPT Studio API', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it('starts an owner-scoped Design Run with an explicit ticket', async () => {
-    mockedAuthFetch.mockResolvedValue(new Response(JSON.stringify({ runId: 'dr_1', status: 'created', ticketId: 'studio_1', traceId: 'tr_1' }), { status: 202 }));
+    mockedAuthFetch.mockImplementation(async () => new Response(JSON.stringify({ runId: 'dr_1', status: 'created', ticketId: 'studio_1', traceId: 'tr_1' }), { status: 202 }));
     await expect(startPptDesignRun('project / 1', 'Deck brief', 'studio_1')).resolves.toMatchObject({ runId: 'dr_1', ticketId: 'studio_1' });
     expect(mockedAuthFetch).toHaveBeenCalledWith('/api/projects/project%20%2F%201/design-runs', expect.objectContaining({ method: 'POST' }));
+    expect(JSON.parse(String(vi.mocked(mockedAuthFetch).mock.calls[0]![1]!.body))).toMatchObject({ visualSystemId: 'clean-geometric' });
+
+    await startPptDesignRun('project / 1', 'Editorial brief', 'studio_2', 'executive-editorial');
+    expect(JSON.parse(String(vi.mocked(mockedAuthFetch).mock.calls[1]![1]!.body))).toMatchObject({ visualSystemId: 'executive-editorial' });
   });
 
   it('parses only safe workflow SSE payloads', async () => {

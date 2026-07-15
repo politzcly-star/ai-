@@ -147,14 +147,14 @@ function mockSpec() {
   };
 }
 
-async function postPptAgent(baseUrl: string, ctx: Pick<TestContext, 'projectId'> & Partial<Pick<TestContext, 'authHeader'>>) {
+async function postPptAgent(baseUrl: string, ctx: Pick<TestContext, 'projectId'> & Partial<Pick<TestContext, 'authHeader'>>, body: Record<string, unknown> = { prompt: 'Create a short route guard deck.' }) {
   return await fetch(`${baseUrl}/api/projects/${encodeURIComponent(ctx.projectId)}/ppt-agent`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       ...(ctx.authHeader ? { Authorization: ctx.authHeader } : {}),
     },
-    body: JSON.stringify({ prompt: 'Create a short route guard deck.' }),
+    body: JSON.stringify(body),
   });
 }
 
@@ -233,6 +233,16 @@ describe('POST /api/projects/:id/ppt-agent route guards', () => {
 
     expect(response.status).toBe(404);
     await expect(response.json()).resolves.toEqual({ error: 'project not found' });
+    expect(pptAgentMock.createPptAgentDelivery).not.toHaveBeenCalled();
+  });
+
+  it('rejects unavailable and unknown visual systems before generation', async () => {
+    const ctx = seedProjectWithUser(20);
+    for (const visualSystemId of ['playful-consumer', 'unknown-style']) {
+      const response = await postPptAgent(baseUrl, ctx, { prompt: 'Create a ten-page PPT.', visualSystemId });
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toMatchObject({ error: { code: 'BAD_REQUEST', message: expect.stringContaining('Unsupported visualSystemId') } });
+    }
     expect(pptAgentMock.createPptAgentDelivery).not.toHaveBeenCalled();
   });
 

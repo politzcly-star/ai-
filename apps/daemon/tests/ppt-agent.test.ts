@@ -3,8 +3,34 @@ import { describe, expect, it } from 'vitest';
 
 import {
   createPptAgentDelivery,
+  createPptAgentRevisionDelivery,
   detectLanguageAndOutputPolicy,
 } from '../src/ppt-agent.js';
+import { createCleanGeometricR11Spec } from '../src/ai/ppt/clean-geometric-r11.js';
+import { createProductionR11Ledger } from '../src/ai/ppt/production-visual-compiler.js';
+
+function productionReadyPlannerSpec() {
+  const planned = createCleanGeometricR11Spec();
+  const roleUnits = [
+    undefined,
+    ['输入信号', '共同焦点', '管理判断'],
+    ['核心结论', '支持依据', '执行动作'],
+    ['数据起点', '阶段变化', '优先方向'],
+    ['确认需求', '完成生成', '验收结果'],
+    ['人工救火', '标准流程', '重复判断', '直接复用', '结果失散', '持续复盘'],
+    ['验证路径', '扩展范围', '复盘结果'],
+    ['模型能力', '工作场景', '交付结果'],
+    ['关键场景', '连续证据', '明确行动'],
+    ['选择试点', '明确负责人'],
+  ] as const;
+  planned.slides = planned.slides.map((slide, index) => ({
+    ...slide,
+    subtitle: slide.subtitle || `第 ${index + 1} 页说明`,
+    bullets: roleUnits[index] ? [...roleUnits[index]!] : slide.bullets,
+    ...(index === 3 ? { chart: { title: '季度信号', labels: ['Q1', 'Q2', 'Q3'], values: [32, 51, 74] } } : {}),
+  }));
+  return planned;
+}
 
 describe('ppt-agent', () => {
   it('generates a Chinese PPTX deck with preview HTML and stronger quality gates', async () => {
@@ -31,32 +57,13 @@ describe('ppt-agent', () => {
     expect(delivery.checks.scenarioFitScore).toBeGreaterThanOrEqual(68);
     expect(delivery.checks.visualSignatureScore).toBeGreaterThanOrEqual(75);
     expect(delivery.pptxBuffer.length).toBeGreaterThan(12_000);
-    expect(delivery.previewHtml).toContain('<section class="slide cover is-dark composition-investor-cinema"');
-    expect(delivery.previewHtml).toContain('data-scenario="pitch"');
+    expect(delivery.previewHtml).toContain('data-blueprint="cover"');
+    expect(delivery.previewHtml).toContain('data-blueprint="opener"');
+    expect(delivery.previewHtml).toContain('data-blueprint="capability-matrix"');
+    expect(delivery.previewHtml).toContain('data-blueprint="closing"');
     expect(delivery.spec.templatePack.id).toBe('capital-story');
-    expect(delivery.previewHtml).toContain('data-template-pack="capital-story"');
-    expect(delivery.previewHtml).toContain('data-composition="investor-cinema"');
-    expect(delivery.previewHtml).toContain('data-template-polish="phase110"');
-    expect(delivery.previewHtml).toContain('data-content-phase="phase111"');
-    expect(delivery.previewHtml).toContain('data-visual-usability="phase4"');
-    expect(delivery.previewHtml).toContain('data-usability-layer="phase4-reading-spine"');
-    expect(delivery.previewHtml).toContain('class="visual-usability-rail"');
-    expect(delivery.previewHtml).toContain('@media (max-width:720px)');
-    expect(delivery.previewHtml).toContain('data-content-strategy="message-evidence-takeaway"');
-    expect(delivery.previewHtml).toContain('class="narrative-strip"');
-    expect(delivery.previewHtml).toContain('data-template-visual="trajectory"');
-    expect(delivery.previewHtml).toContain('class="template-hero template-hero-trajectory"');
-    expect(delivery.previewHtml).toContain('class="template-pack"');
-    expect(delivery.previewHtml).toContain('data-polish="phase18"');
-    expect(delivery.previewHtml).toContain('class="master-frame"');
-    expect(delivery.previewHtml).toContain('class="motif motif-pitch"');
-    expect(delivery.previewHtml).toContain('class="insight-strip"');
-    expect(delivery.previewHtml).toContain('.insight-strip { position:absolute; width:1px; height:1px; overflow:hidden;');
-    expect(delivery.previewHtml).toContain('.speaker-note { position:absolute; width:1px; height:1px; overflow:hidden;');
-    expect(delivery.previewHtml).toContain('data-layout="chart"');
-    expect(delivery.previewHtml).toContain('class="scenario-badge"');
-    expect(delivery.previewHtml).toContain('class="chart-preview"');
-    expect(delivery.previewHtml).toContain('class="speaker-note"');
+    expect(delivery.spec.visualSystemId).toBe('clean-geometric');
+    expect((delivery.previewHtml.match(/data-blueprint=/g) ?? [])).toHaveLength(10);
     expect(delivery.spec.slides.every((slide) => slide.contentStrategy?.message && slide.contentStrategy.evidence && slide.contentStrategy.takeaway)).toBe(true);
     expect(delivery.message).toContain('生成 10 页 PPT');
 
@@ -97,9 +104,136 @@ describe('ppt-agent', () => {
     expect(delivery.message).toContain('Done.');
   });
 
+  it('admits Executive Editorial native role markers through the same production quality gate', async () => {
+    const delivery = await createPptAgentDelivery({
+      prompt: '请生成一份 10 页中文 AI 产品战略汇报 PPT，面向管理层说明机会、选择、证据、能力建设和下一步行动。',
+      projectName: '淘龙 AI',
+      visualSystemId: 'executive-editorial',
+    });
+
+    expect(delivery.spec.visualSystemId).toBe('executive-editorial');
+    expect((delivery.previewHtml.match(/data-role=/g) ?? [])).toHaveLength(10);
+    expect(delivery.checks.previewVisualBlocks).toBe(10);
+    expect(delivery.checks.visualPolishScore).toBeGreaterThanOrEqual(82);
+    expect(delivery.checks.visualUsabilityScore).toBeGreaterThanOrEqual(84);
+    expect(delivery.checks.templateFitScore).toBeGreaterThanOrEqual(78);
+  });
+
+  it('recompiles real Clean and Executive generation output through revision without changing role contracts', async () => {
+    for (const visualSystemId of ['clean-geometric', 'executive-editorial'] as const) {
+      const generated = await createPptAgentDelivery({
+        prompt: '请生成十页中文 AI 产品战略汇报 PPT，说明机会、证据、能力建设和下一步行动。',
+        projectName: '淘龙 AI',
+        visualSystemId,
+      });
+      const revisedSource = JSON.parse(JSON.stringify(generated.spec)) as typeof generated.spec;
+      revisedSource.slides[2] = {
+        ...revisedSource.slides[2]!,
+        title: visualSystemId === 'clean-geometric' ? '修订结论：先验证可靠交付' : '修订结论：聚焦可靠交付',
+      };
+      const revised = await createPptAgentRevisionDelivery({ spec: revisedSource });
+      expect(revised.spec.visualSystemId).toBe(visualSystemId);
+      expect(revised.spec.slides).toHaveLength(10);
+      expect(revised.previewHtml).toContain(revisedSource.slides[2]!.title);
+      const zip = await JSZip.loadAsync(revised.pptxBuffer);
+      expect(await zip.file('ppt/slides/slide3.xml')!.async('string')).toContain(revisedSource.slides[2]!.title);
+      expect(revised.checks.genericPlaceholderCount).toBe(0);
+      expect(revised.checks.duplicateTitleCount).toBe(0);
+    }
+  });
+
+  it('preserves all six comparison facts through planner coercion and production compilation', async () => {
+    const planned = productionReadyPlannerSpec();
+    planned.scenario = 'annual';
+    const comparisonFacts = ['人工救火', '标准流程', '重复判断', '直接复用', '结果失散', '持续复盘'];
+    planned.slides[5] = { ...planned.slides[5]!, type: 'comparison', bullets: comparisonFacts };
+    const delivery = await createPptAgentDelivery({
+      prompt: '请生成一份 10 页中文年度经营复盘 PPT。',
+      projectName: '淘龙 AI',
+      visualSystemId: 'clean-geometric',
+      planner: async () => JSON.stringify(planned),
+    });
+    expect(delivery.spec.slides[5]!.bullets).toEqual(comparisonFacts);
+    const comparison = createProductionR11Ledger('comparison', delivery.spec.slides[5]!);
+    const rowCopy = comparison.items
+      .filter(item => /option-[ab]-row/.test(item.slot))
+      .map(item => item.text);
+    expect(rowCopy).toEqual(comparisonFacts);
+    expect(new Set(rowCopy).size).toBe(6);
+  });
+
   it('honors explicit PPT language over input language', () => {
     expect(detectLanguageAndOutputPolicy('帮我做一个 8 页产品介绍 PPT，PPT 内容用英文。').pptLanguage).toBe('en-US');
     expect(detectLanguageAndOutputPolicy('Create a product deck, but write the PPT in Chinese.').pptLanguage).toBe('zh-CN');
+  });
+
+  it('recognizes Chinese slide counts and rejects unsupported eight- and twelve-page requests', async () => {
+    await expect(createPptAgentDelivery({ prompt: '请生成八页年度经营复盘 PPT。' })).rejects.toThrow(/exactly 10 slides/);
+    await expect(createPptAgentDelivery({ prompt: '请生成十二页年度经营复盘 PPT。' })).rejects.toThrow(/exactly 10 slides/);
+    await expect(createPptAgentDelivery({ prompt: '请生成十页年度经营复盘 PPT。' })).resolves.toMatchObject({
+      spec: { slides: expect.arrayContaining([expect.any(Object)]) },
+    });
+  });
+
+  it('rejects a title-only ten-page planner payload before repair can invent evidence', async () => {
+    const planned = productionReadyPlannerSpec();
+    planned.scenario = 'annual';
+    planned.slides = planned.slides.map((slide, index) => ({ type: slide.type, title: `年度判断第${index + 1}页` }));
+    await expect(createPptAgentDelivery({
+      prompt: '请生成十页年度经营复盘 PPT。',
+      planner: async () => planned,
+    })).rejects.toThrow(/structural visual labels cannot replace audience evidence/);
+  });
+
+  it('rejects overlong planner title, bullet, and strategy copy instead of truncating it', async () => {
+    const cases = [
+      (planned: ReturnType<typeof productionReadyPlannerSpec>) => { planned.slides[2]!.title = '长'.repeat(77); },
+      (planned: ReturnType<typeof productionReadyPlannerSpec>) => { planned.slides[2]!.bullets![0] = '长'.repeat(97); },
+      (planned: ReturnType<typeof productionReadyPlannerSpec>) => {
+        planned.slides[2]!.contentStrategy = { role: '结论', decisionQuestion: '是否行动', message: '长'.repeat(111), evidence: '三项独立证据', takeaway: '明确下一步' };
+      },
+    ];
+    for (const mutate of cases) {
+      const planned = productionReadyPlannerSpec();
+      planned.scenario = 'annual';
+      mutate(planned);
+      await expect(createPptAgentDelivery({
+        prompt: '请生成十页年度经营复盘 PPT。',
+        planner: async () => planned,
+      })).rejects.toThrow(/never truncated/);
+    }
+  });
+
+  it('rejects string, non-finite, and out-of-range planner chart values before normalization', async () => {
+    const invalidValues: unknown[][] = [['20', '40', '60'], [20, Number.POSITIVE_INFINITY, 60], [20, 101, 60]];
+    for (const values of invalidValues) {
+      const planned = productionReadyPlannerSpec();
+      planned.scenario = 'annual';
+      planned.slides[3]!.chart = { ...planned.slides[3]!.chart!, values: values as number[] };
+      await expect(createPptAgentDelivery({
+        prompt: '请生成十页年度经营复盘 PPT。',
+        planner: async () => planned,
+      })).rejects.toThrow(/never coerced or clamped/);
+    }
+  });
+
+  it('rejects excess bullets and invalid metrics before normalization can discard or truncate them', async () => {
+    const mutations = [
+      (planned: ReturnType<typeof productionReadyPlannerSpec>) => { planned.slides[2]!.bullets = ['一', '二', '三', '四', '五']; },
+      (planned: ReturnType<typeof productionReadyPlannerSpec>) => { planned.slides[3]!.metrics = [1, 2, 3, 4].map((value) => ({ label: `指标${value}`, value: String(value) })); },
+      (planned: ReturnType<typeof productionReadyPlannerSpec>) => { planned.slides[3]!.metrics = [{ label: '长'.repeat(27), value: '42' }]; },
+      (planned: ReturnType<typeof productionReadyPlannerSpec>) => { planned.slides[3]!.metrics = [{ label: '有效指标', value: '' }]; },
+      (planned: ReturnType<typeof productionReadyPlannerSpec>) => { planned.slides[3]!.metrics = [{ label: 'placeholder', value: '42' }]; },
+    ];
+    for (const mutate of mutations) {
+      const planned = productionReadyPlannerSpec();
+      planned.scenario = 'annual';
+      mutate(planned);
+      await expect(createPptAgentDelivery({
+        prompt: '请生成十页年度经营复盘 PPT。',
+        planner: async () => planned,
+      })).rejects.toThrow(/never discarded|never truncated|required|unsafe placeholder/);
+    }
   });
 
   it('falls back when the model planner violates the requested PPT language', async () => {
@@ -176,7 +310,7 @@ describe('ppt-agent', () => {
 
   it('uses a model-planned SlideSpec when the planner returns valid JSON', async () => {
     const delivery = await createPptAgentDelivery({
-      prompt: '帮我做一个 8 页产品介绍 PPT，PPT 内容用英文。',
+      prompt: '帮我做一个 10 页产品介绍 PPT，PPT 内容用英文。',
       projectName: 'Taolong AI',
       planner: async () => JSON.stringify({
         title: 'Taolong AI Product Deck',
@@ -194,10 +328,12 @@ describe('ppt-agent', () => {
         slides: [
           { type: 'cover', title: 'Taolong AI turns ideas into deliverable files', subtitle: 'Product overview' },
           { type: 'agenda', title: 'The product story in four parts', bullets: ['Problem', 'Capability', 'Workflow', 'Rollout'] },
-          { type: 'section', title: 'The user problem is delivery quality', subtitle: 'Speed is not enough' },
+          { type: 'section', title: 'The user problem is delivery quality', subtitle: 'Speed is not enough', bullets: ['Drafts are not deliverables', 'Teams need reviewable files', 'Quality needs a repeatable gate'] },
           { type: 'big-number', title: 'Three numbers frame the product value', metrics: [{ value: '10x', label: 'Faster delivery' }, { value: '8-12', label: 'Slides per deck' }, { value: '6+', label: 'Layout types' }] },
           { type: 'matrix', title: 'Core capabilities compound together', bullets: ['Prompt understanding', 'Structured spec', 'PPTX rendering', 'Quality checks'] },
-          { type: 'case-study', title: 'A project team can move from prompt to file', subtitle: 'One practical workflow', bullets: ['Describe the deck', 'Preview the result', 'Download PPTX'] },
+          { type: 'comparison', title: 'A project team can move from prompt to file', subtitle: 'One practical workflow', bullets: ['Manual assembly', 'Structured planning', 'Scattered review', 'Shared preview', 'One-off output', 'Reusable PPTX'] },
+          { type: 'process', title: 'A governed workflow turns intent into delivery', bullets: ['Capture intent', 'Validate structure', 'Deliver the file'] },
+          { type: 'comparison', title: 'Reusable delivery beats one-off assembly', bullets: ['Manual', 'System', 'Repeated', 'Reusable', 'Opaque', 'Reviewable'] },
           { type: 'roadmap', title: 'The roadmap moves from file delivery to templates', bullets: ['Phase 1', 'Phase 1.5', 'Template layer', 'Evaluation layer'] },
           { type: 'closing', title: 'Start with a pilot deck', subtitle: 'Measure quality, not just speed' },
         ],
@@ -206,7 +342,7 @@ describe('ppt-agent', () => {
 
     expect(delivery.modelEnhanced).toBe(true);
     expect(delivery.spec.language).toBe('en-US');
-    expect(delivery.spec.slides).toHaveLength(8);
+    expect(delivery.spec.slides).toHaveLength(10);
     expect(delivery.spec.slides[4]?.type).toBe('matrix');
     expect(delivery.checks.layoutVariety).toBeGreaterThanOrEqual(6);
     expect(delivery.checks.designComplexity).toBeGreaterThanOrEqual(24);
@@ -220,18 +356,9 @@ describe('ppt-agent', () => {
     expect(delivery.checks.scenarioFitScore).toBeGreaterThanOrEqual(68);
     expect(delivery.checks.visualSignatureScore).toBeGreaterThanOrEqual(75);
     expect(delivery.checks.genericPlaceholderCount).toBe(0);
-    expect(delivery.previewHtml).toContain('data-layout="matrix"');
-    expect(delivery.previewHtml).toContain('data-scenario="product"');
+    expect(delivery.previewHtml).toContain('data-blueprint="capability-matrix"');
     expect(delivery.spec.templatePack.id).toBe('product-system');
-    expect(delivery.previewHtml).toContain('data-template-pack="product-system"');
-    expect(delivery.previewHtml).toContain('data-composition="product-system"');
-    expect(delivery.previewHtml).toContain('data-template-polish="phase110"');
-    expect(delivery.previewHtml).toContain('data-content-phase="phase111"');
-    expect(delivery.previewHtml).toContain('data-visual-usability="phase4"');
-    expect(delivery.previewHtml).toContain('data-content-strategy="message-evidence-takeaway"');
-    expect(delivery.previewHtml).toContain('class="narrative-strip"');
-    expect(delivery.previewHtml).toContain('data-template-visual="system"');
-    expect(delivery.previewHtml).toContain('class="motif motif-product"');
+    expect(delivery.spec.visualSystemId).toBe('clean-geometric');
   });
 
   it('routes Phase 5-A benchmark domains to dedicated scenarios and template packs', async () => {
@@ -274,9 +401,9 @@ describe('ppt-agent', () => {
       expect(delivery.spec.scenario).toBe(item.scenario);
       expect(delivery.spec.templatePack.id).toBe(item.templatePack);
       expect(delivery.checks.scenarioFitScore).toBeGreaterThanOrEqual(85);
-      expect(delivery.previewHtml).toContain(`data-scenario="${item.scenario}"`);
-      expect(delivery.previewHtml).toContain(`data-template-pack="${item.templatePack}"`);
-      expect(delivery.previewHtml).toContain(`class="motif motif-${item.scenario}"`);
+      expect(delivery.previewHtml).toContain('data-blueprint="cover"');
+      expect(delivery.previewHtml).toContain('data-blueprint="closing"');
+      expect(delivery.spec.visualSystemId).toBe('clean-geometric');
     }
   });
 
@@ -288,10 +415,8 @@ describe('ppt-agent', () => {
 
     expect(delivery.spec.scenario).toBe('brand');
     expect(delivery.spec.templatePack.id).toBe('brand-studio');
-    expect(delivery.previewHtml).toContain('data-brand-visual="moodboard"');
-    expect(delivery.previewHtml).toContain('class="matrix-preview brand-moodboard-preview"');
-    expect(delivery.previewHtml).toContain('class="comparison-preview brand-positioning-preview"');
-    expect(delivery.previewHtml).toContain('.visual-usability-rail { position:absolute; width:1px; height:1px; overflow:hidden;');
+    expect(delivery.previewHtml).toContain('data-blueprint="capability-matrix"');
+    expect(delivery.previewHtml).toContain('data-blueprint="comparison"');
     expect(delivery.previewHtml).not.toContain('\u9875\u9762\u4efb\u52a1');
     expect(delivery.previewHtml).not.toContain('\u51b3\u7b56\u95ee\u9898');
     expect(delivery.previewHtml).not.toContain('\u5173\u952e\u7ed3\u8bba');
@@ -299,7 +424,7 @@ describe('ppt-agent', () => {
     expect(delivery.checks.visualSignatureScore).toBeGreaterThanOrEqual(75);
   });
 
-  it('uses distinct visual systems for industry scenarios', async () => {
+  it('preserves industry scenarios inside the safe default visual system', async () => {
     const finance = await createPptAgentDelivery({
       prompt: '\u8bf7\u751f\u6210\u4e00\u4efd 10 \u9875\u4e2d\u6587\u8d22\u52a1\u7ecf\u8425\u5206\u6790 PPT\uff0c\u4e3b\u9898\u662f\u201c\u67d0 AI SaaS \u516c\u53f8 2026 \u5e74 Q2 \u8d22\u52a1\u5206\u6790\u62a5\u544a\u201d\u3002',
       projectName: '\u6dd8\u9f99 AI',
@@ -313,15 +438,15 @@ describe('ppt-agent', () => {
       projectName: '\u6dd8\u9f99 AI',
     });
 
-    expect(finance.spec.theme.primaryColor).toBe('0F766E');
-    expect(healthcare.spec.theme.primaryColor).toBe('2563EB');
-    expect(event.spec.theme.primaryColor).toBe('E11D48');
-    expect(new Set([finance.spec.theme.primaryColor, healthcare.spec.theme.primaryColor, event.spec.theme.primaryColor]).size).toBe(3);
-    expect(finance.previewHtml).toContain('data-visual-system="finance"');
-    expect(healthcare.previewHtml).toContain('data-visual-system="healthcare"');
-    expect(event.previewHtml).toContain('data-visual-system="event"');
-    expect(event.previewHtml).toContain('class="slide big-number is-dark');
-    expect(finance.previewHtml).toContain('class="slide chart is-light');
+    expect(finance.spec.scenario).toBe('finance');
+    expect(healthcare.spec.scenario).toBe('healthcare');
+    expect(event.spec.scenario).toBe('event');
+    expect(new Set([finance.spec.theme.primaryColor, healthcare.spec.theme.primaryColor, event.spec.theme.primaryColor])).toEqual(new Set(['0B5FFF']));
+    expect(finance.spec.visualSystemId).toBe('clean-geometric');
+    expect(healthcare.spec.visualSystemId).toBe('clean-geometric');
+    expect(event.spec.visualSystemId).toBe('clean-geometric');
+    expect(event.previewHtml).toContain('data-blueprint="data"');
+    expect(finance.previewHtml).toContain('data-blueprint="data"');
   });
 
   it('keeps scenario narrative arcs distinct across deck types', async () => {
@@ -345,9 +470,9 @@ describe('ppt-agent', () => {
     expect(pitch.checks.narrativeQualityScore).toBeGreaterThanOrEqual(78);
     expect(training.checks.narrativeQualityScore).toBeGreaterThanOrEqual(78);
     expect(franchise.checks.narrativeQualityScore).toBeGreaterThanOrEqual(78);
-    expect(pitch.previewHtml).toContain('data-content-phase="phase111"');
-    expect(training.previewHtml).toContain('data-content-phase="phase111"');
-    expect(franchise.previewHtml).toContain('data-content-phase="phase111"');
+    expect(pitch.previewHtml).toContain('data-blueprint="synthesis"');
+    expect(training.previewHtml).toContain('data-blueprint="synthesis"');
+    expect(franchise.previewHtml).toContain('data-blueprint="synthesis"');
     expect(new Set([signature(pitch), signature(training), signature(franchise)]).size).toBe(3);
     expect([pitch.previewHtml, training.previewHtml, franchise.previewHtml].join('\n')).not.toMatch(/```|\{\s*"slides"|tool_call|stack trace/i);
   });

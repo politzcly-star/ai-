@@ -125,9 +125,12 @@ export interface SlideSpec {
    * SlideSpec planner and renderer on their existing path.
    */
   designCompiler?: DesignCompilerPlan;
+  /** M6 customer selection. Absent only on accepted deterministic fixtures. */
+  visualSystemId?: CustomerVisualSystemId;
 }
 
 export type DesignStyleId = 'executive-editorial' | 'clean-geometric' | 'playful-consumer';
+export type CustomerVisualSystemId = 'clean-geometric' | 'executive-editorial';
 export type DesignPageRole =
   | 'hero-cover'
   | 'narrative-opening'

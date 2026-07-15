@@ -40,9 +40,12 @@ describe('PptStudio', () => {
     vi.mocked(streamPptDesignRun).mockImplementation(async (_id, onEvent) => onEvent({ runId: 'dr_1', sequence: 1, timestamp: '2026-01-01T00:00:00.000Z', stage: 'completed', kind: 'completed' }));
     vi.mocked(getPptDesignRun).mockResolvedValue({ runId: 'dr_1', status: 'completed', ticketId: 'ticket_1', traceId: 'tr_1', output: { artifactId: 'ppt_1', revisionId: 'rev_1' } });
     renderStudio();
+    expect((screen.getByRole('radio', { name: /Clean Geometric/ }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole('radio', { name: /Executive Editorial/ }));
     startFromFirstTextarea();
     await waitFor(() => expect(listPptRevisions).toHaveBeenCalledWith('project_1', 'ppt_1'));
     expect(screen.getByRole('button', { name: /slide-1/ })).toBeTruthy();
+    expect(startPptDesignRun).toHaveBeenCalledWith('project_1', 'Deck brief', expect.stringMatching(/^studio_/), 'executive-editorial');
   });
 
   it('keeps intermediate SSE stages running and allows cancellation while starting', async () => {

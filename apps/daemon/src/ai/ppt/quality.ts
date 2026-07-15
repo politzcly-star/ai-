@@ -39,6 +39,10 @@ export function scoreScenarioFit(spec: SlideSpec): number {
 }
 
 export function scoreVisualSignature(spec: SlideSpec, previewHtml: string, previewVisualBlocks: number): number {
+  if (spec.visualSystemId) {
+    const roles = new Set(Array.from(previewHtml.matchAll(/data-(?:blueprint|role)="([^"]+)"/g)).map((match) => match[1]));
+    return Math.min(100, roles.size * 10);
+  }
   const persona = SCENARIO_PERSONAS[spec.scenario];
   const presentTypes = new Set(spec.slides.map((slide) => slide.type));
   const requiredHit = persona.requiredTypes.filter((type) => presentTypes.has(type)).length / Math.max(1, persona.requiredTypes.length);
@@ -53,6 +57,11 @@ export function scoreVisualSignature(spec: SlideSpec, previewHtml: string, previ
 }
 
 export function scoreVisualPolish(spec: SlideSpec, previewHtml: string, previewVisualBlocks: number): number {
+  if (spec.visualSystemId) {
+    const slides = previewHtml.match(/<section class="(?:r11-slide|slide )/g)?.length ?? 0;
+    const nativePrimitives = previewHtml.match(/class="(?:r1[01]-(?:text|shape|connector|chart|table|icon)|ledger-(?:text|box|connector)|v3-(?:text|box|connector|photo))|data-wireframe=/g)?.length ?? 0;
+    return Math.min(100, Math.round(60 * Math.min(1, slides / spec.slides.length) + 40 * Math.min(1, nativePrimitives / 24)));
+  }
   const slideCount = Math.max(1, spec.slides.length);
   const masterFrames = previewHtml.match(/class="master-frame"/g)?.length ?? 0;
   const motifs = previewHtml.match(/class="motif motif-/g)?.length ?? 0;
@@ -70,6 +79,10 @@ export function scoreVisualPolish(spec: SlideSpec, previewHtml: string, previewV
 }
 
 export function scoreTemplateFit(spec: SlideSpec, previewHtml: string): number {
+  if (spec.visualSystemId) {
+    const roles = new Set(Array.from(previewHtml.matchAll(/data-(?:blueprint|role)="([^"]+)"/g)).map((match) => match[1]));
+    return Math.min(100, roles.size * 10);
+  }
   const templatePack = spec.templatePack ?? templatePackFor(spec.scenario, spec.language);
   const slideTypes = spec.slides.map((slide) => slide.type);
   const presentTypes = new Set(slideTypes);
@@ -89,6 +102,11 @@ export function scoreTemplateFit(spec: SlideSpec, previewHtml: string): number {
 }
 
 export function scoreVisualRichness(spec: SlideSpec, previewHtml: string): number {
+  if (spec.visualSystemId) {
+    const primitives = previewHtml.match(/r1[01]-(?:shape|connector|chart|table|icon)|ledger-(?:text|box|connector)|v3-(?:text|box|connector|photo)|data-wireframe=/g)?.length ?? 0;
+    const families = new Set(Array.from(previewHtml.matchAll(/(?:data-blueprint|data-role)="([^"]+)"/g)).map((match) => match[1]));
+    return Math.min(100, Math.round(55 * Math.min(1, primitives / 18) + 45 * Math.min(1, families.size / 8)));
+  }
   const slideCount = Math.max(1, spec.slides.length);
   const phaseMarkers = previewHtml.match(/data-template-polish="phase110"/g)?.length ?? 0;
   const templateVisuals = previewHtml.match(/data-template-visual="/g)?.length ?? 0;
@@ -103,6 +121,11 @@ export function scoreVisualRichness(spec: SlideSpec, previewHtml: string): numbe
 }
 
 export function scoreVisualUsability(spec: SlideSpec, previewHtml: string): number {
+  if (spec.visualSystemId) {
+    const safeSlides = previewHtml.match(/<section class="(?:r11-slide|slide )/g)?.length ?? 0;
+    const hasOverflowGuard = previewHtml.includes('overflow:hidden') || previewHtml.includes('overflow: hidden');
+    return Math.min(100, Math.round(82 * Math.min(1, safeSlides / spec.slides.length) + 18 * Number(hasOverflowGuard)));
+  }
   const slideCount = Math.max(1, spec.slides.length);
   const phaseMarkers = previewHtml.match(/data-visual-usability="phase4"/g)?.length ?? 0;
   const rails = previewHtml.match(/class="visual-usability-rail"/g)?.length ?? 0;
@@ -123,6 +146,12 @@ export function scoreVisualUsability(spec: SlideSpec, previewHtml: string): numb
 }
 
 export function scoreNarrativeQuality(spec: SlideSpec, previewHtml: string): number {
+  if (spec.visualSystemId) {
+    const titled = spec.slides.filter((slide) => slide.title.trim() && slide.subtitle?.trim()).length;
+    const evidence = spec.slides.filter((slide) => (slide.bullets?.length ?? 0) > 0 || slide.chart || slide.metrics?.length).length;
+    const notes = spec.slides.filter((slide) => slide.speakerNotes?.trim()).length;
+    return Math.min(100, Math.round(45 * titled / spec.slides.length + 35 * evidence / spec.slides.length + 20 * notes / spec.slides.length));
+  }
   const slideCount = Math.max(1, spec.slides.length);
   const persona = SCENARIO_PERSONAS[spec.scenario];
   const presentTypes = new Set(spec.slides.map((slide) => slide.type));

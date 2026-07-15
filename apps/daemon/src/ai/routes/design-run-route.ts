@@ -4,6 +4,8 @@ import { getAuthContext } from '../../auth-routes.js';
 import { getProject, type SqliteDb } from '../../db.js';
 import { createDisabledLangfuseAuditSink, createStructuredJsonAuditSink } from '../shared/audit/audit-event.js';
 import type { PptDesignRunService } from '../services/ppt-design-run-service.js';
+import { resolveCustomerVisualSystemId } from '../ppt/visual-system.js';
+import type { CustomerVisualSystemId } from '../ppt/types.js';
 import {
   createDesignRunStore,
   type DesignRun,
@@ -76,6 +78,7 @@ export function registerDesignRunRoute(app: Express, deps: RegisterDesignRunRout
         metadata: {
           promptChars: input.prompt.length,
           promptBytes: Buffer.byteLength(input.prompt, 'utf8'),
+          visualSystemId: input.visualSystemId,
         },
       });
       store.appendAudit(created.run.id, {
@@ -155,7 +158,7 @@ function serializeRun(run: DesignRun) {
 
 async function executeRun(input: {
   run: DesignRun;
-  input: { prompt: string };
+  input: { prompt: string; visualSystemId: CustomerVisualSystemId };
   projectName?: string | null;
   metadata: Parameters<PptDesignRunService['generate']>[0]['metadata'];
   service: PptDesignRunService;
@@ -187,6 +190,7 @@ async function executeRun(input: {
       projectName: input.projectName,
       metadata: input.metadata,
       prompt: input.input.prompt,
+      visualSystemId: input.input.visualSystemId,
       preflight,
       isCancelled: () => store.get(run.id)?.cancelRequested === true,
       beginPersistence: () => store.beginPersistence(run.id),
@@ -258,7 +262,7 @@ function requireRunOwner(req: Request, res: Response, store: DesignRunStore): De
 }
 
 type GenerateInputParseResult =
-  | { ok: true; input: { prompt: string; ticketId?: string } }
+  | { ok: true; input: { prompt: string; ticketId?: string; visualSystemId: CustomerVisualSystemId } }
   | {
       ok: false;
       reason: InputRejectionReason;
@@ -282,17 +286,19 @@ function parseGenerateInput(value: unknown): GenerateInputParseResult {
   });
   if (keys.includes('attachments')) return reject('attachments_not_supported');
   if (
-    (keys.length !== 3 && keys.length !== 4)
+    (keys.length < 3 || keys.length > 5)
     || input.agentId !== 'ppt'
     || input.action !== 'generate'
     || typeof input.prompt !== 'string'
-    || keys.some((key) => key !== 'agentId' && key !== 'action' && key !== 'prompt' && key !== 'ticketId')
+    || keys.some((key) => key !== 'agentId' && key !== 'action' && key !== 'prompt' && key !== 'ticketId' && key !== 'visualSystemId')
     || (input.ticketId !== undefined && ticketId === undefined)
   ) return reject('unsupported_input');
   if (!prompt) return reject('empty_prompt');
   if (promptChars > 20_000) return reject('prompt_chars_exceeded');
   if (promptBytes > 64 * 1024) return reject('prompt_bytes_exceeded');
-  return { ok: true, input: { prompt, ...(ticketId ? { ticketId } : {}) } };
+  let visualSystemId: CustomerVisualSystemId;
+  try { visualSystemId = resolveCustomerVisualSystemId(input.visualSystemId); } catch { return reject('unsupported_input'); }
+  return { ok: true, input: { prompt, visualSystemId, ...(ticketId ? { ticketId } : {}) } };
 }
 
 function parseTraceId(value: string | undefined): string | null {

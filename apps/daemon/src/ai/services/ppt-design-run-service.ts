@@ -6,6 +6,7 @@ import { generateAiText } from '../providers/text-provider.js';
 import { createPptWorkflowRunner, type PptWorkflowRunner } from '../workflows/ppt-workflow.js';
 import { createPptBillingPort, type PptBillingPort } from '../billing/ppt-billing.js';
 import type { AuditEventDraft } from '../shared/audit/audit-event.js';
+import type { CustomerVisualSystemId } from '../ppt/types.js';
 
 export type PptGenerationStage = 'brief_analyzed' | 'outline_planned' | 'slides_planned' | 'rendered' | 'quality_checked' | 'persisted';
 
@@ -33,6 +34,7 @@ export interface PptDesignRunService {
     projectName?: string | null;
     metadata: Parameters<PptArtifactStore['writeDeck']>[0]['metadata'];
     prompt: string;
+    visualSystemId: CustomerVisualSystemId;
     preflight: Extract<PptGenerationPreflight, { ok: true }>;
     isCancelled?: () => boolean;
     beginPersistence?: () => boolean;
@@ -103,7 +105,7 @@ export function createPptDesignRunService(deps: {
         const modelStartedAt = Date.now();
         let delivery: Awaited<ReturnType<PptWorkflowRunner['run']>>;
         try {
-          delivery = await workflow.run({ prompt: input.prompt, projectName: input.projectName, planner: input.preflight.planner });
+          delivery = await workflow.run({ prompt: input.prompt, projectName: input.projectName, planner: input.preflight.planner, visualSystemId: input.visualSystemId });
           audit({
             category: 'model_call',
             eventName: 'model_call.ppt_planner',
@@ -113,6 +115,7 @@ export function createPptDesignRunService(deps: {
               model: input.preflight.model?.model ?? null,
               promptChars: input.prompt.length,
               promptBytes: Buffer.byteLength(input.prompt, 'utf8'),
+              visualSystemId: input.visualSystemId,
             },
             durationMs: Date.now() - modelStartedAt,
             inputTokens: null,

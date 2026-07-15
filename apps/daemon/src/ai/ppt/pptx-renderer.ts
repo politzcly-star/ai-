@@ -16,6 +16,7 @@ import { isExecutiveEditorialV4 } from './executive-editorial-v4.js';
 import { createV4RenderPlan } from './executive-editorial-v4-render-plan.js';
 import { createR10Ledger, isCleanGeometricR10, R10_TABLER_CHART_LINE_SVG, type R10Ledger } from './clean-geometric-r10.js';
 import { createR11Ledger, isCleanGeometricR11, R11_BLUEPRINT_IDS, type R11NewLedger } from './clean-geometric-r11.js';
+import { createProductionR11Ledger } from './production-visual-compiler.js';
 import type { SlideSpec, SlideSpecSlide } from './types.js';
 
 const require = createRequire(import.meta.url);
@@ -178,7 +179,8 @@ function renderR10LedgerSlide(pptx:any,page:any,spec:SlideSpec,ledger:R10Ledger)
 }
 
 function renderCleanGeometricR11Slide(pptx:any,page:any,spec:SlideSpec,index:number){
-  const ledger=createR11Ledger(R11_BLUEPRINT_IDS[index]!);
+  const id=R11_BLUEPRINT_IDS[index]!;
+  const ledger=spec.visualSystemId==='clean-geometric'?createProductionR11Ledger(id,spec.slides[index]!):createR11Ledger(id);
   if(ledger.blueprint==='opener'||ledger.blueprint==='comparison'||ledger.blueprint==='capability-matrix'){renderR10LedgerSlide(pptx,page,spec,ledger);return;}
   renderR11NewLedgerSlide(pptx,page,spec,ledger as R11NewLedger);
 }

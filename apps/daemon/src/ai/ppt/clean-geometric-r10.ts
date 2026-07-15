@@ -225,6 +225,25 @@ export function resolveR10Blueprint(id: R10BlueprintId): R10Ledger {
 }
 export const createR10Ledger = resolveR10Blueprint;
 
+/** Focused diagnostics for production bindings. The fixture geometry is already
+ * admitted, so callers can report the exact copy slot instead of guessing at
+ * font sizes or truncating audience content. */
+export function getR10LedgerCopySafetyIssues(ledger: R10Ledger): string[] {
+  const blueprint = BLUEPRINTS[ledger.blueprint];
+  return ledger.items
+    .filter(item => item.primitive === 'text' || item.primitive === 'annotation')
+    .flatMap(item => {
+      const issues: string[] = [];
+      if (!item.text || !item.fontPt) issues.push(`${item.slot}: missing copy or font`);
+      else {
+        if (!textFits(item.text, item.rect, item.fontPt)) issues.push(`${item.slot}: copy does not fit`);
+        const max = blueprint.maxText[item.slot];
+        if (typeof max !== 'number' || [...item.text].length > max) issues.push(`${item.slot}: copy exceeds ${max ?? 'undefined'} characters`);
+      }
+      return issues;
+    });
+}
+
 /** Shared resolver admission: bounds, typing, slots, copy capacity, peers, collisions. */
 export function hasSafeR10Ledger(ledger: R10Ledger): boolean {
   const blueprint = BLUEPRINTS[ledger.blueprint];
@@ -240,7 +259,7 @@ export function hasSafeR10Ledger(ledger: R10Ledger): boolean {
   for (let a = 0; a < ledger.items.length; a += 1) for (let b = a + 1; b < ledger.items.length; b += 1) { const left = ledger.items[a]!; const right = ledger.items[b]!; if (overlaps(left.rect, right.rect) && !allowedOverlap(left, right) && !namedIntersections.has(`${left.id}|${right.id}`)) return false; }
   if (ledger.readingPath && (new Set(ledger.readingPath).size !== ledger.readingPath.length || !ledger.readingPath.every(id => ledger.items.some(item => item.id === id)))) return false;
   if (!isSafeR10Svg(R10_TABLER_CHART_LINE_SVG) || !ledger.items.filter(item => item.primitive === 'icon').every(item => item.asset === R10_TABLER_CHART_LINE_ASSET && item.iconRole === 'signal-direction')) return false;
-  if (ledger.matrix) { if (ledger.matrix.headers.length < 2 || ledger.matrix.rows.length < 2 || !ledger.matrix.rows.every(row => row.length === ledger.matrix!.headers.length) || !ledger.matrix.disclaimer.includes('示意数据') || ledger.matrix.ordering.length !== ledger.matrix.rows.length) return false; }
+  if (ledger.matrix) { if (ledger.matrix.headers.length < 2 || ledger.matrix.rows.length < 2 || !ledger.matrix.rows.every(row => row.length === ledger.matrix!.headers.length) || !/(?:示意数据|Structure count)/.test(ledger.matrix.disclaimer) || ledger.matrix.ordering.length !== ledger.matrix.rows.length) return false; }
   return true;
 }
 

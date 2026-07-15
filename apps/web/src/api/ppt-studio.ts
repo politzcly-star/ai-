@@ -3,11 +3,12 @@ import type {
   PptDesignRunResponse,
   PptRevisionSummary,
   PptWorkflowEvent,
+  PptCustomerVisualSystemId,
 } from '@taolong/contracts';
 
 import { authFetch } from './auth';
 
-export type { PptArtifactSummary, PptDesignRunResponse, PptRevisionSummary, PptWorkflowEvent };
+export type { PptArtifactSummary, PptCustomerVisualSystemId, PptDesignRunResponse, PptRevisionSummary, PptWorkflowEvent };
 
 export class PptStudioApiError extends Error {
   constructor(message: string, readonly status: number) {
@@ -16,10 +17,10 @@ export class PptStudioApiError extends Error {
   }
 }
 
-export async function startPptDesignRun(projectId: string, prompt: string, ticketId: string): Promise<PptDesignRunResponse> {
+export async function startPptDesignRun(projectId: string, prompt: string, ticketId: string, visualSystemId: PptCustomerVisualSystemId = 'clean-geometric'): Promise<PptDesignRunResponse> {
   return request(`/api/projects/${encodeURIComponent(projectId)}/design-runs`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ agentId: 'ppt', action: 'generate', prompt, ticketId }),
+    body: JSON.stringify({ agentId: 'ppt', action: 'generate', prompt, ticketId, visualSystemId }),
   });
 }
 

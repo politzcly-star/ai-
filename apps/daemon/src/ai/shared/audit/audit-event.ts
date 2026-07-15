@@ -44,6 +44,7 @@ export const SAFE_AUDIT_METADATA_KEYS = [
   'revisionId',
   'slideCount',
   'sopVersion',
+  'visualSystemId',
 ] as const;
 
 export type SafeAuditMetadataKey = (typeof SAFE_AUDIT_METADATA_KEYS)[number];

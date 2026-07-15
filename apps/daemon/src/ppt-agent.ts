@@ -9,6 +9,9 @@ import { validateSlideSpec as validateRecoveredSlideSpec } from './ai/ppt/schema
 import { slugify as recoveredSlugify } from './ai/ppt/text-utils.js';
 import { visualCheck as recoveredVisualCheck } from './ai/ppt/delivery-check.js';
 import { buildPptPlannerPrompt } from './ai/ppt/prompt-packs.js';
+import { assertProductionSource, compileProductionVisualSpec } from './ai/ppt/production-visual-compiler.js';
+import { resolveCustomerVisualSystemId } from './ai/ppt/visual-system.js';
+import type { CustomerVisualSystemId } from './ai/ppt/types.js';
 
 const require = createRequire(import.meta.url);
 const PptxGenJS = require('pptxgenjs');
@@ -118,6 +121,7 @@ export interface SlideSpec {
     fontFamily: string;
   };
   slides: SlideSpecSlide[];
+  visualSystemId?: CustomerVisualSystemId;
 }
 
 export interface PptAgentDelivery {
@@ -548,6 +552,7 @@ export async function createPptAgentDelivery(input: {
   prompt: string;
   projectName?: string | null;
   planner?: SlideSpecPlanner | null;
+  visualSystemId?: CustomerVisualSystemId;
 }): Promise<PptAgentDelivery> {
   const intent = classifyRecoveredIntent(input.prompt);
   if (!intent.isPpt) {
@@ -555,6 +560,7 @@ export async function createPptAgentDelivery(input: {
   }
 
   const policy = detectRecoveredPolicy(input.prompt);
+  const visualSystemId = resolveCustomerVisualSystemId(input.visualSystemId);
   const requirements = collectRequirements(input.prompt, policy, input.projectName);
   let modelEnhanced = false;
   let spec: SlideSpec | null = null;
@@ -596,7 +602,51 @@ export async function createPptAgentDelivery(input: {
   }
 
   validateRecoveredSlideSpec(spec);
+  const plannedRoleSlides = modelEnhanced && spec.slides.length === 10
+    ? spec.slides.map((slide) => ({ ...slide, bullets: slide.bullets ? [...slide.bullets] : undefined }))
+    : undefined;
   spec = repairRecoveredSlideSpec(spec, requirements);
+  if (plannedRoleSlides) {
+    spec = {
+      ...spec,
+      slides: spec.slides.map((slide, index) => {
+        const planned = plannedRoleSlides[index]!;
+        const plannedBulletsAreSafe = Boolean(
+          planned.bullets?.length
+          && planned.bullets.every((bullet) => isSafePlannedText(bullet)),
+        );
+        const plannedChartIsSafe = Boolean(planned.chart && isSafePlannedStructure(planned.chart));
+        const plannedMetricsAreSafe = Boolean(planned.metrics?.length && isSafePlannedStructure(planned.metrics));
+        const plannedStrategyIsSafe = Boolean(
+          planned.contentStrategy
+          && isSafePlannedStructure(planned.contentStrategy),
+        );
+        return {
+          ...slide,
+          type: planned.type,
+          title: isSafePlannedText(planned.title) ? planned.title : slide.title,
+          subtitle: isSafePlannedText(planned.subtitle) ? planned.subtitle : slide.subtitle,
+          bullets: plannedBulletsAreSafe ? planned.bullets : slide.bullets,
+          chart: plannedChartIsSafe ? planned.chart : slide.chart,
+          metrics: plannedMetricsAreSafe ? planned.metrics : slide.metrics,
+          speakerNotes: isSafePlannedText(planned.speakerNotes) ? planned.speakerNotes : slide.speakerNotes,
+          visualIntent: isSafePlannedText(planned.visualIntent) ? planned.visualIntent : slide.visualIntent,
+          contentStrategy: plannedStrategyIsSafe ? planned.contentStrategy : slide.contentStrategy,
+        };
+      }),
+    };
+  }
+  if (!modelEnhanced && visualSystemId === 'executive-editorial') {
+    const processSlide = spec.slides[4]!;
+    spec = {
+      ...spec,
+      slides: spec.slides.map((slide, index) => index === 4
+        ? { ...processSlide, bullets: processBullets(spec.scenario, spec.language === 'zh-CN') }
+        : slide),
+    };
+  }
+  spec = compileProductionVisualSpec(spec as import('./ai/ppt/types.js').SlideSpec, visualSystemId) as SlideSpec;
+  validateRecoveredSlideSpec(spec);
   const pptxBuffer = await renderRecoveredPptx(spec);
   const previewHtml = renderRecoveredPreview(spec);
   const checks = await recoveredVisualCheck(spec, pptxBuffer, previewHtml);
@@ -614,7 +664,8 @@ export async function createPptAgentDelivery(input: {
 }
 
 export async function createPptAgentRevisionDelivery(input: { spec: SlideSpec }): Promise<PptAgentDelivery> {
-  const spec = input.spec;
+  const visualSystemId = resolveCustomerVisualSystemId(input.spec.visualSystemId);
+  const spec = compileProductionVisualSpec(input.spec as import('./ai/ppt/types.js').SlideSpec, visualSystemId) as SlideSpec;
   validateRecoveredSlideSpec(spec);
   const pptxBuffer = await renderRecoveredPptx(spec);
   const previewHtml = renderRecoveredPreview(spec);
@@ -665,7 +716,9 @@ function collectRequirements(
   policy: ReturnType<typeof detectLanguageAndOutputPolicy>,
   projectName?: string | null,
 ) {
-  const count = clampSlideCount(parseSlideCount(prompt) ?? 10);
+  const requestedCount = parseSlideCount(prompt);
+  if (requestedCount !== null && requestedCount !== 10) throw new Error('Approved visual systems require exactly 10 slides; remove the requested slide count or request 10 slides.');
+  const count = 10;
   const scenario = detectScenario(prompt);
   const theme = chooseTheme(prompt, scenario, policy.pptLanguage);
   const title = deriveTitle(prompt, policy.pptLanguage, projectName, scenario);
@@ -683,6 +736,7 @@ function coerceModelSlideSpec(
   const requestedLanguage = requirements.policy.pptLanguage;
   const rawLanguage = raw.language === 'en-US' || raw.language === 'zh-CN' ? raw.language : null;
   if (rawLanguage && rawLanguage !== requestedLanguage) return null;
+  assertRawPlannerPayload(raw as Record<string, unknown>);
   const language = requestedLanguage;
   const scenario = isScenario(raw.scenario) ? raw.scenario : requirements.scenario;
   const merged: SlideSpec = {
@@ -696,7 +750,78 @@ function coerceModelSlideSpec(
       : fallback.slides,
   };
   merged.slides = fitSlideCount(merged.slides, requirements);
-  return slideSpecMatchesLanguage(merged, requestedLanguage) && slideSpecMatchesPromptAnchors(merged, requirements) ? merged : null;
+  if (!slideSpecMatchesLanguage(merged, requestedLanguage) || !slideSpecMatchesPromptAnchors(merged, requirements)) return null;
+  assertProductionSource(merged as import('./ai/ppt/types.js').SlideSpec);
+  return merged;
+}
+
+function assertRawPlannerText(value: unknown, limit: number, context: string, required = false): void {
+  if (value === undefined || value === null || value === '') {
+    if (required) throw new Error(`${context} is required.`);
+    return;
+  }
+  if (typeof value !== 'string') throw new Error(`${context} must be a string.`);
+  const cleaned = value.replace(/\s+/g, ' ').replace(/[{}[\]`]/g, '').trim();
+  if (required && !cleaned) throw new Error(`${context} is required.`);
+  if (isGenericPlaceholder(cleaned)) throw new Error(`${context} contains unsafe placeholder copy.`);
+  if (cleaned.length > limit) throw new Error(`${context} exceeds the ${limit}-character production limit; planner content is never truncated.`);
+}
+
+function assertRawPlannerPayload(raw: Record<string, unknown>): void {
+  assertRawPlannerText(raw.title, 72, 'Deck title', true);
+  if (!Array.isArray(raw.slides) || raw.slides.length !== 10) {
+    throw new Error(`Model SlideSpec must contain exactly 10 slides; received ${Array.isArray(raw.slides) ? raw.slides.length : 0}.`);
+  }
+  raw.slides.forEach((value, index) => {
+    if (!value || typeof value !== 'object') throw new Error(`Planner slide ${index + 1} must be an object.`);
+    const slide = value as Record<string, unknown>;
+    const prefix = `Planner slide ${index + 1}`;
+    assertRawPlannerText(slide.title, 76, `${prefix} title`, true);
+    assertRawPlannerText(slide.subtitle, 110, `${prefix} subtitle`);
+    assertRawPlannerText(slide.speakerNotes, 180, `${prefix} speaker notes`);
+    assertRawPlannerText(slide.visualIntent, 120, `${prefix} visual intent`);
+    if (slide.bullets !== undefined) {
+      if (!Array.isArray(slide.bullets)) throw new Error(`${prefix} bullets must be an array.`);
+      const bulletLimit = slide.type === 'comparison' ? 6 : 4;
+      if (slide.bullets.length > bulletLimit) throw new Error(`${prefix} contains ${slide.bullets.length} bullets but its production geometry supports at most ${bulletLimit}; planner content is never discarded.`);
+      slide.bullets.forEach((bullet, bulletIndex) => assertRawPlannerText(bullet, 96, `${prefix} bullet ${bulletIndex + 1}`, true));
+    }
+    if (slide.metrics !== undefined) {
+      if (!Array.isArray(slide.metrics) || slide.metrics.length > 3) {
+        throw new Error(`${prefix} metrics must be an array with at most 3 items; planner content is never discarded.`);
+      }
+      slide.metrics.forEach((metric, metricIndex) => {
+        if (!metric || typeof metric !== 'object') throw new Error(`${prefix} metric ${metricIndex + 1} must be an object.`);
+        const item = metric as Record<string, unknown>;
+        assertRawPlannerText(item.label, 26, `${prefix} metric ${metricIndex + 1} label`, true);
+        assertRawPlannerText(item.value, 18, `${prefix} metric ${metricIndex + 1} value`, true);
+        assertRawPlannerText(item.note, 40, `${prefix} metric ${metricIndex + 1} note`);
+      });
+    }
+    if (slide.contentStrategy !== undefined) {
+      if (!slide.contentStrategy || typeof slide.contentStrategy !== 'object') throw new Error(`${prefix} content strategy must be an object.`);
+      const strategy = slide.contentStrategy as Record<string, unknown>;
+      assertRawPlannerText(strategy.role, 48, `${prefix} strategy role`);
+      assertRawPlannerText(strategy.decisionQuestion, 96, `${prefix} strategy decision question`);
+      assertRawPlannerText(strategy.message, 110, `${prefix} strategy message`);
+      assertRawPlannerText(strategy.evidence, 130, `${prefix} strategy evidence`);
+      assertRawPlannerText(strategy.takeaway, 110, `${prefix} strategy takeaway`);
+    }
+    if (slide.chart !== undefined) {
+      if (!slide.chart || typeof slide.chart !== 'object') throw new Error(`${prefix} chart must be an object.`);
+      const chart = slide.chart as Record<string, unknown>;
+      assertRawPlannerText(chart.title, 32, `${prefix} chart title`);
+      if (!Array.isArray(chart.labels) || !Array.isArray(chart.values) || chart.labels.length < 2 || chart.labels.length > 5 || chart.labels.length !== chart.values.length) {
+        throw new Error(`${prefix} chart must contain 2-5 paired labels and numeric values.`);
+      }
+      chart.labels.forEach((label, labelIndex) => assertRawPlannerText(label, 18, `${prefix} chart label ${labelIndex + 1}`, true));
+      chart.values.forEach((chartValue, valueIndex) => {
+        if (typeof chartValue !== 'number' || !Number.isFinite(chartValue) || chartValue < 0 || chartValue > 100) {
+          throw new Error(`${prefix} chart value ${valueIndex + 1} must be a finite number between 0 and 100; values are never coerced or clamped.`);
+        }
+      });
+    }
+  });
 }
 
 function slideSpecMatchesPromptAnchors(spec: SlideSpec, requirements: ReturnType<typeof collectRequirements>): boolean {
@@ -882,7 +1007,7 @@ function repairSlideSpec(spec: SlideSpec, requirements: ReturnType<typeof collec
   const templatePack = templatePackFor(spec.scenario, spec.language);
   const seenTitles = new Map<string, number>();
   let slides: SlideSpecSlide[] = fitSlideCount(spec.slides, requirements).map((slide, index) => {
-    const repairedBullets = repairBullets(slide, spec, requirements).slice(0, 4);
+    const repairedBullets = repairBullets(slide, spec, requirements).slice(0, slide.type === 'comparison' ? 6 : 4);
     const rawTitle = repairTitle(slide.title, slide.type, index, requirements);
     const titleKey = rawTitle.toLocaleLowerCase();
     const count = seenTitles.get(titleKey) ?? 0;
@@ -1168,6 +1293,14 @@ function presenterNote(slide: SlideSpecSlide, bullets: string[], language: PptLa
 
 function isGenericPlaceholder(value: string): boolean {
   return /关键补充|additional insight|placeholder|to be filled|待补充|detail must|market不能|concept to verifiable|module name/i.test(value);
+}
+
+function isSafePlannedText(value: string | undefined): value is string {
+  return Boolean(value?.trim()) && !isGenericPlaceholder(value!);
+}
+
+function isSafePlannedStructure(value: unknown): boolean {
+  return !isGenericPlaceholder(JSON.stringify(value));
 }
 
 async function renderPptx(spec: SlideSpec): Promise<Buffer> {
@@ -2268,8 +2401,16 @@ function finalResponse(
 }
 
 function parseSlideCount(prompt: string): number | null {
-  const match = prompt.match(/(\d{1,2})\s*(?:页|張|张|slides?|p(?:ages?)?)/i);
-  return match ? Number(match[1]) : null;
+  const arabic = prompt.match(/(\d{1,2})\s*(?:页|張|张|slides?|p(?:ages?)?)/i);
+  if (arabic) return Number(arabic[1]);
+  const chinese = prompt.match(/([一二两三四五六七八九十]{1,3})\s*(?:页|張|张)/);
+  if (!chinese) return null;
+  const digits: Record<string, number> = { 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+  const value = chinese[1]!;
+  if (value === '十') return 10;
+  const [left, right] = value.split('十');
+  if (value.includes('十')) return (left ? digits[left] ?? 0 : 1) * 10 + (right ? digits[right] ?? 0 : 0);
+  return digits[value] ?? null;
 }
 
 function clampSlideCount(count: number): number {
@@ -2557,18 +2698,18 @@ function normalizeSlide(raw: unknown, fallback: SlideSpecSlide, requirements: Re
   const obj = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
   const type = typeof obj.type === 'string' && SLIDE_TYPES.includes(obj.type as SlideType) ? obj.type as SlideType : fallback.type;
   const bullets = Array.isArray(obj.bullets)
-    ? obj.bullets.map((b) => cleanText(String(b), '', 96)).filter(Boolean).slice(0, 4)
-    : fallback.bullets;
+    ? obj.bullets.map((b) => cleanText(String(b), '', 96)).filter(Boolean).slice(0, type === 'comparison' ? 6 : 4)
+    : undefined;
   return {
     type,
     title: cleanText(String(obj.title || fallback.title), fallback.title, 76),
-    subtitle: obj.subtitle ? cleanText(String(obj.subtitle), '', 110) : fallback.subtitle,
+    subtitle: obj.subtitle ? cleanText(String(obj.subtitle), '', 110) : undefined,
     bullets,
-    chart: normalizeChart(obj.chart, requirements.policy.pptLanguage === 'zh-CN') ?? fallback.chart,
-    metrics: normalizeMetrics(obj.metrics) ?? fallback.metrics,
-    speakerNotes: obj.speakerNotes ? cleanText(String(obj.speakerNotes), '', 180) : fallback.speakerNotes,
-    visualIntent: obj.visualIntent ? cleanText(String(obj.visualIntent), '', 120) : fallback.visualIntent,
-    contentStrategy: normalizeContentStrategy(obj.contentStrategy, fallback.contentStrategy),
+    chart: normalizeChart(obj.chart, requirements.policy.pptLanguage === 'zh-CN') ?? undefined,
+    metrics: normalizeMetrics(obj.metrics) ?? undefined,
+    speakerNotes: obj.speakerNotes ? cleanText(String(obj.speakerNotes), '', 180) : undefined,
+    visualIntent: obj.visualIntent ? cleanText(String(obj.visualIntent), '', 120) : undefined,
+    contentStrategy: normalizeContentStrategy(obj.contentStrategy),
   };
 }
 
@@ -2589,7 +2730,7 @@ function normalizeChart(raw: unknown, zh: boolean): ChartSpec | null {
   if (!raw || typeof raw !== 'object') return null;
   const obj = raw as Record<string, unknown>;
   const labels = Array.isArray(obj.labels) ? obj.labels.map((v) => cleanText(String(v), '', 18)).filter(Boolean).slice(0, 5) : [];
-  const values = Array.isArray(obj.values) ? obj.values.map((v) => Math.max(0, Math.min(100, Number(v) || 0))).slice(0, labels.length) : [];
+  const values = Array.isArray(obj.values) ? obj.values.slice(0, labels.length) as number[] : [];
   if (labels.length < 2 || values.length < 2) return null;
   return { title: cleanText(String(obj.title || (zh ? '趋势' : 'Trend')), zh ? '趋势' : 'Trend', 32), labels, values };
 }

@@ -14,12 +14,14 @@ import {
   type PptDesignRunResponse,
   type PptRevisionSummary,
   type PptWorkflowEvent,
+  type PptCustomerVisualSystemId,
 } from '../api/ppt-studio';
 
 type StudioStatus = 'idle' | 'starting' | 'running' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
 
 export function PptStudio({ projectId, onDeckChanged }: { projectId: string; onDeckChanged: () => void }) {
   const [prompt, setPrompt] = useState('');
+  const [visualSystemId, setVisualSystemId] = useState<PptCustomerVisualSystemId>('clean-geometric');
   const [status, setStatus] = useState<StudioStatus>('idle');
   const [run, setRun] = useState<PptDesignRunResponse | null>(null);
   const [events, setEvents] = useState<PptWorkflowEvent[]>([]);
@@ -68,7 +70,7 @@ export function PptStudio({ projectId, onDeckChanged }: { projectId: string; onD
     setError(null); setEvents([]); setStatus('starting');
     let runId: string | null = null;
     try {
-      const created = await startPptDesignRun(projectId, trimmed, `studio_${globalThis.crypto.randomUUID()}`);
+      const created = await startPptDesignRun(projectId, trimmed, `studio_${globalThis.crypto.randomUUID()}`, visualSystemId);
       runId = created.runId;
       setRun(created); setStatus(normalizeStatus(created.status));
       await streamPptDesignRun(created.runId, (event) => {
@@ -100,7 +102,7 @@ export function PptStudio({ projectId, onDeckChanged }: { projectId: string; onD
         setStatus((current) => current === 'starting' || current === 'running' ? current : 'running');
       }
     }
-  }, [loadArtifacts, onDeckChanged, projectId, prompt, status]);
+  }, [loadArtifacts, onDeckChanged, projectId, prompt, status, visualSystemId]);
 
   const cancel = useCallback(async () => {
     if (!run || (status !== 'starting' && status !== 'running')) return;
@@ -154,7 +156,8 @@ export function PptStudio({ projectId, onDeckChanged }: { projectId: string; onD
     </div>
     <div className="ppt-studio-create">
       <label htmlFor="ppt-studio-prompt">演示主题</label>
-      <textarea id="ppt-studio-prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder="例如：为新产品发布准备 8 页中文路演稿，强调市场机会和落地路径" disabled={status === 'starting' || status === 'running'} />
+      <textarea id="ppt-studio-prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder="例如：为新产品发布准备 10 页中文路演稿，强调市场机会和落地路径" disabled={status === 'starting' || status === 'running'} />
+      <fieldset className="ppt-studio-style"><legend>视觉系统</legend><label><input type="radio" name="ppt-visual-system" value="clean-geometric" checked={visualSystemId === 'clean-geometric'} onChange={() => setVisualSystemId('clean-geometric')} disabled={status === 'starting' || status === 'running'} /><span><strong>Clean Geometric</strong><small>通用商业 · 默认</small></span></label><label><input type="radio" name="ppt-visual-system" value="executive-editorial" checked={visualSystemId === 'executive-editorial'} onChange={() => setVisualSystemId('executive-editorial')} disabled={status === 'starting' || status === 'running'} /><span><strong>Executive Editorial</strong><small>观点与决策叙事</small></span></label></fieldset>
       <div className="ppt-studio-actions"><button type="button" onClick={() => void start()} disabled={!prompt.trim() || status === 'starting' || status === 'running'}>开始设计</button>{status === 'running' ? <button type="button" className="ppt-studio-quiet" onClick={() => void cancel()}>取消本次运行</button> : null}{status === 'failed' || status === 'cancelled' ? <button type="button" className="ppt-studio-quiet" onClick={() => void start()} disabled={!prompt.trim()}>重试</button> : null}</div>
       {events.length > 0 ? <ol className="ppt-studio-timeline" aria-label="设计进度">{events.map((event) => <li key={event.sequence}>{stageLabel(event.stage)}</li>)}</ol> : null}
     </div>

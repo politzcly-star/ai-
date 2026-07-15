@@ -1,4 +1,14 @@
 /** Public, owner-scoped PPT Studio DTOs. Audit payloads never cross this boundary. */
+export type PptCustomerVisualSystemId = 'clean-geometric' | 'executive-editorial';
+
+export interface PptDesignRunGenerateInput {
+  agentId: 'ppt';
+  action: 'generate';
+  prompt: string;
+  ticketId?: string;
+  visualSystemId?: PptCustomerVisualSystemId;
+}
+
 export type PptDesignRunStatus =
   | 'created' | 'running' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
 

@@ -1,4 +1,4 @@
-import type { DeckScenario, PptLanguage } from './types.js';
+import type { CustomerVisualSystemId, DeckScenario, PptLanguage } from './types.js';
 
 const DARK_INK = '172033';
 const MUTED = '667085';
@@ -35,6 +35,15 @@ export const VISUAL_SYSTEM_REGISTRY: Readonly<Record<VisualSystemDefinition['id'
   'clean-geometric': { id: 'clean-geometric', status: 'renderable', tokens: { type: 'sans-serif 35/24/16pt minimum', colors: ['0B5FFF', 'EAF2FF', '10213E', 'FFFFFF'], shapes: 'native modular rectangles and lines', charts: 'native bars and signal geometry', assets: 'native original geometry only' }, supportedTracks: ['showcase', 'text', 'text-display'], supportedCompositions: ['cover', 'opener', 'conclusion', 'data', 'process', 'comparison', 'roadmap', 'capability-matrix', 'synthesis', 'closing'], fallbackId: 'executive-editorial' },
   'playful-consumer': { id: 'playful-consumer', status: 'unavailable', tokens: { type: 'future capability', colors: [], shapes: 'future capability', charts: 'future capability', assets: 'future capability' }, supportedTracks: [], supportedCompositions: [], fallbackId: 'clean-geometric' },
 };
+
+export const DEFAULT_CUSTOMER_VISUAL_SYSTEM_ID: CustomerVisualSystemId = 'clean-geometric';
+
+/** The single compatibility boundary for an omitted customer selection. */
+export function resolveCustomerVisualSystemId(value: unknown): CustomerVisualSystemId {
+  if (value === undefined || value === null || value === '') return DEFAULT_CUSTOMER_VISUAL_SYSTEM_ID;
+  if (value === 'clean-geometric' || value === 'executive-editorial') return value;
+  throw new Error('Unsupported visualSystemId. Choose clean-geometric or executive-editorial.');
+}
 
 /** Resolves unavailable/future styles before rendering; never invents a renderer. */
 export function visualSystemDefinitionFor(id: VisualSystemDefinition['id']): VisualSystemDefinition {

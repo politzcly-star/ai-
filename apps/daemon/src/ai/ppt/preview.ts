@@ -15,6 +15,7 @@ import { isExecutiveEditorialV4 } from './executive-editorial-v4.js';
 import { createV4RenderPlan } from './executive-editorial-v4-render-plan.js';
 import { createR10Ledger, isCleanGeometricR10, R10_TABLER_CHART_LINE_SVG, type R10Item, type R10Ledger } from './clean-geometric-r10.js';
 import { createR11Ledger, isCleanGeometricR11, R11_BLUEPRINT_IDS, type R11Item, type R11NewLedger } from './clean-geometric-r11.js';
+import { createProductionR11Ledger } from './production-visual-compiler.js';
 import { cleanText, cssFont, escapeHtml } from './text-utils.js';
 import type { SlideContentStrategy, SlideSpec, SlideSpecSlide } from './types.js';
 import { visualSystemFor } from './visual-system.js';
@@ -383,7 +384,7 @@ function r11RectStyle(item: { rect: { x: number; y: number; w: number; h: number
   return `left:${item.rect.x/13.333*100}%;top:${item.rect.y/7.5*100}%;width:${item.rect.w/13.333*100}%;height:${item.rect.h/7.5*100}%;font-size:${item.fontPt??16}pt;z-index:${item.z}`;
 }
 
-function renderCleanGeometricR11Preview(_spec: SlideSpec): string {
+function renderCleanGeometricR11Preview(spec: SlideSpec): string {
   const esc = escapeHtml;
   const renderR10 = (item: R10Item, matrix?: ReturnType<typeof createR10Ledger>['matrix']) => {
     const s = r11RectStyle(item);
@@ -401,8 +402,8 @@ function renderCleanGeometricR11Preview(_spec: SlideSpec): string {
     const shapeClass = style.shape === 'parallelogram' ? 'r11-parallelogram' : style.shape === 'diamond' ? 'r11-diamond' : '';
     return `<i class="r11-shape ${shapeClass}" data-slot="${item.slot}" aria-label="${esc(item.accessibleName)}" style="${s};background:#${style.fill ?? 'EAF2FF'};border:${style.lineWidth ?? .7}px solid #${style.line ?? style.fill ?? 'B9CCEF'};opacity:${style.transparency ? 1 - style.transparency / 100 : 1}"></i>`;
   };
-  const slides = R11_BLUEPRINT_IDS.map(id => {
-    const ledger = createR11Ledger(id);
+  const slides = R11_BLUEPRINT_IDS.map((id, index) => {
+    const ledger = spec.visualSystemId === 'clean-geometric' ? createProductionR11Ledger(id, spec.slides[index]!) : createR11Ledger(id);
     const accepted = ledger.blueprint === 'opener' || ledger.blueprint === 'comparison' || ledger.blueprint === 'capability-matrix';
     const background = accepted ? 'FFFFFF' : (ledger as R11NewLedger).background;
     const items = [...ledger.items].sort((a, b) => a.z - b.z).map(item => accepted ? renderR10(item as R10Item, (ledger as R10Ledger).matrix) : renderNew(item as R11Item, ledger as R11NewLedger)).join('');

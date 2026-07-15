@@ -18,8 +18,9 @@ export type PptDeliveryChecks = PptAgentDelivery['checks'];
 
 export async function visualCheck(spec: SlideSpec, pptxBuffer: Buffer, previewHtml: string): Promise<PptDeliveryChecks> {
   if (pptxBuffer.length < 12000) throw new Error('PPTX quality check failed: file is unexpectedly small');
-  if (!previewHtml.includes('<section class="slide')) throw new Error('Preview quality check failed: no slides rendered');
-  if (!previewHtml.includes('data-layout=')) throw new Error('Preview quality check failed: slide layout markers missing');
+  const compiledVisualSystem = spec.visualSystemId === 'clean-geometric' || spec.visualSystemId === 'executive-editorial';
+  if (!(previewHtml.includes('<section class="slide') || (compiledVisualSystem && previewHtml.includes('<section class="r11-slide')))) throw new Error('Preview quality check failed: no slides rendered');
+  if (!(previewHtml.includes('data-layout=') || (compiledVisualSystem && (previewHtml.includes('data-blueprint=') || previewHtml.includes('data-role='))))) throw new Error('Preview quality check failed: slide layout markers missing');
   const zip = await JSZip.loadAsync(pptxBuffer);
   const slideCount = Object.keys(zip.files).filter((name) => /^ppt\/slides\/slide\d+\.xml$/i.test(name)).length;
   if (slideCount !== spec.slides.length) throw new Error('PPTX quality check failed: slide count mismatch');
@@ -37,7 +38,9 @@ export async function visualCheck(spec: SlideSpec, pptxBuffer: Buffer, previewHt
   if (slidesWithSpeakerNotes / spec.slides.length < 0.8) throw new Error('PPTX quality check failed: speaker notes coverage too low');
   const structuredVisualSlides = spec.slides.filter((slide) => ['chart', 'big-number', 'comparison', 'timeline', 'matrix', 'process', 'case-study', 'roadmap'].includes(slide.type)).length;
   if (spec.slides.length >= 8 && structuredVisualSlides < 4) throw new Error('PPTX quality check failed: not enough structured visual slides');
-  const previewVisualBlocks = countPreviewVisualBlocks(previewHtml);
+  const previewVisualBlocks = compiledVisualSystem
+    ? (previewHtml.match(/data-(?:blueprint|role)=/g) ?? []).length
+    : countPreviewVisualBlocks(previewHtml);
   if (spec.slides.length >= 8 && previewVisualBlocks < 4) throw new Error('Preview quality check failed: not enough visual blocks');
   const contentDensityScore = scoreContentDensity(spec);
   if (spec.slides.length >= 8 && contentDensityScore < 72) throw new Error('PPTX quality check failed: content density too low');

@@ -10,6 +10,7 @@ import { createPptBillingPort } from '../billing/ppt-billing.js';
 import { generateAiText } from '../providers/text-provider.js';
 import { createPptDesignRunService } from '../services/ppt-design-run-service.js';
 import { createPptWorkflowRunner } from '../workflows/ppt-workflow.js';
+import { resolveCustomerVisualSystemId } from '../ppt/visual-system.js';
 
 type SendApiError = (res: Response, status: number, code: string, message: string, init?: Record<string, unknown>) => Response;
 
@@ -40,6 +41,9 @@ export function registerPptAgentRoute(app: Express, deps: RegisterPptAgentRouteD
       if (!owner) return;
       const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
       if (!prompt) return sendApiError(res, 400, 'BAD_REQUEST', '请输入要生成 PPT 的需求');
+      let visualSystemId;
+      try { visualSystemId = resolveCustomerVisualSystemId(req.body?.visualSystemId); }
+      catch (error) { return sendApiError(res, 400, 'BAD_REQUEST', (error as Error).message); }
 
       const generationPreflight = pptGeneration.preflight(owner.user.userId);
       if (generationPreflight.ok === false) return res.status(generationPreflight.status).json(generationPreflight.body);
@@ -49,6 +53,7 @@ export function registerPptAgentRoute(app: Express, deps: RegisterPptAgentRouteD
         projectName: owner.project.name,
         metadata: owner.project.metadata,
         prompt,
+        visualSystemId,
         preflight: generationPreflight,
       });
       if (generated.status === 'billing_failed') return res.status(generated.httpStatus).json(generated.body);
@@ -63,6 +68,7 @@ export function registerPptAgentRoute(app: Express, deps: RegisterPptAgentRouteD
     } catch (err) {
       const message = String((err as Error)?.message || err || '');
       if (/not a PPT generation task/i.test(message)) return sendApiError(res, 400, 'BAD_REQUEST', '请描述要生成的 PPT 主题、页数和风格');
+      if (/require exactly 10 slides|safe geometry|unsupported visualSystemId/i.test(message)) return sendApiError(res, 400, 'BAD_REQUEST', message);
       console.error('[ppt-agent] generation failed:', message);
       return sendApiError(res, 500, 'PPT_GENERATION_FAILED', 'PPT 生成失败，本次未扣费，请调整需求后重试');
     }

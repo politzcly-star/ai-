@@ -135,7 +135,7 @@ export function repairSlideSpec(spec: SlideSpec, requirements: PptBlueprintRequi
   const templatePack = templatePackFor(spec.scenario, spec.language);
   const seenTitles = new Map<string, number>();
   let slides: SlideSpecSlide[] = fitSlideCount(spec.slides, requirements).map((slide, index) => {
-    const repairedBullets = repairBullets(slide, spec, requirements).slice(0, 4);
+    const repairedBullets = repairBullets(slide, spec, requirements).slice(0, slide.type === 'comparison' ? 6 : 4);
     const rawTitle = repairTitle(slide.title, slide.type, index, requirements);
     const titleKey = rawTitle.toLocaleLowerCase();
     const count = seenTitles.get(titleKey) ?? 0;
@@ -144,7 +144,7 @@ export function repairSlideSpec(spec: SlideSpec, requirements: PptBlueprintRequi
     return {
       ...slide,
       title: cleanText(title, `Slide ${index + 1}`, 76),
-      subtitle: slide.subtitle ? cleanText(slide.subtitle, '', 110) : undefined,
+      subtitle: slide.subtitle ? cleanText(slide.subtitle, '', 110) : sectionSubtitle(slide.type, spec.language === 'zh-CN'),
       bullets: repairedBullets,
       speakerNotes: cleanText(slide.speakerNotes || presenterNote(slide, repairedBullets, spec.language), '', 220),
     };
@@ -159,7 +159,39 @@ export function repairSlideSpec(spec: SlideSpec, requirements: PptBlueprintRequi
     contentStrategy: repairContentStrategy(slide.contentStrategy, slide, index, spec, requirements),
     speakerNotes: cleanText(slide.speakerNotes || presenterNote(slide, slide.bullets ?? [], spec.language), '', 220),
   }));
+  slides = ensureProductionRoleContent(slides, requirements);
   return { ...spec, templatePack, slides };
+}
+
+function ensureProductionRoleContent(slides: SlideSpecSlide[], requirements: PptBlueprintRequirements): SlideSpecSlide[] {
+  if (slides.length !== 10) return slides;
+  const zh = requirements.policy.pptLanguage === 'zh-CN';
+  const threeUnitRoles = new Set([1, 2, 4, 6, 7, 8]);
+  return slides.map((slide, index) => {
+    if (index === 3) {
+      const validChart = Boolean(slide.chart && slide.chart.labels.length >= 2 && slide.chart.labels.length === slide.chart.values.length);
+      const metricCount = slide.metrics?.length ?? 0;
+      if (validChart || metricCount >= 3) return slide;
+      const units = [...new Set([
+        ...(slide.bullets ?? []),
+        ...scenarioEvidenceBullets(requirements.scenario, slide.type, zh),
+      ].map((value) => value.trim()).filter(Boolean))];
+      return { ...slide, bullets: units.slice(0, 4) };
+    }
+    if (index === 5) {
+      const comparisonUnits = zh
+        ? ['当前依赖人工串联', '目标采用标准流程', '当前判断反复重做', '目标规则直接复用', '当前结果分散难追踪', '目标持续复盘改进']
+        : ['Current work is manually connected', 'Target work follows a standard flow', 'Current decisions are repeatedly rebuilt', 'Target rules are directly reusable', 'Current results are scattered', 'Target results support continuous review'];
+      const distinct = [...new Set((slide.bullets ?? []).map((value) => value.trim()).filter(Boolean))];
+      return distinct.length >= 6 ? { ...slide, bullets: distinct.slice(0, 6) } : { ...slide, bullets: comparisonUnits };
+    }
+    if (!threeUnitRoles.has(index)) return slide;
+    const distinct = [...new Set([
+      ...(slide.bullets ?? []),
+      ...scenarioEvidenceBullets(requirements.scenario, slide.type, zh),
+    ].map((value) => value.trim()).filter(Boolean))];
+    return { ...slide, bullets: distinct.slice(0, 4) };
+  });
 }
 
 export function ensureStructuredVisualSlides(

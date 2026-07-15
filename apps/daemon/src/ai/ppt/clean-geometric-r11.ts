@@ -318,8 +318,26 @@ export function hasSafeR11Ledger(ledger: R11Ledger): boolean {
   if (new Set(newLedger.readingPath).size !== newLedger.readingPath.length || !newLedger.readingPath.every(id => newLedger.items.some(item => item.id === id))) return false;
   const charts = newLedger.charts ?? {};
   if (!newLedger.items.filter(item => item.primitive === 'chart').every(item => !!item.chartRef && !!charts[item.chartRef])) return false;
-  if (!Object.values(charts).every(chart => chart.categories.length >= 2 && chart.series.length >= 1 && chart.series.every(series => series.values.length === chart.categories.length && series.values.every(value => Number.isFinite(value) && value >= chart.min && value <= chart.max)) && chart.axisLabelFontPt >= 16 && chart.dataLabelFontPt >= 16 && chart.disclaimer.includes('示意数据') && chart.max > chart.min)) return false;
+  if (!Object.values(charts).every(chart => chart.categories.length >= 2 && chart.series.length >= 1 && chart.series.every(series => series.values.length === chart.categories.length && series.values.every(value => Number.isFinite(value) && value >= chart.min && value <= chart.max)) && chart.axisLabelFontPt >= 16 && chart.dataLabelFontPt >= 16 && /(?:示意数据|结构计数|来源：|Structure count|Source:)/.test(chart.disclaimer) && chart.max > chart.min)) return false;
   return true;
+}
+
+/** Focused copy diagnostics for content-bound R11 ledgers. */
+export function getR11LedgerCopySafetyIssues(ledger: R11Ledger): string[] {
+  if (ledger.blueprint === 'opener' || ledger.blueprint === 'comparison' || ledger.blueprint === 'capability-matrix') return [];
+  const blueprint = BLUEPRINTS[ledger.blueprint];
+  return ledger.items
+    .filter(item => item.primitive === 'text' || item.primitive === 'annotation')
+    .flatMap(item => {
+      const issues: string[] = [];
+      if (!item.text || !item.fontPt) issues.push(`${item.slot}: missing copy or font`);
+      else {
+        if (!textFits(item.text, item.rect, item.fontPt)) issues.push(`${item.slot}: copy does not fit`);
+        const max = blueprint.maxText[item.slot];
+        if (typeof max !== 'number' || [...item.text].length > max) issues.push(`${item.slot}: copy exceeds ${max ?? 'undefined'} characters`);
+      }
+      return issues;
+    });
 }
 
 export function createCleanGeometricR11Spec(): SlideSpec {

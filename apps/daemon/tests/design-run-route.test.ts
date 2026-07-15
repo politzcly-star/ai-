@@ -179,6 +179,8 @@ describe('Design Run v1 PPT route', () => {
       [{ agentId: 'ppt', action: 'revise', prompt: 'deck' }, 'unsupported_input', 'deck'],
       [{ agentId: 'ppt', action: 'generate', prompt: ' ' }, 'empty_prompt', ' '],
       [{ agentId: 'ppt', action: 'generate', prompt: 'deck', extra: true }, 'unsupported_input', 'deck'],
+      [{ agentId: 'ppt', action: 'generate', prompt: 'deck', visualSystemId: 'playful-consumer' }, 'unsupported_input', 'deck'],
+      [{ agentId: 'ppt', action: 'generate', prompt: 'deck', visualSystemId: 'unknown-style' }, 'unsupported_input', 'deck'],
       [{ agentId: 'ppt', action: 'generate', prompt: 'raw attachment prompt', attachments: [] }, 'attachments_not_supported', 'raw attachment prompt'],
       [{ agentId: 'ppt', action: 'generate', prompt: 'x'.repeat(20_001) }, 'prompt_chars_exceeded', 'x'.repeat(20_001)],
     ]) {
@@ -228,6 +230,7 @@ describe('Design Run v1 PPT route', () => {
     expect(first.events.filter((event) => ['completed', 'failed', 'cancelled'].includes(event.stage))).toHaveLength(1);
     expect(first.events.every((event) => Object.keys(event).sort().join(',') === 'kind,runId,sequence,stage,timestamp')).toBe(true);
     expect(pptAgentMock.createPptAgentDelivery).toHaveBeenCalledTimes(1);
+    expect(pptAgentMock.createPptAgentDelivery).toHaveBeenCalledWith(expect.objectContaining({ visualSystemId: 'clean-geometric' }));
     expect(projectFiles(ctx.projectId)).toEqual(['design-run-deck-preview.html', 'design-run-deck.pptx']);
     expect(revisionCount(ctx.projectId)).toBe(1);
     expect(consumes(ctx.userId)).toEqual([{ amount: -7 }]);
