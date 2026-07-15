@@ -14,6 +14,8 @@ import { isExecutiveEditorialV3 } from './executive-editorial-v3.js';
 import { createV3RenderPlan } from './executive-editorial-v3-render-plan.js';
 import { isExecutiveEditorialV4 } from './executive-editorial-v4.js';
 import { createV4RenderPlan } from './executive-editorial-v4-render-plan.js';
+import { createR10Ledger, isCleanGeometricR10, R10_TABLER_CHART_LINE_SVG, type R10Ledger } from './clean-geometric-r10.js';
+import { createR11Ledger, isCleanGeometricR11, R11_BLUEPRINT_IDS, type R11NewLedger } from './clean-geometric-r11.js';
 import type { SlideSpec, SlideSpecSlide } from './types.js';
 
 const require = createRequire(import.meta.url);
@@ -103,6 +105,8 @@ function renderQualityFamily(pptx: any, page: any, spec: SlideSpec, slide: Slide
 
 function renderSlide(pptx: any, spec: SlideSpec, slide: SlideSpecSlide, index: number) {
   const page = pptx.addSlide();
+  if (isCleanGeometricR11(spec)) { renderCleanGeometricR11Slide(pptx, page, spec, index); return; }
+  if (isCleanGeometricR10(spec)) { renderCleanGeometricR10Slide(pptx,page,spec,index); return; }
   if (isExecutiveEditorialV4(spec)) {
     renderExecutiveEditorialV3Slide(pptx, page, spec, slide, index);
     return;
@@ -156,6 +160,47 @@ function renderSlide(pptx: any, spec: SlideSpec, slide: SlideSpecSlide, index: n
   if (layout === 'quote') return renderQuoteSlide(pptx, page, themedSpec, slide);
   if (layout === 'closing') return renderClosing(pptx, page, themedSpec, slide);
   return renderContentSlide(pptx, page, themedSpec, slide);
+}
+
+function renderCleanGeometricR10Slide(pptx:any,page:any,spec:SlideSpec,index:number){
+  const id=(['opener','comparison','capability-matrix'] as const)[index]!; renderR10LedgerSlide(pptx,page,spec,createR10Ledger(id));
+}
+
+function renderR10LedgerSlide(pptx:any,page:any,spec:SlideSpec,ledger:R10Ledger){
+  const t={blue:'0B5FFF',soft:'EAF2FF',ink:'10213E',line:'B9CCEF'}; page.background={color:'FFFFFF'}; page.addShape(pptx.ShapeType.rect,{x:0,y:0,w:13.333,h:7.5,fill:{color:'FFFFFF'},line:{color:'FFFFFF'}});
+  for(const item of [...ledger.items].sort((a,b)=>a.z-b.z)){
+    if(item.primitive==='table'&&ledger.matrix){const rows=[ledger.matrix.headers.map(text=>({text,options:{bold:true,color:'FFFFFF',fill:t.blue}})),...ledger.matrix.rows.map((row,rowIndex)=>row.map((text,columnIndex)=>({text,options:{bold:columnIndex===0||rowIndex===1&&columnIndex===1,color:t.ink,fill:rowIndex===1&&columnIndex===1?'D8E6FF':columnIndex===0?t.soft:'FFFFFF'}})))];page.addTable(rows,{x:item.rect.x,y:item.rect.y,w:item.rect.w,h:item.rect.h,border:{type:'solid',color:t.line,pt:.7},color:t.ink,fontFace:spec.theme.fontFamily,fontSize:16,margin:0.08,rowH:.72,autoFit:false,altText:ledger.matrix.accessibleName});continue;}
+    if(item.primitive==='icon'){page.addImage({data:`data:image/svg+xml;base64,${Buffer.from(R10_TABLER_CHART_LINE_SVG).toString('base64')}`,...item.rect,altText:item.accessibleName});continue;}
+    if(item.primitive==='connector'){const up=item.lineDirection==='up';const lineRect=item.lineDirection==='horizontal'?{x:item.rect.x,y:item.rect.y+item.rect.h/2,w:item.rect.w,h:0}:{...item.rect,flipV:up};page.addShape(pptx.ShapeType.line,{...lineRect,line:{color:item.strokeColor??'38BDF8',width:item.strokePt??1.6}});continue;}
+    if(item.primitive==='shape'){const plane=item.shapeRole==='decision-plane';const focus=plane||item.slot==='takeaway'||item.slot==='interpretation-bar-value'||item.slot==='option-b-rail';const rule=item.slot.endsWith('-rule')||item.slot==='interpretation-bar-track';page.addShape(plane?pptx.ShapeType.parallelogram:pptx.ShapeType.rect,{...item.rect,fill:{color:focus?t.blue:rule?'FFFFFF':t.soft,transparency:rule?100:0},line:{color:focus?t.blue:rule?t.line:t.line,width:rule?.7:.7}});continue;}
+    if(item.primitive==='text'||item.primitive==='annotation') page.addText(item.text,{...item.rect,fontFace:spec.theme.fontFamily,fontSize:item.fontPt,bold:item.slot==='title'||item.slot==='claim'||item.slot.endsWith('head')||item.slot==='interpretation-metric'||item.slot==='signal-value'||item.slot==='decision-count'||item.slot==='decision-claim',color:item.slot==='takeaway-copy'||item.slot.startsWith('decision-')?'FFFFFF':t.ink,margin:0,breakLine:false,altText:item.accessibleName});
+  }
+}
+
+function renderCleanGeometricR11Slide(pptx:any,page:any,spec:SlideSpec,index:number){
+  const ledger=createR11Ledger(R11_BLUEPRINT_IDS[index]!);
+  if(ledger.blueprint==='opener'||ledger.blueprint==='comparison'||ledger.blueprint==='capability-matrix'){renderR10LedgerSlide(pptx,page,spec,ledger);return;}
+  renderR11NewLedgerSlide(pptx,page,spec,ledger as R11NewLedger);
+}
+
+function renderR11NewLedgerSlide(pptx:any,page:any,spec:SlideSpec,ledger:R11NewLedger){
+  page.background={color:ledger.background}; page.addShape(pptx.ShapeType.rect,{x:0,y:0,w:13.333,h:7.5,fill:{color:ledger.background},line:{color:ledger.background}});
+  for(const item of [...ledger.items].sort((a,b)=>a.z-b.z)){
+    const style=item.style??{};
+    if(item.primitive==='connector'){
+      const up=style.lineDirection==='up'; const lineRect=style.lineDirection==='horizontal'?{x:item.rect.x,y:item.rect.y+item.rect.h/2,w:item.rect.w,h:0}:{...item.rect,flipV:up};
+      page.addShape(pptx.ShapeType.line,{...lineRect,line:{color:style.line??'38BDF8',width:style.lineWidth??1.6}}); continue;
+    }
+    if(item.primitive==='shape'){
+      const shapeType=style.shape==='parallelogram'?pptx.ShapeType.parallelogram:style.shape==='diamond'?pptx.ShapeType.diamond:pptx.ShapeType.rect;
+      page.addShape(shapeType,{...item.rect,fill:{color:style.fill??'EAF2FF',transparency:style.transparency??0},line:{color:style.line??style.fill??'B9CCEF',width:style.lineWidth??.7},altText:item.accessibleName}); continue;
+    }
+    if(item.primitive==='chart'&&item.chartRef){
+      const chart=ledger.charts![item.chartRef]!; const series=chart.series.map(entry=>({name:entry.name,labels:[...chart.categories],values:[...entry.values]}));
+      page.addChart(pptx.ChartType.bar,series,{...item.rect,catAxisLabelFontFace:spec.theme.fontFamily,catAxisLabelFontSize:chart.axisLabelFontPt,valAxisLabelFontFace:spec.theme.fontFamily,valAxisLabelFontSize:chart.axisLabelFontPt,dataLabelFontFace:spec.theme.fontFamily,dataLabelFontSize:chart.dataLabelFontPt,valAxisMinVal:chart.min,valAxisMaxVal:chart.max,showLegend:false,showTitle:false,showValue:true,showCatName:false,chartColors:['0B5FFF'],showBorder:false,showValueAsLabel:true,showCategoryName:false,showSeriesName:false,showPercent:false,showLeaderLines:false,valGridLine:{color:'DCE7F7',width:.7},showCatAxisTitle:false,showValAxisTitle:false,altText:chart.accessibleName}); continue;
+    }
+    if(item.primitive==='text'||item.primitive==='annotation') page.addText(item.text,{...item.rect,fontFace:spec.theme.fontFamily,fontSize:item.fontPt,bold:style.bold??false,color:style.color??'10213E',align:style.align,margin:0,breakLine:false,altText:item.accessibleName});
+  }
 }
 
 /** V2-B is intentionally native and role-specific. It shares text/shape data

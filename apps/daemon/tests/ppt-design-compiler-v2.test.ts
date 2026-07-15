@@ -1,4 +1,6 @@
 import JSZip from 'jszip';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createExecutiveEditorialPlan, createExecutiveEditorialProofSpec, EXECUTIVE_EDITORIAL_TOKENS, EXECUTIVE_EDITORIAL_VISUAL_CONTENT, isExecutiveEditorial } from '../src/ai/ppt/design-compiler.js';
 import { renderPptx } from '../src/ai/ppt/pptx-renderer.js';
@@ -11,6 +13,9 @@ import { createExecutiveEditorialV3Plan, createExecutiveEditorialV3Spec, EXECUTI
 import { createV3RenderPlan } from '../src/ai/ppt/executive-editorial-v3-render-plan.js';
 import { createExecutiveEditorialV4Plan, createExecutiveEditorialV4Spec, EXECUTIVE_EDITORIAL_V4_ROLES, isExecutiveEditorialV4 } from '../src/ai/ppt/executive-editorial-v4.js';
 import { createV4RenderPlan } from '../src/ai/ppt/executive-editorial-v4-render-plan.js';
+import { R10_BLUEPRINT_IDS, R10_TABLER_CHART_LINE_SVG, createCleanGeometricR10Spec, createR10Ledger, hasSafeR10Ledger, isSafeR10Svg } from '../src/ai/ppt/clean-geometric-r10.js';
+import { R11_BLUEPRINT_IDS, createCleanGeometricR11Spec, createR11Ledger, hasSafeR11Ledger, isCleanGeometricR11 } from '../src/ai/ppt/clean-geometric-r11.js';
+import { VISUAL_SYSTEM_REGISTRY, visualSystemDefinitionFor } from '../src/ai/ppt/visual-system.js';
 
 describe('PPT Design Compiler V2-A Executive Editorial proof', () => {
   it('freezes a versioned offline four-page plan with a real role, wireframe, and asset boundary for every page', () => {
@@ -465,5 +470,163 @@ describe('PPT Design Compiler V4 ten-page Executive Editorial demo', () => {
     expect(isExecutiveEditorialV4(tooLong)).toBe(false);
     const zip = await JSZip.loadAsync(await renderPptx(tooLong));
     expect(await zip.file('ppt/slides/slide1.xml')!.async('string')).not.toContain('TL / EDITORIAL');
+  });
+});
+
+describe('PPT Design Compiler M5 visual-system registry', () => {
+  it('registers stable visual systems while leaving the unavailable future style fail-closed', () => {
+    expect(Object.keys(VISUAL_SYSTEM_REGISTRY)).toEqual(['executive-editorial', 'clean-geometric', 'playful-consumer']);
+    expect(VISUAL_SYSTEM_REGISTRY['clean-geometric'].status).toBe('renderable');
+    expect(VISUAL_SYSTEM_REGISTRY['playful-consumer'].status).toBe('unavailable');
+    expect(visualSystemDefinitionFor('playful-consumer').id).toBe('clean-geometric');
+  });
+});
+
+describe('PPT Design Compiler M5 Clean Geometric R10 visual kernel', () => {
+  it('resolves three typed blueprints through one slot-owned geometry ledger', () => {
+    expect(R10_BLUEPRINT_IDS).toEqual(['opener', 'comparison', 'capability-matrix']);
+    const ledgers = R10_BLUEPRINT_IDS.map(createR10Ledger);
+    expect(ledgers.every(hasSafeR10Ledger)).toBe(true);
+    const opener = ledgers[0]!;
+    expect(opener.items.some(item => ['signal-field', 'signal-field-inner', 'signal-value', 'signal-scale'].includes(item.slot))).toBe(false);
+    expect(opener.items.some(item => item.text?.includes('72%') || item.text?.includes('72/100'))).toBe(false);
+    const signalTracks = opener.items.filter(item => item.peerGroup === 'opener-signal-tracks');
+    expect(signalTracks).toHaveLength(3);
+    expect(new Set(signalTracks.map(item => `${item.primitive}/${item.strokePt}/${item.strokeColor}`))).toEqual(new Set(['connector/1.6/38BDF8']));
+    expect(signalTracks.map(item => item.lineDirection)).toEqual(['down', 'horizontal', 'up']);
+    expect(opener.readingPath).toEqual(['signal-label-behavior', 'signal-track-behavior', 'signal-label-transaction', 'signal-track-transaction', 'signal-label-review', 'signal-track-review', 'decision-plane', 'decision-count', 'decision-claim', 'decision-action']);
+    expect(opener.allowedIntersections).toContainEqual(['signal-track-behavior', 'decision-plane']);
+    expect(opener.items.find(item => item.slot === 'decision-count')?.text).toBe('03 → 01');
+    expect(opener.items.find(item => item.slot === 'decision-claim')?.text).toBe('一个判断，驱动增长');
+    expect(new Set(['decision-count', 'decision-claim', 'decision-copy', 'decision-action'].map(slot => opener.items.find(item => item.slot === slot)!.rect.x))).toEqual(new Set([8.92]));
+    expect(createHash('sha256').update(JSON.stringify(ledgers[1])).digest('hex')).toBe('9e057b8fc1978f72c26a8c815045c0c53607ea93ebcc8fa8f6411aba02efc825');
+    expect(createHash('sha256').update(JSON.stringify(ledgers[2])).digest('hex')).toBe('8fb397873ec56b6cb1a950573fc319b9a2a7d3144987ea87bb3f785237095502');
+    const comparison = ledgers[1]!;
+    for (const peerGroup of ['comparison-row-labels', 'comparison-a-values', 'comparison-b-values']) {
+      const peers = comparison.items.filter(item => item.peerGroup === peerGroup);
+      expect(peers).toHaveLength(3);
+      expect(new Set(peers.map(item => `${item.rect.w}/${item.rect.h}`)).size).toBe(1);
+    }
+    expect(comparison.items.every(item => item.slot.length > 0 && item.accessibleName.length > 0)).toBe(true);
+    expect(comparison.items.find(item => item.slot === 'comparison-disclaimer')?.text).toBe('示意对比：用于说明取舍逻辑，不代表真实业务事实。');
+    const missingRequired = { ...comparison, items: comparison.items.filter(item => item.slot !== 'row-two') };
+    expect(hasSafeR10Ledger(missingRequired)).toBe(false);
+    const missingDisclaimer = { ...comparison, items: comparison.items.filter(item => item.slot !== 'comparison-disclaimer') };
+    expect(hasSafeR10Ledger(missingDisclaimer)).toBe(false);
+    const tooLong = { ...comparison, items: comparison.items.map(item => item.id === 'a1' ? { ...item, text: '这是一个超过比较行最大字符长度并且必须在布局解析阶段被拒绝的文本内容' } : item) };
+    expect(hasSafeR10Ledger(tooLong)).toBe(false);
+    const tooLongDisclaimer = { ...comparison, items: comparison.items.map(item => item.slot === 'comparison-disclaimer' ? { ...item, text: '示意对比'.repeat(20) } : item) };
+    expect(hasSafeR10Ledger(tooLongDisclaimer)).toBe(false);
+    const illegalPrimitive = { ...comparison, items: comparison.items.map(item => item.id === 'a1' ? { ...item, primitive: 'table' as const } : item) };
+    expect(hasSafeR10Ledger(illegalPrimitive)).toBe(false);
+    expect(isSafeR10Svg(R10_TABLER_CHART_LINE_SVG)).toBe(true);
+    expect(isSafeR10Svg('<svg><script>alert(1)</script></svg>')).toBe(false);
+    expect(isSafeR10Svg('<svg><image href="https://example.test/a.png"/></svg>')).toBe(false);
+  });
+
+  it('shares the capability-matrix semantic data with browser table and native PPTX table', async () => {
+    const spec = createCleanGeometricR10Spec();
+    const matrix = createR10Ledger('capability-matrix').matrix!;
+    const preview = renderPreview(spec);
+    expect(preview).toContain('data-blueprint="capability-matrix"');
+    expect(preview).toContain('<table class="r10-table"');
+    expect(preview).toContain(matrix.headers[1]!);
+    expect(preview).toContain(matrix.rows[1]![1]!);
+    expect(preview).toContain(matrix.disclaimer);
+    const zip = await JSZip.loadAsync(await renderPptx(spec));
+    const xml = await zip.file('ppt/slides/slide3.xml')!.async('string');
+    expect(xml).toContain(matrix.headers[1]!);
+    expect(xml).toContain(matrix.rows[1]![1]!);
+    expect(xml).toContain(matrix.disclaimer);
+  });
+
+  it('renders the comparison illustrative boundary from the same required ledger slot in preview and PPTX', async () => {
+    const disclaimer = createR10Ledger('comparison').items.find(item => item.slot === 'comparison-disclaimer')!.text!;
+    const spec = createCleanGeometricR10Spec();
+    expect(renderPreview(spec)).toContain(disclaimer);
+    const zip = await JSZip.loadAsync(await renderPptx(spec));
+    expect(await zip.file('ppt/slides/slide2.xml')!.async('string')).toContain(disclaimer);
+  });
+
+  it('keeps the audited local Tabler bytes, exported payload, provenance, notice, and packaged media in one chain', async () => {
+    const svgFile = new URL('../src/ai/ppt/assets/tabler/chart-line.svg', import.meta.url);
+    const provenanceFile = new URL('../src/ai/ppt/assets/tabler/provenance.json', import.meta.url);
+    const noticeFile = new URL('../src/ai/ppt/assets/tabler/NOTICE.md', import.meta.url);
+    const localSvg = readFileSync(svgFile, 'utf8');
+    const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
+    const provenance = JSON.parse(readFileSync(provenanceFile, 'utf8')) as { files: Array<{ path: string; sha256: string }> };
+    const expectedHash = sha256(localSvg);
+    expect(localSvg).toBe(R10_TABLER_CHART_LINE_SVG);
+    expect(expectedHash).toBe('430b9bf7ffa1c149a306a72f735b6d55926c5cdec53942a087f8233adb7da3a7');
+    expect(provenance.files).toContainEqual({ path: 'chart-line.svg', sha256: expectedHash, role: 'signal-direction; fixed local blue stroke for Office SVG compatibility' });
+    expect(readFileSync(noticeFile, 'utf8')).toContain(expectedHash);
+    const zip = await JSZip.loadAsync(await renderPptx(createCleanGeometricR10Spec()));
+    const media = Object.keys(zip.files).filter(name => /^ppt\/media\/.*\.svg$/i.test(name));
+    expect(media).toHaveLength(1);
+    const packagedSvg = await zip.file(media[0]!)!.async('string');
+    const normalize = (svg: string) => svg.replace(/\s+/g, ' ').trim();
+    expect(normalize(packagedSvg)).toBe(normalize(R10_TABLER_CHART_LINE_SVG));
+    expect(sha256(packagedSvg)).toMatch(/^[a-f0-9]{64}$/);
+  });
+});
+
+describe('PPT Design Compiler M5 Clean Geometric R11 ten-page expansion', () => {
+  it('resolves the frozen ten-page taxonomy with seven new typed silhouettes and three byte-stable R10 ledgers', () => {
+    expect(R11_BLUEPRINT_IDS).toEqual(['cover', 'opener', 'conclusion', 'data', 'process', 'comparison', 'roadmap', 'capability-matrix', 'synthesis', 'closing']);
+    const ledgers = R11_BLUEPRINT_IDS.map(createR11Ledger);
+    expect(ledgers.every(hasSafeR11Ledger)).toBe(true);
+    expect(new Set(ledgers.map(ledger => ledger.tracks.join('|'))).size).toBeGreaterThanOrEqual(7);
+    const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+    expect(hash(ledgers[1])).toBe('1701ee9827b956b3af1812f25338d9b516ecc06f26c9f6e17c77ea40501c8e53');
+    expect(hash(ledgers[5])).toBe('9e057b8fc1978f72c26a8c815045c0c53607ea93ebcc8fa8f6411aba02efc825');
+    expect(hash(ledgers[7])).toBe('8fb397873ec56b6cb1a950573fc319b9a2a7d3144987ea87bb3f785237095502');
+    expect(ledgers[1]).toEqual(createR10Ledger('opener'));
+    expect(ledgers[5]).toEqual(createR10Ledger('comparison'));
+    expect(ledgers[7]).toEqual(createR10Ledger('capability-matrix'));
+    const visible = JSON.stringify(ledgers);
+    expect(visible).not.toMatch(/COMMAND|COVER|TL \/|Human 视觉 Gate|进入 Gate/);
+    expect(visible).not.toContain('72/100');
+  });
+
+  it('fails closed for unsafe R11 geometry and copy while preserving title, section, and body floors', () => {
+    const conclusion = createR11Ledger('conclusion');
+    expect(conclusion.items.filter(item => 'textRole' in item && item.textRole === 'title').every(item => (item.fontPt ?? 0) >= 35)).toBe(true);
+    expect(conclusion.items.filter(item => 'textRole' in item && item.textRole === 'section').every(item => (item.fontPt ?? 0) >= 24)).toBe(true);
+    expect(conclusion.items.filter(item => item.primitive === 'text' || item.primitive === 'annotation').every(item => (item.fontPt ?? 0) >= 16)).toBe(true);
+    const offCanvas = { ...conclusion, items: conclusion.items.map(item => item.id === 'conclusion-claim' ? { ...item, rect: { ...item.rect, x: 13 } } : item) };
+    expect(hasSafeR11Ledger(offCanvas as any)).toBe(false);
+    const overlong = { ...conclusion, items: conclusion.items.map(item => item.id === 'reason-one-copy' ? { ...item, text: '这段文本故意超过冻结蓝图允许的容量并且不得通过缩小字体或裁切来伪装安全'.repeat(3) } : item) };
+    expect(hasSafeR11Ledger(overlong as any)).toBe(false);
+  });
+
+  it('renders two native editable chart objects and the exact shared chart data in preview and PPTX', async () => {
+    const spec = createCleanGeometricR11Spec();
+    expect(isCleanGeometricR11(spec)).toBe(true);
+    for (const blueprint of ['data', 'synthesis'] as const) {
+      const ledger = createR11Ledger(blueprint);
+      expect('charts' in ledger && ledger.charts).toBeTruthy();
+      for (const chart of Object.values(ledger.charts ?? {})) {
+        expect(chart.axisLabelFontPt).toBeGreaterThanOrEqual(16);
+        expect(chart.dataLabelFontPt).toBeGreaterThanOrEqual(16);
+      }
+    }
+    const preview = renderPreview(spec);
+    expect(preview).toContain('data-blueprint="data"');
+    expect(preview).toContain('data-slot="trend-chart"');
+    expect(preview).toContain('<b style="font-size:16pt">观察</b>');
+    expect(preview).toContain('<strong style="font-size:16pt">42</strong>');
+    expect(preview).toContain('<small style="font-size:16pt">相对信号指数</small>');
+    expect(preview).not.toContain('.r11-chart small{font-size:12pt}');
+    expect(preview).toContain('观察');
+    expect(preview).toContain('42');
+    expect(preview).toContain('示意数据：仅用于说明趋势方向与优先级关系');
+    const zip = await JSZip.loadAsync(await renderPptx(spec));
+    expect(Object.keys(zip.files).filter(name => /^ppt\/slides\/slide\d+\.xml$/.test(name))).toHaveLength(10);
+    const charts = Object.keys(zip.files).filter(name => /^ppt\/charts\/chart\d+\.xml$/.test(name));
+    expect(charts).toHaveLength(2);
+    const chartXml = await Promise.all(charts.map(name => zip.file(name)!.async('string')));
+    expect(chartXml.join('')).toContain('观察');
+    expect(chartXml.join('')).toContain('42');
+    expect(chartXml.join('')).toContain('输入信号');
   });
 });

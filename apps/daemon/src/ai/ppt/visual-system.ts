@@ -16,6 +16,32 @@ export interface ScenarioVisualSystem {
   styleEn: string;
 }
 
+/**
+ * M5's style registry is deliberately separate from ScenarioVisualSystem.
+ * The latter remains a compatibility palette selected by business scenario;
+ * it is not a claim that all scenarios are full visual systems.
+ */
+export interface VisualSystemDefinition {
+  id: 'executive-editorial' | 'clean-geometric' | 'playful-consumer';
+  status: 'renderable' | 'unavailable';
+  tokens: { type: string; colors: readonly string[]; shapes: string; charts: string; assets: string };
+  supportedTracks: readonly ('showcase' | 'text' | 'text-display')[];
+  supportedCompositions: readonly string[];
+  fallbackId: 'executive-editorial' | 'clean-geometric';
+}
+
+export const VISUAL_SYSTEM_REGISTRY: Readonly<Record<VisualSystemDefinition['id'], VisualSystemDefinition>> = {
+  'executive-editorial': { id: 'executive-editorial', status: 'renderable', tokens: { type: 'editorial local tokens', colors: ['102A28', 'FCFBF7', 'C6EB63'], shapes: 'editorial rules and restrained anchors', charts: 'native evidence chains', assets: 'recorded local fixtures only' }, supportedTracks: ['showcase', 'text', 'text-display'], supportedCompositions: ['photo-overlay-hero', 'editorial-opening', 'decision-editorial-split', 'data-narrative', 'comparison-asymmetric-bento', 'case-bento', 'process-evidence-rail', 'staged-roadmap', 'photo-insight-split', 'restrained-closing'], fallbackId: 'executive-editorial' },
+  'clean-geometric': { id: 'clean-geometric', status: 'renderable', tokens: { type: 'sans-serif 35/24/16pt minimum', colors: ['0B5FFF', 'EAF2FF', '10213E', 'FFFFFF'], shapes: 'native modular rectangles and lines', charts: 'native bars and signal geometry', assets: 'native original geometry only' }, supportedTracks: ['showcase', 'text', 'text-display'], supportedCompositions: ['cover', 'opener', 'conclusion', 'data', 'process', 'comparison', 'roadmap', 'capability-matrix', 'synthesis', 'closing'], fallbackId: 'executive-editorial' },
+  'playful-consumer': { id: 'playful-consumer', status: 'unavailable', tokens: { type: 'future capability', colors: [], shapes: 'future capability', charts: 'future capability', assets: 'future capability' }, supportedTracks: [], supportedCompositions: [], fallbackId: 'clean-geometric' },
+};
+
+/** Resolves unavailable/future styles before rendering; never invents a renderer. */
+export function visualSystemDefinitionFor(id: VisualSystemDefinition['id']): VisualSystemDefinition {
+  const system = VISUAL_SYSTEM_REGISTRY[id];
+  return system.status === 'renderable' ? system : VISUAL_SYSTEM_REGISTRY[system.fallbackId];
+}
+
 export function visualSystemFor(scenario: DeckScenario, language: PptLanguage): ScenarioVisualSystem {
   const systems: Record<DeckScenario, ScenarioVisualSystem> = {
     pitch: {

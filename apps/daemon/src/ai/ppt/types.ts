@@ -127,7 +127,7 @@ export interface SlideSpec {
   designCompiler?: DesignCompilerPlan;
 }
 
-export type DesignStyleId = 'executive-editorial';
+export type DesignStyleId = 'executive-editorial' | 'clean-geometric' | 'playful-consumer';
 export type DesignPageRole =
   | 'hero-cover'
   | 'narrative-opening'
@@ -141,7 +141,7 @@ export type DesignPageRole =
   | 'closing';
 
 export interface DesignBrief {
-  version: 'v2' | 'v3' | 'v4';
+  version: 'v2' | 'v3' | 'v4' | 'm5';
   audience: string;
   scenario: string;
   language: PptLanguage;

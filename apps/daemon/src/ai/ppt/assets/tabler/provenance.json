@@ -1,0 +1,21 @@
+{
+  "upstream": "https://github.com/tabler/tabler-icons",
+  "tag": "v3.34.1",
+  "commit": null,
+  "commitVerification": "not locally verified; do not infer a commit SHA from the pinned tag",
+  "retrievalDate": "2026-07-14",
+  "license": "MIT",
+  "licenseFile": "LICENSE",
+  "licenseSha256": "b740a1d46122672da62833e97f7e7c8a13fa85cbc7445b584b297cc00dde93db",
+  "files": [
+    {
+      "path": "chart-line.svg",
+      "sha256": "430b9bf7ffa1c149a306a72f735b6d55926c5cdec53942a087f8233adb7da3a7",
+      "role": "signal-direction; fixed local blue stroke for Office SVG compatibility"
+    }
+  ],
+  "intake": {
+    "reject": ["external-url", "script", "event-handler", "image", "use", "font", "style"],
+    "allowedElements": ["svg", "path"]
+  }
+}
