@@ -36,14 +36,26 @@ export function createDeterministicSlideSpec(requirements: PptBlueprintRequireme
   const zh = requirements.policy.pptLanguage === 'zh-CN';
   const blueprint = deckBlueprint(requirements.scenario, zh);
   const slides = fitSlideCount(blueprint.map((item, index) => makeBlueprintSlide(item, index, requirements)), requirements);
+  const topicTitle = deterministicTopicTitle(requirements);
+  if (topicTitle) slides[0] = { ...slides[0]!, title: topicTitle };
   return {
-    title: requirements.title,
+    title: topicTitle ?? requirements.title,
     language: requirements.policy.pptLanguage,
     scenario: requirements.scenario,
     templatePack: requirements.templatePack,
     theme: requirements.theme,
     slides,
   };
+}
+
+function deterministicTopicTitle(requirements: PptBlueprintRequirements): string | undefined {
+  if (requirements.scenario === 'annual' && /经营|年度|复盘|business|annual|review/i.test(requirements.prompt)) {
+    return requirements.policy.pptLanguage === 'zh-CN' ? '年度经营复盘与纠偏行动' : 'Annual operating review and corrective action';
+  }
+  if (requirements.scenario === 'product' && /AI|人工智能|产品|product/i.test(requirements.prompt)) {
+    return requirements.policy.pptLanguage === 'zh-CN' ? 'AI 内容规划与 PPTX 交付' : 'AI content planning and PPTX delivery';
+  }
+  return undefined;
 }
 
 export function makeBlueprintSlide(
@@ -167,7 +179,18 @@ function ensureProductionRoleContent(slides: SlideSpecSlide[], requirements: Ppt
   if (slides.length !== 10) return slides;
   const zh = requirements.policy.pptLanguage === 'zh-CN';
   const threeUnitRoles = new Set([1, 2, 4, 6, 7, 8]);
-  return slides.map((slide, index) => {
+  return slides.map((sourceSlide, index) => {
+    const concrete = concreteProductionRoleContent(requirements, index);
+    const slide = concrete
+      ? {
+          ...sourceSlide,
+          ...concrete,
+          speakerNotes: productionPresenterNote(concrete, zh),
+          visualIntent: productionVisualIntent(concrete, index, zh),
+          contentStrategy: productionContentStrategy(concrete, index, zh),
+        }
+      : sourceSlide;
+    if (concrete) return slide;
     if (index === 3) {
       const validChart = Boolean(slide.chart && slide.chart.labels.length >= 2 && slide.chart.labels.length === slide.chart.values.length);
       const metricCount = slide.metrics?.length ?? 0;
@@ -192,6 +215,136 @@ function ensureProductionRoleContent(slides: SlideSpecSlide[], requirements: Ppt
     ].map((value) => value.trim()).filter(Boolean))];
     return { ...slide, bullets: distinct.slice(0, 4) };
   });
+}
+
+function productionPresenterNote(slide: Partial<SlideSpecSlide>, zh: boolean): string {
+  const units = slide.evidenceUnits ?? [];
+  const evidence = units.map((unit) => unit.evidence).filter(Boolean).join(zh ? '；' : '; ');
+  const action = units.map((unit) => unit.action).filter(Boolean).join(zh ? '；' : '; ');
+  if (zh) return `${slide.title ?? '本页'}：说明${evidence || slide.subtitle || '关键事实'}；后续动作是${action || '推进下一步'}。`;
+  return `${slide.title ?? 'This slide'}: explain ${evidence || slide.subtitle || 'the supporting facts'} and make ${action || 'the next action'} explicit.`;
+}
+
+function productionVisualIntent(slide: Partial<SlideSpecSlide>, _index: number, zh: boolean): string {
+  const focus = slide.evidenceUnits?.map((unit) => unit.claim).filter(Boolean).join(zh ? '、' : ', ');
+  if (zh) return `围绕${focus || slide.title || '核心判断'}建立视觉焦点`;
+  return `Build the visual focus around ${focus || slide.title || 'the core decision'}`;
+}
+
+function productionContentStrategy(slide: Partial<SlideSpecSlide>, index: number, zh: boolean): NonNullable<SlideSpecSlide['contentStrategy']> {
+  const units = slide.evidenceUnits ?? [];
+  const claims = units.map((unit) => unit.claim).filter(Boolean).join(zh ? '、' : ', ');
+  const evidence = units.map((unit) => unit.evidence).filter(Boolean).join(zh ? '；' : '; ');
+  const actions = units.map((unit) => unit.action).filter(Boolean).join(zh ? '；' : '; ');
+  return {
+    role: zh ? `第${index + 1}页主题` : `Slide ${index + 1} topic`,
+    decisionQuestion: zh ? `${slide.title ?? '本页'}需要形成什么判断？` : `What decision should ${slide.title ?? 'this slide'} support?`,
+    message: slide.title ?? (zh ? '主题判断' : 'Topic decision'),
+    evidence: evidence || claims || (zh ? '主题证据' : 'Topic evidence'),
+    takeaway: actions || (zh ? '主题动作' : 'Topic action'),
+  };
+}
+
+function concreteProductionRoleContent(requirements: PptBlueprintRequirements, index: number): Partial<SlideSpecSlide> | undefined {
+  const zh = requirements.policy.pptLanguage === 'zh-CN';
+  const isAnnualReview = requirements.scenario === 'annual' && /经营|年度|复盘|business|annual|review/i.test(requirements.prompt);
+  const isAiProduct = requirements.scenario === 'product' && /AI|人工智能|产品|product/i.test(requirements.prompt);
+  if (!isAnnualReview && !isAiProduct) return undefined;
+
+  const u = (id: string, claim: string, evidence: string, action: string): NonNullable<SlideSpecSlide['evidenceUnits']>[number] => ({ id, claim, evidence, action });
+
+  const annualZh: Record<number, Partial<SlideSpecSlide>> = {
+    0: { title: '年度经营复盘与纠偏行动', subtitle: '周报信号、月报归因与预算责任闭环', bullets: ['周报信号', '月报归因', '预算纠偏'], evidenceUnits: [u('review', '经营纠偏', '周报与月报形成证据链', '进入预算会复盘')] },
+    1: { title: '经营复盘从周报信号开始', subtitle: '周报发现偏差，月报解释原因，预算会锁定动作', bullets: ['周报暴露增长偏差', '月报核验收入结构', '预算会锁定纠偏动作'], evidenceUnits: [u('signal', '周报信号', '月报核验偏差原因与影响', '锁定预算纠偏')] },
+    2: { title: '缺失经营事实必须显式补齐', subtitle: '三类关键事实未补齐前，不应给出经营判断', bullets: ['需用户提供：收入增量来源', '需用户提供：毛利变化原因', '需用户提供：预算执行偏差'], evidenceUnits: [
+      u('revenue', '收入来源', '需用户提供收入增量构成', '补齐收入依据'),
+      u('margin', '毛利原因', '需用户提供毛利变化原因', '核验成本结构'),
+      u('budget', '预算偏差', '需用户提供预算执行差异', '确定纠偏责任'),
+    ] },
+    3: {
+      title: '示例信号只用于确定核验顺序', subtitle: '数值为结构示例，正式汇报必须替换为经营数据', bullets: ['示例假设：优先核验收入质量', '正式汇报需替换为经营数据', '指标变化必须对应管理动作'],
+      chart: { title: '示例假设：经营信号优先级', labels: ['收入质量', '客户续费', '预算执行'], values: [72, 64, 58] }, evidenceUnits: [
+        u('revenue', '收入质量', '示例72，待经营数据替换', '先核验增量来源'),
+        u('renewal', '客户续费', '示例64，待续费数据验证', '复盘续费原因'),
+        u('budget', '预算执行', '示例58，仅作结构演示', '对应预算动作'),
+      ],
+    },
+    4: { title: '经营偏差必须进入责任复盘', subtitle: '周报、归因、责任、复盘形成闭环', bullets: ['汇总周度经营信号', '识别增长偏差原因', '锁定责任人与期限', '复盘动作完成率'], evidenceUnits: [
+      u('signal', '周报', '汇总本周收入与续费信号', '确认范围'), u('diagnose', '归因', '识别偏差原因与业务影响', '形成结论'),
+      u('owner', '责任', '责任人与完成期限进入清单', '推动整改'), u('review', '复盘', '预算会核验动作完成率', '闭环改进'),
+    ] },
+    5: { title: '周度看板优于月末人工汇总', subtitle: '比较发现时点、指标口径与责任追踪差异', bullets: ['月末人工汇总', '周度经营看板', '部门口径分散', '统一指标口径', '预算动作滞后', '异常进入责任清单'], evidenceUnits: [
+      u('current', '月末汇总', '偏差发现晚且责任难追踪', '成本持续累积'), u('target', '周度看板', '统一口径并标记异常责任人', '提前触发纠偏'),
+      u('choice', '选择周报', '周报贯通预算会', '建立责任闭环'),
+    ] },
+    6: { title: '路线按周报、月报和预算会推进', subtitle: '先统一周报，再复用月报，最后接入预算会', bullets: ['试点周报｜统一指标口径', '覆盖月报｜复用率达标', '接入预算会｜责任闭环完成'], evidenceUnits: [
+      u('pilot', '试点', '周报先统一指标口径', '保留有效口径'), u('extend', '覆盖', '月报复用异常信号', '形成复盘包'), u('budget', '接入', '预算核验责任闭环', '进入常态运行'),
+    ] },
+    7: { title: '三项能力覆盖经营复盘场景', subtitle: '指标口径、异常归因与责任追踪共同支撑复盘', bullets: ['指标口径｜周度经营看板', '异常归因｜月度经营复盘', '责任追踪｜预算纠偏会议'], evidenceUnits: [
+      u('metric', '指标口径', '周度经营看板统一定义', '减少口径争议'), u('diagnose', '异常归因', '月度复盘解释偏差原因', '缩短决策时间'), u('owner', '责任追踪', '预算会检查责任与期限', '持续校正投入'),
+    ] },
+    8: { title: '经营信号最终进入责任闭环', subtitle: '周报记录信号，月报解释原因，预算会检查动作', bullets: ['经营信号进入周报', '偏差原因进入月报', '纠偏动作进入预算会'], evidenceUnits: [
+      u('signal', '经营信号进周报', '周报固定记录变化与异常', '锁定判断边界'), u('action', '纠偏动作进预算', '月报原因对应预算责任清单', '形成复盘闭环'),
+    ] },
+    9: { title: '从下周经营周报开始纠偏', subtitle: '先锁定口径、责任人与下周复盘时间', bullets: ['锁定指标口径', '明确责任人', '预算会复盘'], evidenceUnits: [u('next', '下周启动周报', '先锁定口径、责任人与期限', '预算会复盘结果')] },
+  };
+  const productZh: Record<number, Partial<SlideSpecSlide>> = {
+    0: { title: 'AI 内容规划与 PPTX 交付', subtitle: '双视觉与可编辑文件交付', bullets: ['内容规划', '双视觉', 'PPTX 交付'], evidenceUnits: [u('delivery', '内容规划', '双视觉共用决策叙事', '交付PPTX文件')] },
+    1: { title: '管理层先对齐内容交付标准', subtitle: '十页叙事与双视觉一致', bullets: ['管理层需要十页决策叙事', '内容必须绑定两套视觉', '交付必须保留可编辑 PPTX'], evidenceUnits: [u('standard', '交付标准', '十页角色绑定交付物', '锁定验收边界')] },
+    2: { title: '内容质量门决定交付', subtitle: '内容先通过主题检查，再进入双视觉编译', bullets: ['先验证主题内容质量', '再验证预览与 PPTX 一致', '最后由负责人确认上线'], evidenceUnits: [
+      u('content', '内容先行', '主题信息先通过质量门', '拒绝泛化文案'), u('parity', '双端一致', '预览与PPTX共用内容', '核对关键语义'), u('owner', '负责人确认', '上线前完成逐页复核', '通过再发布'),
+    ] },
+    3: {
+      title: '示例优先级指向内容规划', subtitle: '数值为流程优先级示例，正式评估必须替换', bullets: ['示例假设：优先修复内容规划', '正式评估需替换为用户数据', '每个信号必须对应产品动作'],
+      chart: { title: '示例假设：交付环节优先级', labels: ['需求澄清', '结构规划', '文件验收'], values: [85, 72, 64] }, evidenceUnits: [
+        u('brief', '需求澄清', '示例85，待用户数据验证', '先锁定汇报目标'), u('story', '结构规划', '示例72，仅作方案演示', '验证十页叙事'), u('file', '文件验收', '示例64，正式评估待补', '核对双端内容'),
+      ],
+    },
+    4: { title: '可编辑 PPTX 必须通过交付验收', subtitle: '目标、内容门、PPTX、验收', bullets: ['收集管理层汇报目标', '规划十页决策叙事', '生成可编辑 PPTX', '用预览与评测验收'], evidenceUnits: [
+      u('brief', '目标', '管理层目标与材料进入入口', '明确范围'), u('plan', '内容门', '十页叙事先通过主题检查', '决定是否继续'),
+      u('build', 'PPTX', '双视觉生成可编辑文件', '按规则生成'), u('review', '交付验收', 'PPTX、预览与评测形成闭环', '交付并复用'),
+    ] },
+    5: { title: '模型规划建立可编辑交付闭环', subtitle: '模型规划替代手工拆解', bullets: ['手工拆解需求', '模型规划结构', '结果停留草稿', '直接交付 PPTX', '规则依赖个人', '模板与评测复用'], evidenceUnits: [
+      u('current', '手工拆解', '经验留在个人且结果停在草稿', '成本持续累积'), u('target', '模型规划', '规则生成结构并交付PPTX', '质量能够复盘'), u('choice', '选择交付闭环', '模板评测可复用', '形成产品能力'),
+    ] },
+    6: { title: '路线从战略汇报试点走向用户交付', subtitle: '先试点战略汇报，再覆盖经营汇报与用户交付', bullets: ['试点战略汇报｜内容门通过', '覆盖经营汇报｜复用率达标', '开放用户使用｜验收闭环完成'], evidenceUnits: [
+      u('pilot', '试点', '战略汇报通过内容门', '保留有效构图'), u('extend', '覆盖', '经营汇报验证复用', '形成演示包'), u('open', '开放', '用户交付验收闭环', '进入下一轮'),
+    ] },
+    7: { title: '三项能力覆盖规划、表达和验收', subtitle: '主题规划、原生图表与质量评测覆盖关键场景', bullets: ['主题规划｜管理层战略汇报', '原生图表｜年度经营复盘', '质量评测｜文件交付验收'], evidenceUnits: [
+      u('plan', '主题规划', '目标转成十页叙事', '减少解释成本'), u('native', '原生图表', '数据与几何保持可编辑', '缩短交付时间'), u('quality', '质量评测', '预览、PPTX与规则共同验收', '持续校正投入'),
+    ] },
+    8: { title: '用户目标必须贯穿规划到验收', subtitle: '用户目标进入规划，质量结果决定交付', bullets: ['用户目标进入内容规划', '页面语义绑定视觉系统', '验收结果决定是否交付'], evidenceUnits: [
+      u('goal', '用户目标入规划', '页面语义绑定两套视觉系统', '锁定判断边界'), u('gate', '质量门决定交付', '验收结果留下可复核记录', '形成交付方法'),
+    ] },
+    9: { title: '从一份管理层汇报开始验收', subtitle: '确认试点、逐页复核，通过质量门再上线', bullets: ['确认试点主题', '生成可编辑 PPTX', '用质量门复盘'], evidenceUnits: [u('next', '确认一份试点', 'PPTX生成后逐页复核', '通过质量门再上线')] },
+  };
+  if (zh) return (isAnnualReview ? annualZh : productZh)[index];
+
+  const annualEn: Record<number, Partial<SlideSpecSlide>> = {
+    0: { title: 'Annual operating review and corrective action', subtitle: 'Weekly signals, monthly diagnosis, and budget ownership', bullets: ['Weekly signals', 'Monthly diagnosis', 'Budget action'] },
+    1: { bullets: ['Weekly review exposes growth variance', 'Monthly review verifies revenue mix', 'Budget meeting locks corrective action'] },
+    2: { bullets: ['Input required: sources of revenue change', 'Input required: causes of margin change', 'Input required: budget variance'] },
+    3: { bullets: ['Illustrative assumption: verify revenue quality first', 'Replace with operating data before use', 'Every signal must map to a management action'], chart: { title: 'Illustrative operating-signal priority', labels: ['Revenue quality', 'Renewal', 'Budget'], values: [72, 64, 58] } },
+    4: { bullets: ['Collect weekly signals', 'Diagnose growth variance', 'Assign owner and deadline', 'Review action completion'] },
+    5: { bullets: ['Month-end manual rollup', 'Weekly operating dashboard', 'Department-specific definitions', 'Shared metric definitions', 'Late budget action', 'Exceptions enter owner list'] },
+    6: { bullets: ['Pilot weekly review | definitions aligned', 'Extend monthly review | reuse target met', 'Connect budget meeting | owners closed'] },
+    7: { bullets: ['Metric definitions | weekly dashboard', 'Variance diagnosis | monthly review', 'Owner tracking | budget meeting'] },
+    8: { bullets: ['Signals enter weekly review', 'Causes enter monthly review', 'Actions enter budget meeting'] },
+    9: { title: 'Start corrective action in next week’s review', bullets: ['Lock metric definitions', 'Assign owners', 'Review in budget meeting'] },
+  };
+  const productEn: Record<number, Partial<SlideSpecSlide>> = {
+    0: { title: 'AI content planning and editable PPTX delivery', subtitle: 'Two visual systems with a content-quality gate', bullets: ['Content planning', 'Two visuals', 'Editable PPTX'] },
+    1: { bullets: ['Executives need a ten-page decision story', 'Content must bind to both visual systems', 'Delivery must retain editable PPTX'] },
+    2: { bullets: ['Validate topic-specific content first', 'Verify preview and PPTX parity', 'Require owner approval before release'] },
+    3: { bullets: ['Illustrative assumption: prioritize content planning', 'Replace with user evidence before use', 'Every signal must map to a product action'], chart: { title: 'Illustrative delivery-stage priority', labels: ['Brief', 'Story', 'QA'], values: [85, 72, 64] } },
+    4: { bullets: ['Capture executive objective', 'Plan ten-page decision story', 'Generate editable PPTX', 'Review preview and file'] },
+    5: { bullets: ['Manual brief breakdown', 'Model-planned structure', 'Draft-only output', 'Editable PPTX delivery', 'Rules stay personal', 'Templates and evaluations reuse rules'] },
+    6: { bullets: ['Pilot strategy deck | content gate passed', 'Extend operating deck | reuse target met', 'Open customer use | acceptance closed'] },
+    7: { bullets: ['Topic planning | executive strategy', 'Native charts | annual review', 'Quality evaluation | file acceptance'] },
+    8: { bullets: ['User objective enters planning', 'Page semantics bind visual system', 'Acceptance decides delivery'] },
+    9: { title: 'Start with one executive deck', bullets: ['Confirm the pilot', 'Generate editable PPTX', 'Review the quality gate'] },
+  };
+  return (isAnnualReview ? annualEn : productEn)[index];
 }
 
 export function ensureStructuredVisualSlides(

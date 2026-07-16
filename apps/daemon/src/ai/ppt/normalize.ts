@@ -49,7 +49,20 @@ export function normalizeSlide(raw: unknown, fallback: SlideSpecSlide, requireme
     speakerNotes: obj.speakerNotes ? cleanText(String(obj.speakerNotes), '', 180) : fallback.speakerNotes,
     visualIntent: obj.visualIntent ? cleanText(String(obj.visualIntent), '', 120) : fallback.visualIntent,
     contentStrategy: normalizeContentStrategy(obj.contentStrategy, fallback.contentStrategy),
+    evidenceUnits: normalizeEvidenceUnits(obj.evidenceUnits, fallback.evidenceUnits),
   };
+}
+
+function normalizeEvidenceUnits(raw: unknown, fallback?: SlideSpecSlide['evidenceUnits']): SlideSpecSlide['evidenceUnits'] {
+  if (!Array.isArray(raw)) return fallback;
+  const units = raw.map((value) => {
+    const obj = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+    return {
+      id: cleanText(String(obj.id || ''), '', 40), claim: cleanText(String(obj.claim || ''), '', 40),
+      evidence: cleanText(String(obj.evidence || ''), '', 80), action: cleanText(String(obj.action || ''), '', 48),
+    };
+  }).filter(unit => unit.id && unit.claim && unit.evidence && unit.action).slice(0, 4);
+  return units.length ? units : fallback;
 }
 
 export function normalizeContentStrategy(raw: unknown, fallback?: SlideContentStrategy): SlideContentStrategy | undefined {

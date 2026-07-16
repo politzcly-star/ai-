@@ -615,8 +615,8 @@ describe('PPT Design Compiler M5 Clean Geometric R11 ten-page expansion', () => 
     expect(preview).toContain('data-slot="trend-chart"');
     expect(preview).toContain('<b style="font-size:16pt">观察</b>');
     expect(preview).toContain('<strong style="font-size:16pt">42</strong>');
-    expect(preview).toContain('<small style="font-size:16pt">相对信号指数</small>');
-    expect(preview).not.toContain('.r11-chart small{font-size:12pt}');
+    expect(preview).toContain('class="r11-chart-column"');
+    expect(preview).not.toContain('<small');
     expect(preview).toContain('观察');
     expect(preview).toContain('42');
     expect(preview).toContain('示意数据：仅用于说明趋势方向与优先级关系');

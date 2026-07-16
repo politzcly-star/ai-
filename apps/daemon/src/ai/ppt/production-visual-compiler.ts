@@ -1,6 +1,7 @@
 import { createR11Ledger, getR11LedgerCopySafetyIssues, hasSafeR11Ledger, R11_BLUEPRINT_IDS, type R11BlueprintId, type R11Ledger } from './clean-geometric-r11.js';
 import { getR10LedgerCopySafetyIssues, type R10Ledger } from './clean-geometric-r10.js';
 import { createExecutiveEditorialV4Spec, isExecutiveEditorialV4 } from './executive-editorial-v4.js';
+import { assertPlannerAudienceContent } from './planner-content-contract.js';
 import type { CustomerVisualSystemId, EvidenceUnit, SlideSpec, SlideSpecSlide } from './types.js';
 
 export const PRODUCTION_PAGE_ROLES = R11_BLUEPRINT_IDS;
@@ -15,7 +16,7 @@ const ROLE_COPY: Readonly<Record<R11BlueprintId, Readonly<{ title: string; secti
   conclusion: { title: '先看结论，再看依据', section: '结论 / 形成共同判断', labels: ['结论', '依据', '行动'] },
   data: { title: '用数据确认优先级', section: '数据 / 观察变化与方向', labels: ['观察', '变化', '优先级'] },
   process: { title: '让流程留下判断依据', section: '流程 / 从输入走向结果', labels: ['输入', '判断', '输出'] },
-  comparison: { title: '把两种选择放在一起', section: '对比 / 看清差异与取舍', labels: ['方案一', '方案二', '取舍'] },
+  comparison: { title: '把两种选择放在一起', section: '对比 / 看清关键差异', labels: ['当前方式', '推荐方式', '决策结论'] },
   roadmap: { title: '分阶段推进关键行动', section: '路线图 / 从验证走向复用', labels: ['验证', '扩展', '复盘'] },
   'capability-matrix': { title: '能力组合决定交付结果', section: '能力矩阵 / 看清支撑关系', labels: ['能力', '场景', '结果'] },
   synthesis: { title: '把证据收束为行动', section: '综合页 / 连接场景与结果', labels: ['场景', '证据', '行动'] },
@@ -27,7 +28,7 @@ const ROLE_COPY_EN: typeof ROLE_COPY = {
   conclusion: { title: 'Lead with the conclusion', section: 'Conclusion', labels: ['Conclusion', 'Evidence', 'Action'] },
   data: { title: 'Use evidence to set priority', section: 'Data', labels: ['Observe', 'Change', 'Priority'] },
   process: { title: 'Make the decision path visible', section: 'Process', labels: ['Input', 'Decision', 'Output'] },
-  comparison: { title: 'Put both choices side by side', section: 'Comparison', labels: ['Option A', 'Option B', 'Trade-off'] },
+  comparison: { title: 'Put both choices side by side', section: 'Comparison', labels: ['CURRENT', 'TARGET', 'DECISION'] },
   roadmap: { title: 'Move through explicit stages', section: 'Roadmap', labels: ['Validate', 'Expand', 'Review'] },
   'capability-matrix': { title: 'Capabilities shape the outcome', section: 'Matrix', labels: ['Capability', 'Scenario', 'Outcome'] },
   synthesis: { title: 'Turn evidence into action', section: 'Synthesis', labels: ['Case', 'Evidence', 'Action'] },
@@ -71,6 +72,39 @@ function rotateUnits(values: readonly string[], offset: number): string[] {
   return [...values.slice(start), ...values.slice(0, start)];
 }
 
+function semanticFragments(values: readonly (string | undefined)[]): string[] {
+  return [...new Set(values.flatMap((value) => {
+    if (typeof value !== 'string') return [];
+    const trimmed = value.trim();
+    if (!trimmed) return [];
+    const domain = trimmed.match(/内容质量|预览一致|负责人确认|主题规划|原生图表|质量评测|用户目标|视觉系统|验收交付|交付闭环|需求澄清|结构规划|文件验收|十页叙事|双视觉|可编辑\s*PPTX|手工拆解|模型规划|草稿输出|PPTX\s*交付|个人规则|评测复用|周报信号|月报归因|预算纠偏|责任闭环/gi) ?? [];
+    const stageMatch = trimmed.match(/^(?:试点|覆盖|开放|验证|扩展|复盘|Pilot|Scale|Open|Validate|Expand|Review)/i);
+    const stage = stageMatch ? [stageMatch[0]] : [];
+    const parts = trimmed.split(/[｜|:：/·—,，;；、与]|(?:替代|优于|走向)/).map(part => part.trim()).filter(Boolean)
+      .filter(part => !/^(?:示例假设|正式评估|正式汇报|需用户提供|illustrative assumption|replace before use)$/i.test(part));
+    return [...domain, trimmed, ...parts, ...stage];
+  }))];
+}
+
+function topicalFieldCandidates(seeds: readonly string[], unitIndex: number, field: 'claim' | 'evidence' | 'action'): string[] {
+  const rotated = rotateUnits(seeds, unitIndex);
+  if (field === 'claim') return [
+    ...rotated,
+    ...rotated.flatMap(seed => /[\u3400-\u9fff]/.test(seed) ? [`选${seed}`, `用${seed}`, `做${seed}`] : [`Choose ${seed}`, `Use ${seed}`]),
+  ];
+  if (field === 'evidence') return [
+    ...rotated.map(seed => /[\u3400-\u9fff]/.test(seed) ? `${seed}可核验` : `Verify ${seed}`),
+    ...rotated.map(seed => /[\u3400-\u9fff]/.test(seed) ? `${seed}有记录` : `${seed} recorded`),
+    ...rotated.flatMap(seed => /[\u3400-\u9fff]/.test(seed) ? [`查${seed}`, `验${seed}`] : [`${seed} validated`]),
+  ];
+  return [
+    ...rotated.map(seed => /[\u3400-\u9fff]/.test(seed) ? `推进${seed}` : `Advance ${seed}`),
+    ...rotated.map(seed => /[\u3400-\u9fff]/.test(seed) ? `验证${seed}` : `Validate ${seed}`),
+    ...rotated.map(seed => /[\u3400-\u9fff]/.test(seed) ? `复盘${seed}` : `Review ${seed}`),
+    ...rotated.flatMap(seed => /[\u3400-\u9fff]/.test(seed) ? [`锁定${seed}`, `做${seed}`, `用${seed}`, `验${seed}`] : [`Use ${seed}`]),
+  ];
+}
+
 function selectCleanSemanticUnit(id: R11BlueprintId, ledger: R11Ledger, item: any, candidates: readonly (string | undefined)[], context: string): string {
   const values = [...new Set(candidates.filter((value): value is string => typeof value === 'string' && value.trim().length > 0).map(value => value.trim()))];
   for (const value of values) {
@@ -86,17 +120,30 @@ function selectCleanSemanticUnit(id: R11BlueprintId, ledger: R11Ledger, item: an
 function structuralLabel(id: R11BlueprintId, slot: string, slide: SlideSpecSlide, existing: string): string {
   const zh = isChineseSlide(slide);
   const copy = roleCopy(id, slide);
+  const text = contentParts(slide).join(' ');
   if (/index|marker/.test(slot)) return existing;
   if (/disclaimer|unit|legend/.test(slot)) return existing;
-  if (slot === 'comparison-axis') return zh ? '比较维度' : 'CRITERIA';
+  if (slot === 'comparison-axis') return zh ? '决策标准' : 'CRITERIA';
   if (slot === 'option-a-head') return copy.labels[0]!;
   if (slot === 'option-b-head') return copy.labels[1]!;
+  if (id === 'opener' && slot === 'signal-kicker') return zh ? '三项决策输入' : 'INPUTS';
+  if (id === 'data' && slot === 'trend-kicker') return slide.evidenceUnits?.[0]?.claim ?? (zh ? '数据判断' : 'DATA SIGNAL');
+  if (id === 'synthesis' && slot === 'case-kicker') {
+    if (zh && /周报|月报|预算/.test(text)) return '周报入口';
+    if (zh && /内容|PPTX|视觉|交付/.test(text)) return '目标输入';
+    return zh ? '信号入口' : 'INPUT';
+  }
+  if (id === 'synthesis' && slot === 'outcome-kicker') {
+    if (zh && /周报|月报|预算/.test(text)) return '预算动作';
+    if (zh && /内容|PPTX|视觉|交付/.test(text)) return '质量交付';
+    return zh ? '行动结果' : 'OUTCOME';
+  }
   if (slot.includes('kicker')) return zh ? '业务简报' : 'BRIEF';
   if (slot.includes('field-copy')) return zh ? '主题\n→\n行动' : 'GO\n→\nDO';
   if (slot.includes('field-note')) return zh ? '十页决策叙事' : 'TEN-PAGE DECK';
-  if (slot === 'row-one') return zh ? '维度一' : 'AREA 1';
-  if (slot === 'row-two') return zh ? '维度二' : 'AREA 2';
-  if (slot === 'row-three') return zh ? '维度三' : 'AREA 3';
+  if (slot === 'row-one') return zh ? '执行方式' : 'METHOD';
+  if (slot === 'row-two') return zh ? '质量控制' : 'QUALITY';
+  if (slot === 'row-three') return zh ? '复盘机制' : 'REVIEW';
   return existing;
 }
 
@@ -110,8 +157,35 @@ function ordinalForSlot(slot: string): number | undefined {
 function slotCandidates(id: R11BlueprintId, slot: string, slide: SlideSpecSlide, parts: readonly string[]): readonly (string | undefined)[] {
   const copy = roleCopy(id, slide);
   const bullets = slide.bullets ?? [];
+  const units = slide.evidenceUnits ?? [];
   const ordinal = ordinalForSlot(slot);
   const strategy = slide.contentStrategy;
+  const topicText = contentParts(slide).join(' ');
+  const unitClaims = units.map(unit => unit.claim).filter(Boolean).join(isChineseSlide(slide) ? '、' : ', ');
+  if (id === 'opener' && slot === 'decision-claim') return [units[0]?.action, strategy?.takeaway, strategy?.message, slide.title];
+  if (id === 'roadmap' && ordinal !== undefined && /milestone-(?:one|two|three)-title/.test(slot)) return [units[ordinal]?.claim, bullets[ordinal]];
+  if (id === 'roadmap' && ordinal !== undefined && /milestone-(?:one|two|three)-copy/.test(slot)) return [units[ordinal]?.evidence, units[ordinal]?.action, bullets[ordinal]];
+  if (id === 'roadmap' && slot === 'terminal-copy') return [units[2]?.action, strategy?.takeaway, strategy?.message];
+  if (id === 'conclusion' && slot === 'conclusion-claim') {
+    const text = contentParts(slide).join(' ');
+    const topicClaim = isChineseSlide(slide)
+      ? (/收入|毛利|预算/.test(text) ? '经营判断暂缓' : /内容|PPTX|交付/.test(text) ? '先过内容质量门' : undefined)
+      : (/content|PPTX|delivery/i.test(text) ? 'PASS THE CONTENT GATE' : undefined);
+    return [topicClaim, unitClaims, units[0]?.claim, strategy?.takeaway, slide.title];
+  }
+  if (id === 'capability-matrix' && slot === 'interpretation-head') return [unitClaims, units[0]?.claim, slide.title, strategy?.takeaway];
+  if (id === 'capability-matrix' && slot === 'interpretation-copy') return [units[1]?.evidence, units[0]?.evidence, strategy?.evidence];
+  if (id === 'capability-matrix' && slot === 'interpretation-action') return [units[2]?.action, units[1]?.action, strategy?.message];
+  if (id === 'data' && slot === 'trend-title') return [units[0]?.action, units[0]?.claim, slide.title, ...bullets];
+  if (id === 'process' && ordinal !== undefined && /step-(?:one|two|three)-title/.test(slot)) return [units[ordinal]?.claim, bullets[ordinal], copy.labels[ordinal]];
+  if (id === 'process' && ordinal !== undefined && /step-(?:one|two|three)-copy/.test(slot)) return [units[ordinal]?.evidence, bullets[ordinal], strategy?.evidence];
+  if (id === 'process' && ordinal !== undefined && /step-(?:one|two|three)-output/.test(slot)) return [units[ordinal]?.action, bullets[ordinal], copy.labels[ordinal]];
+  if (id === 'process' && slot === 'process-takeaway') return [units[3]?.action, units[3]?.evidence, strategy?.takeaway, slide.title];
+  if (id === 'synthesis' && slot === 'case-title') return [units[0]?.claim, bullets[0], slide.title];
+  if (id === 'synthesis' && slot === 'case-copy') return [units[0]?.evidence, bullets[0], strategy?.evidence];
+  if (id === 'synthesis' && slot === 'measure-note') return [units[0]?.action, bullets[1], strategy?.evidence];
+  if (id === 'synthesis' && slot === 'outcome-title') return [units[1]?.claim, bullets[1], slide.title];
+  if (id === 'synthesis' && slot === 'outcome-action') return [units[1] ? `${units[1].evidence} · ${units[1].action}` : undefined, units[1]?.action, bullets.at(-1)];
   if (slot === 'decision-claim' || slot === 'conclusion-claim' || slot === 'trend-title' || slot === 'process-takeaway' || slot === 'takeaway-copy' || slot === 'outcome-title' || slot === 'interpretation-head') {
     return [strategy?.takeaway, strategy?.message, slide.title, ...bullets, copy.title];
   }
@@ -135,7 +209,14 @@ function slotCandidates(id: R11BlueprintId, slot: string, slide: SlideSpecSlide,
   }
   if (/signal-label/.test(slot)) {
     const signalIndex = slot.includes('behavior') ? 0 : slot.includes('transaction') ? 1 : 2;
-    return [bullets[signalIndex], copy.labels[signalIndex], ...copy.labels];
+    const topicLabels = isChineseSlide(slide)
+      ? /周报|月报|预算/.test(topicText)
+        ? ['周报偏差', '月报归因', '预算纠偏']
+        : /内容|PPTX|视觉|交付/.test(topicText)
+          ? ['十页叙事', '双视觉', 'PPTX交付']
+          : undefined
+      : undefined;
+    return [topicLabels?.[signalIndex], bullets[signalIndex], copy.labels[signalIndex], ...copy.labels];
   }
   if (ordinal !== undefined && /option-a-row/.test(slot)) {
     const fallback = isChineseSlide(slide) ? ['当前做法', '重复投入', '难以复盘'] : ['CURRENT', 'REPEATED', 'OPAQUE'];
@@ -155,6 +236,7 @@ function contentParts(slide: SlideSpecSlide): string[] {
     slide.title, slide.subtitle, slide.contentStrategy?.decisionQuestion,
     slide.contentStrategy?.message, slide.contentStrategy?.evidence, slide.contentStrategy?.takeaway,
     ...(slide.bullets ?? []), slide.visualIntent,
+    ...(slide.evidenceUnits ?? []).flatMap((unit) => [unit.claim, unit.evidence, unit.action]),
   ].filter((value): value is string => typeof value === 'string' && value.trim().length > 0).map((value) => value.trim());
   return [...new Set(parts)];
 }
@@ -163,6 +245,20 @@ function roleAwareParts(id: R11BlueprintId, slide: SlideSpecSlide): string[] {
   const copy = roleCopy(id, slide);
   const structuralCount = slide.bullets?.length ?? slide.metrics?.length ?? slide.chart?.labels.length ?? 0;
   return [...contentParts(slide), ...copy.labels, copy.title, copy.section, ...(structuralCount > 0 ? [isChineseSlide(slide) ? `${structuralCount}项` : `${structuralCount} ITEMS`] : [])];
+}
+
+function synthesisAxisLabels(slide: SlideSpecSlide): string[] | undefined {
+  const text = contentParts(slide).join(' ');
+  if (isChineseSlide(slide)) {
+    if (/周报/.test(text) && /月报/.test(text) && /预算/.test(text)) return ['周报信号', '月报归因', '预算动作'];
+    if (/内容规划|视觉系统|PPTX|交付验收/.test(text)) return ['用户目标', '视觉绑定', '交付验收'];
+    const bullets = slide.bullets?.slice(0, 3) ?? [];
+    return bullets.length === 3 && bullets.every(value => [...value].length <= 8) ? bullets : undefined;
+  }
+  if (/weekly/i.test(text) && /monthly/i.test(text) && /budget/i.test(text)) return ['WEEKLY', 'MONTHLY', 'BUDGET'];
+  if (/content planning|visual system|PPTX|acceptance/i.test(text)) return ['GOAL', 'VISUAL', 'ACCEPTANCE'];
+  const bullets = slide.bullets?.slice(0, 3) ?? [];
+  return bullets.length === 3 && bullets.every(value => value.length <= 12) ? bullets : undefined;
 }
 
 function distinctAudienceBullets(slide: SlideSpecSlide): string[] {
@@ -213,6 +309,7 @@ function assertRoleContent(id: R11BlueprintId, slide: SlideSpecSlide, index: num
 export function assertProductionSource(spec: SlideSpec): void {
   if (spec.slides.length !== 10) throw new Error('Approved visual systems require exactly 10 slides.');
   if (!spec.title.trim() || unsafe.test(JSON.stringify(spec))) throw new Error('PPT content contains missing or unsafe placeholder copy.');
+  assertPlannerAudienceContent(spec);
   const roles = spec.designCompiler?.brief.version === 'v4' ? EXECUTIVE_V4_PAGE_ROLES : PRODUCTION_PAGE_ROLES;
   for (const [index, slide] of spec.slides.entries()) {
     if (!slide.title.trim() || contentParts(slide).length < 1) throw new Error(`Slide ${index + 1} is missing required production content.`);
@@ -242,6 +339,10 @@ function bindExecutiveEditorial(source: SlideSpec): SlideSpec {
       ...clone(slide),
       title: selectSemanticUnit([slide.title, slide.contentStrategy?.takeaway, slide.contentStrategy?.message, ...(slide.bullets ?? [])], reference.title, `Slide ${index + 1} title`),
       subtitle: selectSemanticUnit([slide.subtitle, slide.contentStrategy?.evidence, slide.visualIntent, ...(slide.bullets ?? [])], reference.subtitle ?? reference.title, `Slide ${index + 1} subtitle`),
+      contentStrategy: slide.contentStrategy ? {
+        ...clone(slide.contentStrategy),
+        role: source.language === 'zh-CN' ? `第${index + 1}页主题` : `Slide ${index + 1} topic`,
+      } : undefined,
     };
   });
   const plan = target.designCompiler!;
@@ -251,10 +352,13 @@ function bindExecutiveEditorial(source: SlideSpec): SlideSpec {
   plan.pages.forEach((page, index) => {
     const slide = roleBoundSlides[index]!;
     const parts = contentParts(slide);
-    const pageCopy = roleCopy(PRODUCTION_PAGE_ROLES[index]!, slide);
     const existing = page.evidenceUnits ?? [];
     const unitSeeds = distinctCompleteUnits(slide.bullets ?? []);
-    if (existing.length > unitSeeds.length) {
+    const plannedUnits = slide.evidenceUnits;
+    if (plannedUnits && plannedUnits.length !== existing.length) {
+      throw new Error(`Executive page ${index + 1} requires exactly ${existing.length} structured evidence units; received ${plannedUnits.length}.`);
+    }
+    if (!plannedUnits && existing.length > unitSeeds.length) {
       throw new Error(`Executive page ${index + 1} requires ${existing.length} independent content units; received ${unitSeeds.length}.`);
     }
     const supportPool = distinctCompleteUnits([
@@ -266,32 +370,48 @@ function bindExecutiveEditorial(source: SlideSpec): SlideSpec {
       slide.contentStrategy?.decisionQuestion,
       ...parts,
     ]);
+    const rawTopicValues = index === 4 && unitSeeds.length >= 6
+      ? [unitSeeds[0], unitSeeds[1], slide.title, ...unitSeeds.slice(2)]
+      : [
+          ...(slide.bullets ?? []),
+          ...(slide.chart?.labels ?? []),
+          ...(slide.metrics ?? []).flatMap(metric => [metric.label, metric.note]),
+          slide.title,
+          slide.subtitle,
+        ];
+    const topicSeeds = semanticFragments(rawTopicValues);
     const used = new Set<string>();
     const units: EvidenceUnit[] = existing.map((unit, unitIndex) => {
+      const planned = plannedUnits?.[unitIndex];
+      if (planned) {
+        return {
+          ...unit,
+          id: planned.id,
+          visual: unit.visual,
+          claim: selectUniqueSemanticUnit([planned.claim], unit.claim, used, `Executive page ${index + 1} claim`),
+          evidence: selectUniqueSemanticUnit([planned.evidence], unit.evidence, used, `Executive page ${index + 1} evidence`),
+          action: selectUniqueSemanticUnit([planned.action], unit.action, used, `Executive page ${index + 1} action`),
+        };
+      }
       const seed = unitSeeds[unitIndex]!;
       const rotatedSeeds = rotateUnits(unitSeeds, unitIndex);
       const rotatedSupport = rotateUnits(supportPool, unitIndex);
       return {
         ...unit,
         claim: selectUniqueSemanticUnit([
+          ...topicalFieldCandidates(topicSeeds, unitIndex, 'claim'),
           seed,
-          pageCopy.labels[unitIndex % pageCopy.labels.length],
           ...rotatedSeeds,
           ...rotatedSupport,
         ], unit.claim, used, `Executive page ${index + 1} claim`),
         evidence: selectUniqueSemanticUnit([
-          isChineseSlide(slide)
-            ? `${pageCopy.labels[unitIndex % pageCopy.labels.length]}依据`
-            : `${pageCopy.labels[unitIndex % pageCopy.labels.length]} proof`,
-          `${pageCopy.labels[unitIndex % pageCopy.labels.length]} · ${seed}`,
+          ...topicalFieldCandidates(topicSeeds, unitIndex + 1, 'evidence'),
           ...rotatedSupport.map(value => `${seed} · ${value}`),
           ...rotateUnits(unitSeeds, unitIndex + 1).map(value => `${seed} · ${value}`),
           ...rotatedSupport,
         ], unit.evidence, used, `Executive page ${index + 1} evidence`),
         action: selectUniqueSemanticUnit([
-          `→ ${seed}`,
-          `→ ${pageCopy.labels[unitIndex % pageCopy.labels.length]}`,
-          `${pageCopy.labels[unitIndex % pageCopy.labels.length]} · ${seed}`,
+          ...topicalFieldCandidates(topicSeeds, unitIndex + 2, 'action'),
           ...rotateUnits(unitSeeds, unitIndex + 1).map(value => `→ ${value}`),
           ...rotatedSupport,
         ], unit.action, used, `Executive page ${index + 1} action`),
@@ -331,7 +451,7 @@ export function createProductionR11Ledger(id: R11BlueprintId, slide: SlideSpecSl
       : item.slot === 'subtitle' || item.slot === 'cover-subtitle' || item.slot === 'closing-subtitle'
         ? [slide.subtitle, slide.contentStrategy?.evidence, slide.visualIntent, ...(slide.bullets ?? []), copy.section, slide.title]
         : /metric|value|count/.test(item.slot)
-          ? [...(slide.metrics ?? []).map((metric) => metric.value), ...(slide.chart?.values ?? []).map(String), isChineseSlide(slide) ? `${slide.bullets?.length ?? slide.metrics?.length ?? slide.chart?.labels.length ?? 0}项` : String(slide.bullets?.length ?? slide.metrics?.length ?? slide.chart?.labels.length ?? 0)]
+          ? [...(slide.metrics ?? []).map((metric) => metric.value), ...(slide.chart?.values ?? []).map(String), isChineseSlide(slide) ? `${slide.evidenceUnits?.length ?? slide.bullets?.length ?? slide.metrics?.length ?? slide.chart?.labels.length ?? 0}项` : String(slide.evidenceUnits?.length ?? slide.bullets?.length ?? slide.metrics?.length ?? slide.chart?.labels.length ?? 0)]
           : [...slotCandidates(id, item.slot, slide, parts), ...parts.slice(cursor++), ...parts.slice(0, cursor)];
     try { return { ...item, text: selectCleanSemanticUnit(id, ledger, item, candidates, `Clean Geometric ${id}/${item.slot}`) }; }
     catch (error) {
@@ -355,12 +475,16 @@ export function createProductionR11Ledger(id: R11BlueprintId, slide: SlideSpecSl
         slide.metrics?.length ?? 0,
         [slide.contentStrategy?.message, slide.contentStrategy?.evidence, slide.contentStrategy?.takeaway].filter(Boolean).length,
       ];
-      const categories = chart?.labels ?? (zh ? ['内容条目', '指标条目', '论证条目'] : ['CONTENT', 'METRICS', 'ARGUMENT']);
-      const values = chart?.values ?? structuralValues;
-      const seriesName = chart?.title ?? (zh ? '本页结构计数' : 'Slide structure count');
+      const synthesisUnits = id === 'synthesis' ? slide.evidenceUnits ?? [] : [];
+      const synthesisCategories = id === 'synthesis' ? synthesisAxisLabels(slide) : undefined;
+      const categories = chart?.labels ?? synthesisCategories ?? (zh ? ['内容条目', '指标条目', '论证条目'] : ['CONTENT', 'METRICS', 'ARGUMENT']);
+      const values = chart?.values ?? (synthesisCategories ? [1, 1, 1] : structuralValues);
+      const seriesName = chart?.title ?? (synthesisCategories ? (zh ? '闭环节点' : 'Closed-loop nodes') : (zh ? '本页结构计数' : 'Slide structure count'));
       const disclaimer = chart
         ? (zh ? '来源：本页提供的数据；对外使用前请核验。' : 'Source: slide data; verify before use.')
-        : (zh ? '结构计数：仅表示本页内容单元，不代表经营绩效。' : 'Structure count, not performance.');
+        : synthesisCategories
+          ? (zh ? '示意数据：周报、月报与预算动作进入同一责任闭环。' : 'Structure count: process nodes.')
+          : (zh ? '结构计数：仅表示本页内容单元，不代表经营绩效。' : 'Structure count, not performance.');
       const max = Math.max(...values, 1);
       ledger.charts = {
         ...ledger.charts,
@@ -369,8 +493,9 @@ export function createProductionR11Ledger(id: R11BlueprintId, slide: SlideSpecSl
       const total = values.reduce((sum, value) => sum + value, 0);
       ledger.items = ledger.items.map((item) => {
         if (item.slot === 'data-disclaimer' || item.slot === 'synthesis-disclaimer') return { ...item, text: disclaimer };
-        if (item.slot === 'trend-unit') return { ...item, text: chart ? seriesName : (zh ? '本页内容单元' : 'CONTENT UNITS') };
-        if (item.slot === 'trend-metric') return { ...item, text: chart ? `${Math.min(...values)} → ${Math.max(...values)}` : (zh ? `${total}项` : `${total} UNITS`) };
+        if (item.slot === 'trend-unit') return { ...item, text: chart ? (zh ? '示例' : 'SAMPLE') : (zh ? '内容单元' : 'UNITS') };
+        if (item.slot === 'trend-metric') return { ...item, text: chart ? String(values[0] ?? Math.max(...values)) : (zh ? `${total}项` : String(total)) };
+        if (item.slot === 'measure-note' && synthesisUnits[0]) return { ...item, text: synthesisUnits[0].action };
         if (item.slot === 'measure-note') return { ...item, text: chart ? seriesName : (zh ? `${total} 个内容单元` : `${total} CONTENT UNITS`) };
         return item;
       });
@@ -379,14 +504,16 @@ export function createProductionR11Ledger(id: R11BlueprintId, slide: SlideSpecSl
   if (ledger.matrix) {
     const labels = copy.labels;
     const bullets = slide.bullets ?? [];
+    const units = slide.evidenceUnits ?? [];
     const zh = isChineseSlide(slide);
     const disclaimer = zh
-      ? `示意数据 / 结构计数：本页基于 ${bullets.length} 个完整内容条目生成，不代表经营绩效。`
-      : `Structure count: ${bullets.length}; not performance.`;
+      ? '示意数据：场景证据与管理动作，不代表经营绩效。'
+      : 'Structure count; not performance.';
+    const unitRows = units.slice(0, 3).map((unit) => [unit.claim, unit.evidence, unit.action]);
     ledger.matrix = {
       ...ledger.matrix,
-      headers: [labels[0], labels[1], labels[2]],
-      rows: [0, 1, 2].map((index) => [labels[index]!, bullets[index] ?? labels[(index + 1) % labels.length]!, index === 1 ? (zh ? `${bullets.length}项` : `${bullets.length} ITEMS`) : labels[(index + 2) % labels.length]!]),
+      headers: unitRows.length === 3 ? (zh ? ['能力', '场景证据', '管理动作'] : ['CAPABILITY', 'EVIDENCE', 'ACTION']) : [labels[0], labels[1], labels[2]],
+      rows: unitRows.length === 3 ? unitRows : [0, 1, 2].map((index) => [labels[index]!, bullets[index] ?? labels[(index + 1) % labels.length]!, labels[(index + 2) % labels.length]!]),
       disclaimer,
       accessibleName: zh ? `${id} 页面内容关系矩阵` : `${id} content relationship matrix`,
       source: 'production-content-structure',

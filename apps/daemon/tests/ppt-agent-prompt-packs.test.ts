@@ -6,6 +6,7 @@ import {
   getPptPromptPack,
   selectPptPromptPack,
 } from '../src/ai/ppt/prompt-packs.js';
+import { FORBIDDEN_AUDIENCE_RESIDUE, PPT_PLANNER_CONTENT_CONTRACT_VERSION } from '../src/ai/ppt/planner-content-contract.js';
 import { createPptAgentDelivery } from '../src/ppt-agent.js';
 
 function buildInput(overrides: Partial<Parameters<typeof buildPptPlannerPrompt>[0]> = {}) {
@@ -64,7 +65,9 @@ describe('PPT prompt packs', () => {
       '你的任务不是写网页，也不是输出 Markdown，而是生成严格 JSON SlideSpec。',
       'PPT 要达到市面平均以上：结构完整、观点明确、类型差异明显、版式有变化、每页内容可直接放入 PowerPoint。',
       '每页按 message / evidence / takeaway 思路组织：标题给结论，bullets 给证据或动作，speakerNotes 给演讲提示。',
-      '禁止占位词、泛化空话和模板痕迹；图表和指标必须说明业务含义，可以写“示例/假设/待替换”，不要伪造真实财务事实。',
+      '禁止占位词、泛化空话和模板痕迹；比较、流程、路线图和能力矩阵必须写出具体对象、动作、阶段、结果或使用场景。',
+      '图表和指标必须说明业务含义；缺少事实时明确标注“示例假设”或“需用户提供”，不得伪造财务事实、客户、来源或结果。',
+      '输出前在内部逐页检查具体性、重复项、事实边界和 JSON 合法性；只返回最终 JSON，不得输出检查过程或额外字段。',
       '不要输出代码块，不要输出解释，不要输出 JSON 以外内容。',
     ].join('\n'));
     expect(payload).toEqual({
@@ -82,6 +85,7 @@ describe('PPT prompt packs', () => {
       },
       templatePack: input.templatePack,
       contentStrategyContract: {
+        version: PPT_PLANNER_CONTENT_CONTRACT_VERSION,
         instruction: 'Plan storyline, slideRole, and decisionQuestion first, but return strict JSON only. Do not expose chain-of-thought or planning prose.',
         perSlideFields: [
           'contentStrategy.role',
@@ -89,8 +93,24 @@ describe('PPT prompt packs', () => {
           'contentStrategy.message',
           'contentStrategy.evidence',
           'contentStrategy.takeaway',
+          'evidenceUnits[].claim',
+          'evidenceUnits[].evidence',
+          'evidenceUnits[].action',
         ],
+        roleSequence: ['cover', 'opener', 'conclusion', 'data', 'process', 'comparison', 'roadmap', 'capability-matrix', 'synthesis', 'closing'],
+        evidenceUnitCounts: { cover: 1, opener: 1, conclusion: 3, data: 3, process: 4, comparison: 3, roadmap: 3, 'capability-matrix': 3, synthesis: 2, closing: 1 },
         qualityBar: 'Titles must be point-of-view statements; bullets must name concrete actions, objects, metrics, owners, or assumptions; speakerNotes must explain how the page advances the deck.',
+        roleRequirements: {
+          comparison: 'Name real alternatives and concrete comparison dimensions from the prompt.',
+          process: 'Name distinct actions and their checkable outputs.',
+          roadmap: 'Name distinct stages, outcomes, and exit criteria.',
+          capabilityMatrix: 'Name actual capabilities and their usage contexts.',
+          data: 'Identify user-supplied versus illustrative data and state the decision meaning.',
+          evidenceUnits: 'Provide exactly the evidenceUnitCounts number of compact claim/evidence/action units for every page; every field must be topic-specific and independently meaningful. Do not provide visual or geometry fields.',
+        },
+        forbiddenAudienceResidue: [...FORBIDDEN_AUDIENCE_RESIDUE],
+        factBoundary: 'Never invent audited financial facts, customers, sources, or results. Mark missing facts as assumptions or requested inputs.',
+        finalSelfCheck: 'Silently verify every page advances one decision with topic-specific content, contains no duplicate semantic units or forbidden residue, and returns valid schema-only JSON.',
       },
       rules: [
         'slides 数量必须等于 slideCount。',
@@ -149,7 +169,7 @@ describe('PPT prompt packs', () => {
     let captured: { systemPrompt: string; userPrompt: string } | null = null;
 
     const delivery = await createPptAgentDelivery({
-      prompt: '\u4e3a\u7ba1\u7406\u5c42\u751f\u6210 6 \u9875\u5e74\u5ea6\u7ecf\u8425\u590d\u76d8 PPT',
+      prompt: '\u4e3a\u7ba1\u7406\u5c42\u751f\u6210 10 \u9875\u5e74\u5ea6\u7ecf\u8425\u590d\u76d8 PPT',
       planner: async ({ systemPrompt, userPrompt }) => {
         captured = { systemPrompt, userPrompt };
         return null;
@@ -162,7 +182,7 @@ describe('PPT prompt packs', () => {
       language: 'zh-CN',
       responseLanguage: 'zh-CN',
       scenario: 'annual',
-      slideCount: 6,
+      slideCount: 10,
       contentStrategyContract: {
         instruction: expect.stringContaining('Do not expose chain-of-thought'),
       },

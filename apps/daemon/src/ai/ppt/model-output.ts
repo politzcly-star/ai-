@@ -36,6 +36,7 @@ export function slideSpecSearchText(spec: SlideSpec): string {
       slide.contentStrategy?.message ?? '',
       slide.contentStrategy?.evidence ?? '',
       slide.contentStrategy?.takeaway ?? '',
+      ...(slide.evidenceUnits ?? []).flatMap((unit) => [unit.id, unit.claim, unit.evidence, unit.action]),
       ...(slide.bullets ?? []),
       ...(slide.metrics ?? []).flatMap((metric) => [metric.label, metric.value, metric.note ?? '']),
       slide.chart?.title ?? '',

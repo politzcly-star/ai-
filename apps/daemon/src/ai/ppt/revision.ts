@@ -139,6 +139,11 @@ function isSlideSpecSlide(value: unknown): value is SlideSpecSlide {
   if (slide.chart !== undefined && !isChartSpec(slide.chart)) return false;
   if (slide.metrics !== undefined && (!Array.isArray(slide.metrics) || slide.metrics.some((metric) => !isMetricSpec(metric)))) return false;
   if (slide.contentStrategy !== undefined && !isContentStrategy(slide.contentStrategy)) return false;
+  if (slide.evidenceUnits !== undefined && (!Array.isArray(slide.evidenceUnits) || slide.evidenceUnits.some((unit) => {
+    if (!unit || typeof unit !== 'object') return true;
+    const item = unit as Record<string, unknown>;
+    return !isNonEmptyString(item.id) || !isNonEmptyString(item.claim) || !isNonEmptyString(item.evidence) || !isNonEmptyString(item.action);
+  }))) return false;
   return true;
 }
 

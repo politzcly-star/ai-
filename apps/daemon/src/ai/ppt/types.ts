@@ -95,6 +95,8 @@ export interface SlideSpecSlide {
   visualIntent?: string;
   editorialText?: EditorialTextSpec;
   contentStrategy?: SlideContentStrategy;
+  /** Planner-owned semantic copy only; visual geometry remains owned by the selected visual system. */
+  evidenceUnits?: Array<Omit<EvidenceUnit, 'visual'>>;
 }
 
 export interface TemplatePackSpec {

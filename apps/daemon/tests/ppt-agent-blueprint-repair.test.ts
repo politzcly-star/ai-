@@ -97,6 +97,24 @@ describe('ppt blueprint repair helpers', () => {
     expect(repaired.slides.every((slide) => slide.contentStrategy?.message && slide.contentStrategy.evidence && slide.contentStrategy.takeaway)).toBe(true);
   });
 
+  it('replaces generic fallback notes and visual intent for the ten-page production roles', () => {
+    const req = requirements({
+      prompt: '请生成十页中文年度经营复盘 PPT，梳理周报信号、月报归因和预算纠偏。',
+      policy: { pptLanguage: 'zh-CN' },
+      scenario: 'annual',
+      title: '年度经营复盘',
+      templatePack: templatePackFor('annual', 'zh-CN'),
+    });
+
+    const repaired = repairSlideSpec(createDeterministicSlideSpec(req), req);
+    const serialized = JSON.stringify(repaired);
+
+    expect(repaired.slides).toHaveLength(10);
+    expect(repaired.slides.every((slide) => slide.speakerNotes?.includes('后续动作是'))).toBe(true);
+    expect(repaired.slides.every((slide) => slide.visualIntent?.includes('建立视觉焦点'))).toBe(true);
+    expect(serialized).not.toMatch(/大标题、品牌色|用户输入一句需求|当前做法：依赖人工经验|先讲结论，再讲证据/);
+  });
+
   it('detects English and Chinese placeholder text', () => {
     expect(isGenericPlaceholder('additional insight')).toBe(true);
     expect(isGenericPlaceholder('placeholder')).toBe(true);

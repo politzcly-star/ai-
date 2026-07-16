@@ -40,7 +40,7 @@ describe('M6 production visual compiler', () => {
     const sourceChart = createProductionR11Ledger('data', compiled.slides[3]!);
     expect(Object.values(sourceChart.charts!)[0]!.disclaimer).toContain('来源：');
     const structuralChart = createProductionR11Ledger('synthesis', compiled.slides[8]!);
-    expect(Object.values(structuralChart.charts!)[0]!.disclaimer).toContain('结构计数');
+    expect(Object.values(structuralChart.charts!)[0]!.disclaimer).toContain('责任闭环');
     expect(Object.values(structuralChart.charts!)[0]!.series[0]!.values).not.toEqual([3, 1, 1]);
     expect(JSON.stringify(createR11Ledger('opener'))).toBe(fixtureBefore);
     const preview = renderPreview(compiled);
@@ -89,6 +89,44 @@ describe('M6 production visual compiler', () => {
     const input = source();
     input.slides[4] = { ...input.slides[4]!, bullets: ['需求', '生成', '验收', '验收'] };
     expect(() => compileProductionVisualSpec(input, 'executive-editorial')).toThrow(/page 7 requires 4 independent content units; received 3/);
+  });
+
+  it('binds planner semantic units while preserving visual-system geometry ownership', () => {
+    const input = source();
+    input.slides[4] = {
+      ...input.slides[4]!,
+      evidenceUnits: [
+        { id: 'goal', claim: 'G1', evidence: 'E1', action: 'A1' },
+        { id: 'plan', claim: 'G2', evidence: 'E2', action: 'A2' },
+        { id: 'build', claim: 'G3', evidence: 'E3', action: 'A3' },
+        { id: 'gate', claim: 'G4', evidence: 'E4', action: 'A4' },
+      ],
+    };
+    const compiled = compileProductionVisualSpec(input, 'executive-editorial');
+    const processUnits = compiled.designCompiler!.pages[6]!.evidenceUnits!;
+    expect(processUnits.map((unit) => unit.claim)).toEqual(['G1', 'G2', 'G3', 'G4']);
+    expect(processUnits.every((unit) => unit.visual === 'process')).toBe(true);
+  });
+
+  it('fails closed when structured semantic units have the wrong count or exceed safe geometry', () => {
+    const wrongCount = source();
+    wrongCount.slides[4] = {
+      ...wrongCount.slides[4]!,
+      evidenceUnits: [{ id: 'only', claim: 'Only step', evidence: 'Missing three steps', action: 'Reject' }],
+    };
+    expect(() => compileProductionVisualSpec(wrongCount, 'executive-editorial')).toThrow(/requires exactly 4 structured evidence units/);
+
+    const tooLong = source();
+    tooLong.slides[4] = {
+      ...tooLong.slides[4]!,
+      evidenceUnits: Array.from({ length: 4 }, (_, index) => ({
+        id: `step-${index + 1}`,
+        claim: `Step ${index + 1}`,
+        evidence: 'This evidence deliberately exceeds the approved geometry and must be rejected before rendering '.repeat(8),
+        action: 'Reject overflow',
+      })),
+    };
+    expect(() => compileProductionVisualSpec(tooLong, 'executive-editorial')).toThrow(/safe geometry|fit/i);
   });
 
   it('fails closed for non-ten-page and non-finite data', () => {

@@ -9,6 +9,7 @@ import { validateSlideSpec as validateRecoveredSlideSpec } from './ai/ppt/schema
 import { slugify as recoveredSlugify } from './ai/ppt/text-utils.js';
 import { visualCheck as recoveredVisualCheck } from './ai/ppt/delivery-check.js';
 import { buildPptPlannerPrompt } from './ai/ppt/prompt-packs.js';
+import { assertPlannerAudienceContent } from './ai/ppt/planner-content-contract.js';
 import { assertProductionSource, compileProductionVisualSpec } from './ai/ppt/production-visual-compiler.js';
 import { resolveCustomerVisualSystemId } from './ai/ppt/visual-system.js';
 import type { CustomerVisualSystemId } from './ai/ppt/types.js';
@@ -94,6 +95,13 @@ export interface SlideContentStrategy {
   takeaway: string;
 }
 
+export interface PlannedEvidenceUnit {
+  id: string;
+  claim: string;
+  evidence: string;
+  action: string;
+}
+
 export interface SlideSpecSlide {
   type: SlideType;
   title: string;
@@ -104,6 +112,7 @@ export interface SlideSpecSlide {
   speakerNotes?: string;
   visualIntent?: string;
   contentStrategy?: SlideContentStrategy;
+  evidenceUnits?: PlannedEvidenceUnit[];
 }
 
 export interface SlideSpec {
@@ -542,6 +551,16 @@ export const SLIDE_SPEC_SCHEMA = {
               takeaway: { type: 'string' },
             },
           },
+          evidenceUnits: {
+            type: 'array',
+            items: {
+              type: 'object',
+              required: ['id', 'claim', 'evidence', 'action'],
+              properties: {
+                id: { type: 'string' }, claim: { type: 'string' }, evidence: { type: 'string' }, action: { type: 'string' },
+              },
+            },
+          },
         },
       },
     },
@@ -737,6 +756,7 @@ function coerceModelSlideSpec(
   const rawLanguage = raw.language === 'en-US' || raw.language === 'zh-CN' ? raw.language : null;
   if (rawLanguage && rawLanguage !== requestedLanguage) return null;
   assertRawPlannerPayload(raw as Record<string, unknown>);
+  assertPlannerAudienceContent(raw as Partial<import('./ai/ppt/types.js').SlideSpec>);
   const language = requestedLanguage;
   const scenario = isScenario(raw.scenario) ? raw.scenario : requirements.scenario;
   const merged: SlideSpec = {
@@ -807,6 +827,23 @@ function assertRawPlannerPayload(raw: Record<string, unknown>): void {
       assertRawPlannerText(strategy.evidence, 130, `${prefix} strategy evidence`);
       assertRawPlannerText(strategy.takeaway, 110, `${prefix} strategy takeaway`);
     }
+    const expectedUnitCounts = [1, 1, 3, 3, 4, 3, 3, 3, 2, 1] as const;
+    if (!Array.isArray(slide.evidenceUnits)) {
+      throw new Error(`${prefix} evidenceUnits is required and must be an array.`);
+    }
+    if (slide.evidenceUnits.length > 4) throw new Error(`${prefix} evidenceUnits must contain at most 4 items.`);
+    if (slide.evidenceUnits.length !== expectedUnitCounts[index]) {
+      throw new Error(`${prefix} evidenceUnits must contain exactly ${expectedUnitCounts[index]} items for its production role.`);
+    }
+    slide.evidenceUnits.forEach((value, unitIndex) => {
+        if (!value || typeof value !== 'object') throw new Error(`${prefix} evidence unit ${unitIndex + 1} must be an object.`);
+        const unit = value as Record<string, unknown>;
+        assertRawPlannerText(unit.id, 40, `${prefix} evidence unit ${unitIndex + 1} id`, true);
+        assertRawPlannerText(unit.claim, 40, `${prefix} evidence unit ${unitIndex + 1} claim`, true);
+        assertRawPlannerText(unit.evidence, 80, `${prefix} evidence unit ${unitIndex + 1} evidence`, true);
+        assertRawPlannerText(unit.action, 48, `${prefix} evidence unit ${unitIndex + 1} action`, true);
+        if ('visual' in unit) throw new Error(`${prefix} evidence unit ${unitIndex + 1} must not control visual geometry.`);
+    });
     if (slide.chart !== undefined) {
       if (!slide.chart || typeof slide.chart !== 'object') throw new Error(`${prefix} chart must be an object.`);
       const chart = slide.chart as Record<string, unknown>;
@@ -852,6 +889,7 @@ function slideSpecSearchText(spec: SlideSpec): string {
       slide.contentStrategy?.message ?? '',
       slide.contentStrategy?.evidence ?? '',
       slide.contentStrategy?.takeaway ?? '',
+      ...(slide.evidenceUnits ?? []).flatMap((unit) => [unit.id, unit.claim, unit.evidence, unit.action]),
       ...(slide.bullets ?? []),
       ...(slide.metrics ?? []).flatMap((metric) => [metric.label, metric.value, metric.note ?? '']),
       slide.chart?.title ?? '',
@@ -2710,7 +2748,20 @@ function normalizeSlide(raw: unknown, fallback: SlideSpecSlide, requirements: Re
     speakerNotes: obj.speakerNotes ? cleanText(String(obj.speakerNotes), '', 180) : undefined,
     visualIntent: obj.visualIntent ? cleanText(String(obj.visualIntent), '', 120) : undefined,
     contentStrategy: normalizeContentStrategy(obj.contentStrategy),
+    evidenceUnits: normalizeEvidenceUnits(obj.evidenceUnits),
   };
+}
+
+function normalizeEvidenceUnits(raw: unknown): PlannedEvidenceUnit[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const units = raw.map((value) => {
+    const obj = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+    return {
+      id: cleanText(String(obj.id || ''), '', 40), claim: cleanText(String(obj.claim || ''), '', 40),
+      evidence: cleanText(String(obj.evidence || ''), '', 80), action: cleanText(String(obj.action || ''), '', 48),
+    };
+  }).filter(unit => unit.id && unit.claim && unit.evidence && unit.action).slice(0, 4);
+  return units.length ? units : undefined;
 }
 
 function normalizeContentStrategy(raw: unknown, fallback?: SlideContentStrategy): SlideContentStrategy | undefined {
@@ -3069,11 +3120,15 @@ function viewpointBullets(intent: string, zh: boolean): string[] {
 }
 
 function processBullets(scenario: DeckScenario, zh: boolean): string[] {
+  if (zh && scenario === 'product') return ['目标', '规划', '生成', '验收'];
+  if (zh && scenario === 'annual') return ['周报', '归因', '责任', '复盘'];
   if (zh && scenario === 'healthcare') return ['科室访谈', '权限配置', '试点运行', '合规复盘'];
   if (zh && scenario === 'government') return ['政策对齐', '平台试点', '园区复制', '绩效复盘'];
   if (zh && scenario === 'event') return ['T-30 预热', 'T-7 彩排', '现场执行', '复盘转化'];
   if (zh && scenario === 'brand') return ['认知诊断', '主张提炼', '视觉试配', '触点发布'];
   if (zh) return scenario === 'training' ? ['理解概念', '跟随示范', '完成练习', '反馈改进'] : ['确认目标', '完成试点', '复盘指标', '规模复制'];
+  if (scenario === 'product') return ['Brief', 'Plan', 'Build', 'Review'];
+  if (scenario === 'annual') return ['Weekly', 'Diagnose', 'Own', 'Review'];
   if (scenario === 'healthcare') return ['Interview', 'Configure access', 'Run pilot', 'Review compliance'];
   if (scenario === 'government') return ['Align policy', 'Pilot platform', 'Replicate in parks', 'Review KPIs'];
   if (scenario === 'event') return ['T-30 warm-up', 'T-7 rehearsal', 'Live execution', 'Conversion recap'];

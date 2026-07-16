@@ -73,10 +73,17 @@ function data(units: readonly EvidenceUnit[]): RenderNode[] {
 }
 
 function bento(units: readonly EvidenceUnit[]): RenderNode[] {
+  const combinedResult: EvidenceUnit = {
+    id: 'combined-result',
+    claim: /[\u3400-\u9fff]/.test(units.map(unit => unit.claim).join('')) ? '组合结果' : 'Combined outcome',
+    evidence: units.slice(1).map(unit => unit.claim).join(' · '),
+    action: units[2]!.action,
+    visual: units[2]!.visual,
+  };
   const nodes: RenderNode[] = [
     box('case-main', rect(.72, 2.9, 5.48, 3.42), ['case-main-label', 'case-main-claim', 'case-main-copy'], 'focus'), text('case-main-label', rect(1.04, 3.05, 1.5, .62), 'OPERATING CASE', 16, ['case-main']), text('case-main-claim', rect(1.04, 3.74, 4.72, .52), units[0]!.claim, 24, ['case-main']), text('case-main-copy', rect(1.04, 4.65, 4.72, .52), `${units[0]!.evidence} · ${units[0]!.action}`, 16, ['case-main']),
   ];
-  [{ x: 6.58, y: 2.9, w: 2.62, h: 1.5, unit: units[1]!, id: 'asset' }, { x: 9.58, y: 2.9, w: 2.75, h: 1.5, unit: units[2]!, id: 'outcome' }, { x: 6.58, y: 4.8, w: 5.75, h: 1.52, unit: units[2]!, id: 'result' }].forEach((cell, index) => {
+  [{ x: 6.58, y: 2.9, w: 2.62, h: 1.5, unit: units[1]!, id: 'asset' }, { x: 9.58, y: 2.9, w: 2.75, h: 1.5, unit: units[2]!, id: 'outcome' }, { x: 6.58, y: 4.8, w: 5.75, h: 1.52, unit: combinedResult, id: 'result' }].forEach((cell, index) => {
     const id = `case-${cell.id}`; nodes.push(box(id, rect(cell.x, cell.y, cell.w, cell.h), [`${id}-claim`, `${id}-copy`], index === 2 ? 'focus' : 'rect'), text(`${id}-claim`, rect(cell.x + .22, cell.y + .24, cell.w - .44, .32), cell.unit.claim, 24, [id]), text(`${id}-copy`, rect(cell.x + .22, cell.y + .62, cell.w - .44, .94), `${cell.unit.evidence} · ${cell.unit.action}`, 16, [id]));
   });
   return nodes;

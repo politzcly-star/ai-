@@ -74,6 +74,17 @@ export const SLIDE_SPEC_SCHEMA = {
               takeaway: { type: 'string' },
             },
           },
+          evidenceUnits: {
+            type: 'array',
+            maxItems: 4,
+            items: {
+              type: 'object',
+              required: ['id', 'claim', 'evidence', 'action'],
+              properties: {
+                id: { type: 'string' }, claim: { type: 'string' }, evidence: { type: 'string' }, action: { type: 'string' },
+              },
+            },
+          },
         },
       },
     },

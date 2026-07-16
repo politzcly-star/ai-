@@ -9,6 +9,17 @@ import {
 import { createCleanGeometricR11Spec } from '../src/ai/ppt/clean-geometric-r11.js';
 import { createProductionR11Ledger } from '../src/ai/ppt/production-visual-compiler.js';
 
+const productionEvidenceCounts = [1, 1, 3, 3, 4, 3, 3, 3, 2, 1] as const;
+
+function testEvidenceUnits(index: number, language: 'zh' | 'en' = 'zh') {
+  return Array.from({ length: productionEvidenceCounts[index]! }, (_, unitIndex) => ({
+    id: `unit-${index + 1}-${unitIndex + 1}`,
+    claim: language === 'zh' ? `第${index + 1}页要点${unitIndex + 1}` : `P${index + 1} point ${unitIndex + 1}`,
+    evidence: language === 'zh' ? `第${index + 1}页证据${unitIndex + 1}` : `P${index + 1} evidence ${unitIndex + 1}`,
+    action: language === 'zh' ? `推进动作${unitIndex + 1}` : `Advance action ${unitIndex + 1}`,
+  }));
+}
+
 function productionReadyPlannerSpec() {
   const planned = createCleanGeometricR11Spec();
   const roleUnits = [
@@ -20,13 +31,14 @@ function productionReadyPlannerSpec() {
     ['人工救火', '标准流程', '重复判断', '直接复用', '结果失散', '持续复盘'],
     ['验证路径', '扩展范围', '复盘结果'],
     ['模型能力', '工作场景', '交付结果'],
-    ['关键场景', '连续证据', '明确行动'],
+    ['经营周报场景', '偏差证据进入复盘', '负责人锁定纠偏期限'],
     ['选择试点', '明确负责人'],
   ] as const;
   planned.slides = planned.slides.map((slide, index) => ({
     ...slide,
     subtitle: slide.subtitle || `第 ${index + 1} 页说明`,
     bullets: roleUnits[index] ? [...roleUnits[index]!] : slide.bullets,
+    evidenceUnits: testEvidenceUnits(index),
     ...(index === 3 ? { chart: { title: '季度信号', labels: ['Q1', 'Q2', 'Q3'], values: [32, 51, 74] } } : {}),
   }));
   return planned;
@@ -182,7 +194,7 @@ describe('ppt-agent', () => {
     await expect(createPptAgentDelivery({
       prompt: '请生成十页年度经营复盘 PPT。',
       planner: async () => planned,
-    })).rejects.toThrow(/structural visual labels cannot replace audience evidence/);
+    })).rejects.toThrow(/evidenceUnits is required/);
   });
 
   it('rejects overlong planner title, bullet, and strategy copy instead of truncating it', async () => {
@@ -297,6 +309,7 @@ describe('ppt-agent', () => {
           title: `K12 \u6559\u80b2\u667a\u80fd\u7b2c ${index + 1} \u9875`,
           bullets: ['\u6559\u5b66\u573a\u666f', '\u8bfe\u5802\u63d0\u6548', '\u5b66\u6821\u843d\u5730'],
           speakerNotes: '\u8fd9\u4e00\u9875\u8bb2\u6559\u80b2\u4e1a\u52a1\u3002',
+          evidenceUnits: testEvidenceUnits(index),
         })),
       }),
     });
@@ -336,7 +349,7 @@ describe('ppt-agent', () => {
           { type: 'comparison', title: 'Reusable delivery beats one-off assembly', bullets: ['Manual', 'System', 'Repeated', 'Reusable', 'Opaque', 'Reviewable'] },
           { type: 'roadmap', title: 'The roadmap moves from file delivery to templates', bullets: ['Phase 1', 'Phase 1.5', 'Template layer', 'Evaluation layer'] },
           { type: 'closing', title: 'Start with a pilot deck', subtitle: 'Measure quality, not just speed' },
-        ],
+        ].map((slide, index) => ({ ...slide, evidenceUnits: testEvidenceUnits(index, 'en') })),
       }),
     });
 
