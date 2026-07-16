@@ -34,6 +34,8 @@ export const SAFE_AUDIT_METADATA_KEYS = [
   'language',
   'model',
   'modelEnhanced',
+  'plannerOutcome',
+  'fallbackReason',
   'pointsCost',
   'projectScope',
   'promptBytes',
@@ -99,7 +101,7 @@ export function validateSafeAuditMetadata(value: unknown): SafeAuditMetadata {
     if (typeof item === 'number' && !Number.isFinite(item)) {
       throw new Error(`Non-finite audit metadata value: ${key}`);
     }
-    if (key === 'reason' && (typeof item !== 'string' || !/^[a-z0-9_.-]{1,80}$/.test(item))) {
+    if ((key === 'reason' || key === 'fallbackReason') && item !== null && (typeof item !== 'string' || !/^[a-z0-9_.-]{1,80}$/.test(item))) {
       throw new Error('Audit reason must be a safe reason code');
     }
     (result as Record<string, SafeAuditMetadataValue>)[key] = item;

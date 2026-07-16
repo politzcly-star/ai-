@@ -12,6 +12,7 @@ function delivery() {
     spec: { title: 'Deadline deck', language: 'en-US', slides: [{}] },
     responseLanguage: 'en-US',
     modelEnhanced: true,
+    plannerFallback: null,
   } as never;
 }
 
@@ -38,13 +39,14 @@ describe('PPT Design Run total deadline boundaries', () => {
     const artifacts = { writeDeck: vi.fn(), cleanup: vi.fn(async () => undefined) };
     const revisions = { createArtifactId: vi.fn(), create: vi.fn(), delete: vi.fn() };
     const billing = { preflight: vi.fn(), consumeAfterArtifacts: vi.fn() };
+    const workflowRun = vi.fn(async () => {
+      now = 100;
+      return delivery();
+    });
     const service = createPptDesignRunService({
       db: {} as never,
       projectsRoot: '.',
-      workflow: { run: vi.fn(async () => {
-        now = 100;
-        return delivery();
-      }) },
+      workflow: { run: workflowRun },
       artifacts: artifacts as never,
       revisions: revisions as never,
       billing: billing as never,
@@ -55,12 +57,84 @@ describe('PPT Design Run total deadline boundaries', () => {
         code: 'PROVIDER_TIMEOUT',
       });
       expect(controller.signal.aborted).toBe(false);
+      expect(workflowRun).toHaveBeenCalledWith(expect.objectContaining({ fallbackOnPlannerError: true }));
       expect(artifacts.writeDeck).not.toHaveBeenCalled();
       expect(revisions.create).not.toHaveBeenCalled();
       expect(billing.consumeAfterArtifacts).not.toHaveBeenCalled();
     } finally {
       nowSpy.mockRestore();
     }
+  });
+
+  it('records an explicit successful fallback outcome for rejected planner output', async () => {
+    const controller = new AbortController();
+    const fallbackDelivery = { ...delivery(), plannerFallback: { phase: 'model_output', reason: 'planner_output_rejected' } } as never;
+    const workflowRun = vi.fn(async () => fallbackDelivery);
+    const audit = vi.fn();
+    const service = createPptDesignRunService({
+      db: {} as never,
+      projectsRoot: '.',
+      workflow: { run: workflowRun },
+      artifacts: { writeDeck: vi.fn(async () => ({ pptxFile: { name: 'deck.pptx' }, previewFile: { name: 'deck.html' } })), cleanup: vi.fn() } as never,
+      revisions: { createArtifactId: vi.fn(() => 'artifact-1'), create: vi.fn(() => ({ id: 'revision-1' })), delete: vi.fn() } as never,
+      billing: { preflight: vi.fn(), consumeAfterArtifacts: vi.fn(() => ({ ok: true, consumed: null })), refundConsumed: vi.fn() } as never,
+    });
+
+    await expect(service.generate({
+      ...input(controller.signal),
+      preflight: { ok: true, cost: 0, planner: async () => '{}', model: { provider: 'openai', model: 'gpt-5.6-terra' } },
+      audit,
+    })).resolves.toMatchObject({ status: 'completed' });
+    expect(workflowRun).toHaveBeenCalledWith(expect.objectContaining({ fallbackOnPlannerError: true }));
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({
+      eventName: 'model_call.ppt_planner',
+      decision: 'completed',
+      metadata: expect.objectContaining({ plannerOutcome: 'fallback', fallbackReason: 'planner_output_rejected' }),
+    }));
+  });
+
+  it('audits cancellation as cancelled and never guesses a renderer message is a planner failure', async () => {
+    const controller = new AbortController();
+    const audit = vi.fn();
+    const workflowRun = vi.fn(async () => {
+      controller.abort('CANCELLED');
+      throw new Error('invalid schema emitted by renderer');
+    });
+    const service = createPptDesignRunService({
+      db: {} as never,
+      projectsRoot: '.',
+      workflow: { run: workflowRun },
+      artifacts: { writeDeck: vi.fn(), cleanup: vi.fn(async () => undefined) } as never,
+      revisions: { createArtifactId: vi.fn(), create: vi.fn(), delete: vi.fn() } as never,
+      billing: { preflight: vi.fn(), consumeAfterArtifacts: vi.fn(), refundConsumed: vi.fn() } as never,
+    });
+
+    await expect(service.generate({ ...input(controller.signal), audit })).resolves.toEqual({ status: 'cancelled' });
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({
+      eventName: 'model_call.ppt_planner',
+      decision: 'cancelled',
+      metadata: expect.objectContaining({ reason: 'cancelled' }),
+    }));
+  });
+
+  it('classifies post-planner renderer failures without message-regex guessing', async () => {
+    const controller = new AbortController();
+    const audit = vi.fn();
+    const service = createPptDesignRunService({
+      db: {} as never,
+      projectsRoot: '.',
+      workflow: { run: vi.fn(async () => { throw new Error('invalid schema emitted by renderer'); }) },
+      artifacts: { writeDeck: vi.fn(), cleanup: vi.fn(async () => undefined) } as never,
+      revisions: { createArtifactId: vi.fn(), create: vi.fn(), delete: vi.fn() } as never,
+      billing: { preflight: vi.fn(), consumeAfterArtifacts: vi.fn(), refundConsumed: vi.fn() } as never,
+    });
+
+    await expect(service.generate({ ...input(controller.signal), audit })).rejects.toMatchObject({ code: 'RENDER_FAILED' });
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({
+      eventName: 'model_call.ppt_planner',
+      decision: 'failed',
+      metadata: expect.objectContaining({ reason: 'render_failed' }),
+    }));
   });
 
   it('cleans written files and never creates a revision or charge when the deadline expires during persistence', async () => {

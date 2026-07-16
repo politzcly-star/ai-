@@ -221,6 +221,30 @@ describe('ppt-agent', () => {
     })).rejects.toThrow(/evidenceUnits is required/);
   });
 
+  it('uses the approved deterministic visual system when a production planner payload is rejected', async () => {
+    const planned = productionReadyPlannerSpec();
+    planned.scenario = 'annual';
+    planned.slides = planned.slides.map((slide, index) => ({ type: slide.type, title: `年度判断第 ${index + 1} 页` }));
+
+    const delivery = await createPptAgentDelivery({
+      prompt: '请生成十页年度经营复盘 PPT。',
+      planner: async () => planned,
+      fallbackOnPlannerError: true,
+    });
+
+    expect(delivery.modelEnhanced).toBe(false);
+    expect(delivery.plannerFallback).toEqual({ phase: 'model_output', reason: 'planner_output_rejected' });
+    expect(delivery.checks.slideCount).toBe(10);
+  });
+
+  it('does not hide provider failures behind the production planner fallback', async () => {
+    await expect(createPptAgentDelivery({
+      prompt: '请生成十页年度经营复盘 PPT。',
+      planner: async () => { throw new Error('provider transport failed'); },
+      fallbackOnPlannerError: true,
+    })).rejects.toThrow('provider transport failed');
+  });
+
   it('rejects overlong planner title, bullet, and strategy copy instead of truncating it', async () => {
     const cases = [
       (planned: ReturnType<typeof productionReadyPlannerSpec>) => { planned.slides[2]!.title = '长'.repeat(77); },

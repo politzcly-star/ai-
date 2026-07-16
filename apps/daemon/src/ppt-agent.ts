@@ -141,6 +141,10 @@ export interface PptAgentDelivery {
   responseLanguage: PptLanguage;
   message: string;
   modelEnhanced: boolean;
+  plannerFallback: null | {
+    phase: 'model_output';
+    reason: 'planner_output_rejected';
+  };
   checks: {
     slideCount: number;
     layoutVariety: number;
@@ -575,6 +579,7 @@ export async function createPptAgentDelivery(input: {
   visualSystemId?: CustomerVisualSystemId;
   signal?: AbortSignal;
   deadlineAt?: number;
+  fallbackOnPlannerError?: boolean;
 }): Promise<PptAgentDelivery> {
   throwIfPptGenerationAborted(input.signal, input.deadlineAt);
   const intent = classifyRecoveredIntent(input.prompt);
@@ -586,6 +591,7 @@ export async function createPptAgentDelivery(input: {
   const visualSystemId = resolveCustomerVisualSystemId(input.visualSystemId);
   const requirements = collectRequirements(input.prompt, policy, input.projectName);
   let modelEnhanced = false;
+  let plannerFallback: PptAgentDelivery['plannerFallback'] = null;
   let spec: SlideSpec | null = null;
 
   if (input.planner) {
@@ -617,10 +623,24 @@ export async function createPptAgentDelivery(input: {
     // advisory, so every asynchronous boundary must explicitly fail closed.
     throwIfPptGenerationAborted(input.signal, input.deadlineAt);
     if (planned) {
-      const modelSpec = coerceModelSlideSpec(planned, requirements);
-      if (modelSpec) {
-        spec = modelSpec;
-        modelEnhanced = true;
+      try {
+        const modelSpec = coerceModelSlideSpec(planned, requirements);
+        if (modelSpec) {
+          spec = modelSpec;
+          modelEnhanced = true;
+        } else {
+          // Language or prompt-anchor drift has always used the deterministic
+          // visual system. Keep that compatibility path distinct from caught
+          // JSON/schema exceptions, which require the explicit production flag.
+          plannerFallback = { phase: 'model_output', reason: 'planner_output_rejected' };
+        }
+      } catch (error) {
+        // Production Design Runs may recover from a successful model response
+        // whose JSON or SlideSpec contract is unusable. The rejected payload is
+        // never rendered; the approved deterministic visual system is used.
+        throwIfPptGenerationAborted(input.signal, input.deadlineAt);
+        if (!input.fallbackOnPlannerError) throw error;
+        plannerFallback = { phase: 'model_output', reason: 'planner_output_rejected' };
       }
     }
   }
@@ -692,6 +712,7 @@ export async function createPptAgentDelivery(input: {
     responseLanguage: policy.responseLanguage,
     message: recoveredFinalResponse(spec, policy, checks, modelEnhanced),
     modelEnhanced,
+    plannerFallback,
     checks,
   };
 }
@@ -722,6 +743,7 @@ export async function createPptAgentRevisionDelivery(input: { spec: SlideSpec })
     responseLanguage: spec.language,
     message: spec.language === 'zh-CN' ? '已完成所选页面修订。' : 'The selected slide has been revised.',
     modelEnhanced: false,
+    plannerFallback: null,
     checks,
   };
 }

@@ -31,11 +31,15 @@ describe('agent audit primitives', () => {
       provider: 'openai',
       slideCount: 3,
       modelEnhanced: false,
+      plannerOutcome: 'fallback',
+      fallbackReason: 'planner_output_rejected',
       promptPackRef: null,
     })).toEqual({
       provider: 'openai',
       slideCount: 3,
       modelEnhanced: false,
+      plannerOutcome: 'fallback',
+      fallbackReason: 'planner_output_rejected',
       promptPackRef: null,
     });
   });
@@ -48,6 +52,7 @@ describe('agent audit primitives', () => {
       { reason: { nested: true } },
       { reason: 'provider raw failure' },
       { reason: 'raw\nprompt' },
+      { fallbackReason: 'raw planner output' },
       { promptChars: Number.NaN },
     ]) {
       expect(() => validateSafeAuditMetadata(unsafe)).toThrow();

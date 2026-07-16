@@ -2,7 +2,7 @@ import { getAiConfig, type SqliteDb } from '../../db.js';
 import { createPptArtifactStore, type PptArtifactStore } from '../artifacts/ppt-artifact-store.js';
 import { createPptRevisionStore, type PptRevisionStore } from '../artifacts/ppt-revision-store.js';
 import { createPptRevisionSnapshot } from '../ppt/revision.js';
-import { generateAiText } from '../providers/text-provider.js';
+import { AiTextError, generateAiText } from '../providers/text-provider.js';
 import { createPptWorkflowRunner, type PptWorkflowRunner } from '../workflows/ppt-workflow.js';
 import { createPptBillingPort, type PptBillingPort } from '../billing/ppt-billing.js';
 import type { AuditEventDraft } from '../shared/audit/audit-event.js';
@@ -133,7 +133,7 @@ export function createPptDesignRunService(deps: {
         const modelStartedAt = Date.now();
         let delivery: Awaited<ReturnType<PptWorkflowRunner['run']>>;
         try {
-          delivery = await workflow.run({ prompt: input.prompt, projectName: input.projectName, planner: input.preflight.planner, visualSystemId: input.visualSystemId, signal: input.signal, deadlineAt: input.deadlineAt });
+          delivery = await workflow.run({ prompt: input.prompt, projectName: input.projectName, planner: input.preflight.planner, visualSystemId: input.visualSystemId, signal: input.signal, deadlineAt: input.deadlineAt, fallbackOnPlannerError: true });
           audit({
             category: 'model_call',
             eventName: 'model_call.ppt_planner',
@@ -144,6 +144,12 @@ export function createPptDesignRunService(deps: {
               promptChars: input.prompt.length,
               promptBytes: Buffer.byteLength(input.prompt, 'utf8'),
               visualSystemId: input.visualSystemId,
+              plannerOutcome: delivery.plannerFallback
+                ? 'fallback'
+                : delivery.modelEnhanced
+                  ? 'accepted'
+                  : 'skipped',
+              fallbackReason: delivery.plannerFallback?.reason ?? null,
             },
             durationMs: Date.now() - modelStartedAt,
             inputTokens: null,
@@ -152,16 +158,17 @@ export function createPptDesignRunService(deps: {
             costPoints: input.preflight.cost,
           });
         } catch (error) {
+          const wasCancelled = cancelled();
           audit({
             category: 'model_call',
             eventName: 'model_call.ppt_planner',
-            decision: 'failed',
+            decision: wasCancelled ? 'cancelled' : 'failed',
             metadata: {
               provider: input.preflight.model?.provider ?? null,
               model: input.preflight.model?.model ?? null,
               promptChars: input.prompt.length,
               promptBytes: Buffer.byteLength(input.prompt, 'utf8'),
-              reason: 'provider_failed',
+              reason: wasCancelled ? 'cancelled' : workflowFailureReason(error, input.signal),
             },
             durationMs: Date.now() - modelStartedAt,
             inputTokens: null,
@@ -169,7 +176,7 @@ export function createPptDesignRunService(deps: {
             cachedTokens: null,
             costPoints: input.preflight.cost,
           });
-          if (cancelled()) return { status: 'cancelled' };
+          if (wasCancelled) return { status: 'cancelled' };
           throw classifyFailure(error, input.signal);
         }
         if (cancelled()) return { status: 'cancelled' };
@@ -304,7 +311,20 @@ function classifyFailure(error: unknown, signal?: AbortSignal): PptDesignRunErro
   const status = Number((error as { status?: unknown })?.status);
   if (status === 504) return new PptDesignRunError('PROVIDER_TIMEOUT', error);
   if (status === 429) return new PptDesignRunError('PROVIDER_RATE_LIMITED', error);
-  const message = error instanceof Error ? error.message : String(error);
-  if (/invalid|json|schema|slide count|planner|model output/i.test(message)) return new PptDesignRunError('INVALID_MODEL_OUTPUT', error);
   return new PptDesignRunError('RENDER_FAILED', error);
+}
+
+function workflowFailureReason(error: unknown, signal?: AbortSignal): string {
+  if (signal?.aborted && signal.reason === 'CANCELLED') return 'cancelled';
+  if (error instanceof AiTextError) {
+    if (error.status === 504 || (signal?.aborted && signal.reason === 'PROVIDER_TIMEOUT')) return 'provider_timeout';
+    if (error.status === 429) return 'provider_rate_limited';
+    return 'provider_failed';
+  }
+  if (error instanceof PptDesignRunError) {
+    if (error.code === 'PROVIDER_TIMEOUT') return 'provider_timeout';
+    if (error.code === 'PROVIDER_RATE_LIMITED') return 'provider_rate_limited';
+    if (error.code === 'INVALID_MODEL_OUTPUT') return 'planner_output_rejected';
+  }
+  return 'render_failed';
 }

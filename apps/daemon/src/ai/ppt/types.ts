@@ -272,6 +272,10 @@ export interface PptAgentDelivery {
   responseLanguage: PptLanguage;
   message: string;
   modelEnhanced: boolean;
+  plannerFallback: null | {
+    phase: 'model_output';
+    reason: 'planner_output_rejected';
+  };
   checks: {
     slideCount: number;
     layoutVariety: number;
