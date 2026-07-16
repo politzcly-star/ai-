@@ -117,6 +117,11 @@ export interface VerifyEmailResponse {
   expiresAt?: number;
 }
 
+export interface ResendVerificationResponse {
+  message: string;
+  expiresAt: number;
+}
+
 export interface RequestResetRequest {
   email: string;
 }

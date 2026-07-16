@@ -9,7 +9,7 @@ Status: **IN PROGRESS**
 - Worktree: `D:\taolong-ai-worktrees\ppt-clean-geometric`
 - Branch: `feature/ppt-clean-geometric`
 - Human authorized Goal mode, local commit, and production deployment after passing self-review.
-- Secret reads/exposure, paid provider calls, database writes/migrations, and unrelated cleanup remain excluded.
+- Secret reads/exposure, paid provider calls, direct database inspection/writes, and unrelated cleanup remain excluded. Human subsequently authorized the normal Docker Desktop production activation path, including the application's existing idempotent startup migrations/seed behavior.
 
 ## Frozen route
 
@@ -36,6 +36,15 @@ See `tasks/DESIGN-PPT-CONTENT-PLANNER-PRODUCTION-M7.md`.
 - `git diff --check`: PASS.
 - The route suite emits the known scheduler-after-test stderr after fixture databases close; the test process exits 0 and no production/external database was used.
 
+### Production-preservation merge
+
+- Before activation, Root compared the current production source under `/www/wwwroot/ai.taolong.com` against the M7 candidate without reading environment variables, secrets, cookies, tokens, keys, logs, or database contents.
+- The latest production Web/static/Hover source was already byte-identical to the M7 worktree except for seven known files. The production-only `ppt-studio.ts`, `PptStudio.tsx`, and `index.css` differences were older PPT UI content and were intentionally not copied because doing so would remove the approved M6 visual-system selector. Production `.bak-*` files were excluded.
+- The active production release also contained an uncommitted email-verification increment: authenticated resend, one-hour verification-token expiry, an idempotent `verification_token_expires_at` column migration, localized messages, and Next.js `15.5.20`. These source files were merged into the M7 candidate and verified byte-for-byte against bounded production snapshots; `pnpm-lock.yaml` was regenerated with pnpm `10.33.2`.
+- Current production `admin-routes.ts` and `backup-routes.ts` were byte-identical to the M7 candidate. No unrelated production source was overwritten or cleaned.
+- Post-merge checks: daemon PPT suite PASS (28 files / 204 tests), Web selector/API suite PASS (2 files / 6 tests), daemon TypeScript build PASS, Web optimized production build PASS on Next.js `15.5.20`, and `git diff --check` PASS.
+- A local throwaway SQLite smoke PASS confirmed the idempotent schema creates `verification_token_expires_at`, registration stores a future expiry, successful verification returns `emailVerified: true`, expired tokens fail with `TOKEN_EXPIRED`, and resend rotates the token. The throwaway database was deleted; no production database was read or written.
+
 ## Self-review
 
 - **ROOT ENGINEERING GO**: missing `evidenceUnits` now fails closed at the raw planner seam; notes and strategy roles enter the residue scan; exact-unit binding, focused tests, builds, and diff checks pass.
@@ -51,6 +60,8 @@ Luna r10 read-only re-review: **ENGINEERING GO / CONTENT GO / DEPLOYMENT GO**, w
 
 Luna reported a possible P2 metadata-encoding display issue for manifest `prompt/topicTerms`. Root re-read the JSON explicitly as UTF-8 and confirmed the Chinese strings parse correctly; the files, hashes, spec, HTML, and PPTX are unchanged. This is recorded as a reader-default caveat, not an artifact corruption.
 
+Luna production-preservation re-review: **ENGINEERING GO / DEPLOYMENT GO** for Docker candidate build and container smoke, with no P0/P1. Luna independently matched the eight authentication/Next source files to the bounded production snapshots, confirmed the Next `15.5.20` lock closure, verified that the M7 dual-style selector and planner files were not reverted, and accepted the idempotent migration plus throwaway-database smoke evidence. P2: the resend route/UI lacks a dedicated automated test; SMTP failure occurs after token rotation and can temporarily invalidate the prior link until the user retries resend. Container startup, repeated migration, authentication route smoke, and M7 marker/style smoke remain required before final production acceptance.
+
 ## Commit and deployment
 
 - Local source commit: `ee84d56a7bb1f95813b94d9e390abfd6970a8d49` (`feat(ppt): harden production content planning`).
@@ -58,7 +69,7 @@ Luna reported a possible P2 metadata-encoding display issue for manifest `prompt
 - Database-free container smoke: PASS. The temporary container used a read-only root filesystem, no persistent mounts, and a Web-only command override. `/` and `/showcase` returned HTTP 200; the image contains `ppt-content-m7@1`. The temporary container was removed.
 - Production-host staging: PASS. The verified image archive (`SHA-256 2205b078aacfe60dea957ec7338eafea7850470857d417adf2bf8f7773bef936`) was loaded on `jinsha-prod` and tagged `vanjayak/taolong:ppt-m7-ee84d56` (`sha256:49a13733942476bd8289558f954fdfbf215fcf7ddf8505acb7bf3e305e0c4ec4`).
 - Rollback tag: `vanjayak/taolong:pre-m7-ee84d56-20260716` points to the current production image `sha256:41d93a668d839c28acc05cf70c7180e2af80a7893761d4b225ad39e2a79390af`.
-- Production activation: **NOT PERFORMED**. The current `taolong` container remains healthy on `vanjayak/taolong:incident-fix-20260714-r1`, restart count 0. Source inspection proves daemon startup unconditionally invokes `migrate(db)`, `migrateTestimonials(db)`, and `seedTestimonials(db)`. Recreating the full Web+daemon topology would therefore cross the frozen no-database-write/no-migration boundary. Human authorization must explicitly expand that boundary before activation.
+- Initial production activation was not performed because the frozen boundary excluded startup migration behavior. Human then explicitly authorized the normal Docker Desktop production activation path while requiring preservation of the latest production website/static/Hover changes. Final merged-image activation evidence is recorded below after the container switch.
 
 ## Residual risk
 

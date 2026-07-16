@@ -249,6 +249,7 @@ function migrate(db: SqliteDb): void {
       email_verified INTEGER NOT NULL DEFAULT 0,
       is_admin INTEGER NOT NULL DEFAULT 0,
       verification_token TEXT,
+      verification_token_expires_at INTEGER,
       reset_token TEXT,
       reset_token_expires_at INTEGER,
       created_at INTEGER NOT NULL,
@@ -389,6 +390,9 @@ function migrate(db: SqliteDb): void {
   const userCols = db.prepare(`PRAGMA table_info(users)`).all() as DbRow[];
   if (!userCols.some((c: DbRow) => c.name === 'is_admin')) {
     db.exec(`ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0`);
+  }
+  if (!userCols.some((c: DbRow) => c.name === 'verification_token_expires_at')) {
+    db.exec(`ALTER TABLE users ADD COLUMN verification_token_expires_at INTEGER`);
   }
   addReferralTables(db);
   const messageCols = db.prepare(`PRAGMA table_info(messages)`).all() as DbRow[];
@@ -3794,6 +3798,7 @@ export interface DbUser {
   emailVerified: boolean;
   isAdmin: boolean;
   verificationToken: string | null;
+  verificationTokenExpiresAt: number | null;
   resetToken: string | null;
   resetTokenExpiresAt: number | null;
   createdAt: number;
@@ -3840,9 +3845,10 @@ function userSelectSql(where: string): string {
               display_name AS displayName, avatar_url AS avatarUrl,
               invite_code AS inviteCode,
               points_balance AS pointsBalance,
-              email_verified AS emailVerified, is_admin AS isAdmin,
-              verification_token AS verificationToken,
-              reset_token AS resetToken,
+               email_verified AS emailVerified, is_admin AS isAdmin,
+               verification_token AS verificationToken,
+               verification_token_expires_at AS verificationTokenExpiresAt,
+               reset_token AS resetToken,
               reset_token_expires_at AS resetTokenExpiresAt,
               created_at AS createdAt, updated_at AS updatedAt
        FROM users ${where}`;
@@ -3890,14 +3896,15 @@ export function createUser(db: SqliteDb, user: {
   passwordHash: string;
   displayName?: string;
   verificationToken?: string;
+  verificationTokenExpiresAt?: number;
 }): DbUser {
   const now = Date.now();
   const inviteCode = generateUniqueInviteCode(db);
   db.prepare(
     `INSERT INTO users (id, email, password_hash, display_name, invite_code,
-     points_balance, email_verified, verification_token,
+     points_balance, email_verified, verification_token, verification_token_expires_at,
      created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?)`,
   ).run(
     user.id,
     user.email.toLowerCase().trim(),
@@ -3905,6 +3912,7 @@ export function createUser(db: SqliteDb, user: {
     user.displayName ?? null,
     inviteCode,
     user.verificationToken ?? null,
+    user.verificationTokenExpiresAt ?? null,
     now,
     now,
   );
@@ -3963,8 +3971,21 @@ export function verifyUserEmail(db: SqliteDb, userId: string): void {
   const now = Date.now();
   db.prepare(
     `UPDATE users SET email_verified = 1, verification_token = NULL,
+     verification_token_expires_at = NULL,
      updated_at = ? WHERE id = ?`,
   ).run(now, userId);
+}
+
+export function setUserVerificationToken(
+  db: SqliteDb,
+  userId: string,
+  token: string,
+  expiresAt: number,
+): void {
+  db.prepare(
+    `UPDATE users SET verification_token = ?, verification_token_expires_at = ?,
+     updated_at = ? WHERE id = ?`,
+  ).run(token, expiresAt, Date.now(), userId);
 }
 
 export function setUserResetToken(db: SqliteDb, userId: string, token: string, expiresAt: number): void {
@@ -4260,6 +4281,7 @@ function normalizeDbUser(r: DbRow): DbUser {
     emailVerified: Boolean(r.emailVerified),
     isAdmin: Boolean(r.isAdmin),
     verificationToken: r.verificationToken ?? null,
+    verificationTokenExpiresAt: r.verificationTokenExpiresAt == null ? null : Number(r.verificationTokenExpiresAt),
     resetToken: r.resetToken ?? null,
     resetTokenExpiresAt: r.resetTokenExpiresAt == null ? null : Number(r.resetTokenExpiresAt),
     createdAt: Number(r.createdAt),

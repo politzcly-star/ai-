@@ -5,6 +5,7 @@ import type {
   LoginRequest,
   UpdateProfileRequest,
   VerifyEmailRequest,
+  ResendVerificationResponse,
   RequestResetRequest,
   ResetPasswordRequest,
 } from '@taolong/contracts';
@@ -138,6 +139,12 @@ export async function verifyEmail(input: VerifyEmailRequest): Promise<{
     setToken(result.token, result.expiresAt);
   }
   return result;
+}
+
+export async function resendVerificationEmail(): Promise<ResendVerificationResponse> {
+  return apiFetch<ResendVerificationResponse>('/api/auth/resend-verification', {
+    method: 'POST',
+  }, true);
 }
 
 export async function requestReset(input: RequestResetRequest): Promise<{ message: string }> {
