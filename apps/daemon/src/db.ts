@@ -3531,7 +3531,7 @@ function normalizeMessage(row: DbRow) {
     runId: row.runId ?? undefined,
     runStatus: row.runStatus ?? undefined,
     lastRunEventId: row.lastRunEventId ?? undefined,
-    events: parseJsonOrUndef(row.eventsJson),
+    events: parseJsonArrayOrUndef(row.eventsJson),
     attachments: parseJsonOrUndef(row.attachmentsJson),
     commentAttachments: parseJsonOrUndef(row.commentAttachmentsJson),
     producedFiles: parseJsonOrUndef(row.producedFilesJson),
@@ -3548,6 +3548,11 @@ function parseJsonOrUndef(s: unknown): any {
   } catch {
     return undefined;
   }
+}
+
+function parseJsonArrayOrUndef(s: unknown): any[] | undefined {
+  const parsed = parseJsonOrUndef(s);
+  return Array.isArray(parsed) ? parsed : undefined;
 }
 
 // ---------- routines ----------

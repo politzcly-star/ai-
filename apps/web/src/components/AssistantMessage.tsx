@@ -68,7 +68,7 @@ export function AssistantMessage({
   onStop,
 }: Props) {
   const t = useT();
-  const events = message.events ?? [];
+  const events = safeMessageEvents(message);
   const blocks = buildBlocks(events);
   const usage = events.find((e) => e.kind === "usage") as
     | Extract<AgentEvent, { kind: "usage" }>
@@ -203,13 +203,14 @@ export function assistantRoleLabel(
   message: ChatMessage,
   t: TranslateFn
 ): string {
+  const events = safeMessageEvents(message);
   const model = assistantModelDetail(message);
   const fromName = displayAgentName(message.agentName);
   if (fromName)
     return appendRoleModel(exactAgentDisplayName(fromName) ?? fromName, model);
   const fromId = agentDisplayName(message.agentId);
   if (fromId) return appendRoleModel(fromId, model);
-  const starting = message.events?.find(
+  const starting = events.find(
     (e) => e.kind === "status" && e.label === "starting" && e.detail
   ) as Extract<AgentEvent, { kind: "status" }> | undefined;
   return appendRoleModel(
@@ -219,12 +220,19 @@ export function assistantRoleLabel(
 }
 
 function assistantModelDetail(message: ChatMessage): string | null {
-  const initializing = message.events?.find(
+  const initializing = safeMessageEvents(message).find(
     (e) => e.kind === "status" && e.label === "initializing" && e.detail
   ) as Extract<AgentEvent, { kind: "status" }> | undefined;
   const detail = initializing?.detail?.trim();
   if (!detail || detail === "default") return null;
   return detail;
+}
+
+function safeMessageEvents(message: ChatMessage): AgentEvent[] {
+  if (!Array.isArray(message.events)) return [];
+  return message.events.filter(
+    (event): event is AgentEvent => event !== null && typeof event === "object"
+  );
 }
 
 function appendRoleModel(label: string, model: string | null): string {

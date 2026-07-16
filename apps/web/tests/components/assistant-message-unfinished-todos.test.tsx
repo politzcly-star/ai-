@@ -19,6 +19,25 @@ function messageWithEvents(events: AgentEvent[]): ChatMessage {
 describe('AssistantMessage unfinished todo state', () => {
   afterEach(() => cleanup());
 
+  it('renders a legacy message with non-array events without crashing', () => {
+    const message = {
+      id: 'assistant-legacy',
+      role: 'assistant',
+      content: '',
+      events: { kind: 'text', text: 'legacy' },
+    } as unknown as ChatMessage;
+
+    expect(() =>
+      render(
+        <AssistantMessage
+          message={message}
+          streaming={false}
+          projectId="project-1"
+        />,
+      ),
+    ).not.toThrow();
+  });
+
   it('keeps Done for a completed latest TodoWrite fixture', () => {
     render(
       <AssistantMessage
