@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashToken } from '../src/auth.js';
 import { addPoints, closeDatabase, createSession, createUser, getDb, insertProject, listAgentRunAuditEvents, upsertAiConfig } from '../src/db.js';
 import { startServer } from '../src/server.js';
+import { PPT_DESIGN_RUN_TOTAL_DEADLINE_MS } from '../src/ai/routes/design-run-route.js';
+import { PPT_INITIAL_GENERATION_PROVIDER_TIMEOUT_MS } from '../src/ai/services/ppt-design-run-service.js';
 
 const pptAgentMock = vi.hoisted(() => ({
   createPptAgentDelivery: vi.fn(),
@@ -90,7 +92,10 @@ async function readEvents(baseUrl: string, runId: string, authHeader?: string): 
   });
   const text = await response.text();
   if (!response.ok) return { response, events: [] };
-  const events = text.split('\n\n').filter(Boolean).map((entry) => JSON.parse(entry.split('\n').find((line) => line.startsWith('data: '))!.slice(6)) as WorkflowEvent);
+  const events = text.split('\n\n').flatMap((entry) => {
+    const data = entry.split('\n').find((line) => line.startsWith('data: '));
+    return data ? [JSON.parse(data.slice(6)) as WorkflowEvent] : [];
+  });
   return { response, events };
 }
 
@@ -143,6 +148,38 @@ describe('Design Run v1 PPT route', () => {
     if (server) await new Promise<void>((resolve) => server?.close(() => resolve()));
     server = null;
     closeDatabase();
+  });
+
+  it('freezes the provider and total task deadlines at 10 and 12 minutes', () => {
+    expect(PPT_INITIAL_GENERATION_PROVIDER_TIMEOUT_MS).toBe(600_000);
+    expect(PPT_DESIGN_RUN_TOTAL_DEADLINE_MS).toBe(720_000);
+  });
+
+  it('emits an immediate SSE heartbeat and aborts in-flight workflow work on cancel', async () => {
+    const ctx = seedProjectWithUser(20);
+    seedAiConfig();
+    let signal: AbortSignal | null = null;
+    pptAgentMock.createPptAgentDelivery.mockImplementationOnce((input: { signal?: AbortSignal }) => new Promise((_resolve, reject) => {
+      signal = input.signal ?? null;
+      input.signal?.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError')), { once: true });
+    }));
+    const started = await startRun(baseUrl, ctx, { agentId: 'ppt', action: 'generate', prompt: 'Create a six-page PPT.', ticketId: 'cancel_abort_1' });
+    const runId = (await started.json() as { runId: string }).runId;
+    await vi.waitFor(() => expect(signal).not.toBeNull());
+
+    const eventsResponse = await fetch(`${baseUrl}/api/design-runs/${encodeURIComponent(runId)}/events`, { headers: { Authorization: ctx.authHeader } });
+    const reader = eventsResponse.body!.getReader();
+    const firstChunk = await reader.read();
+    expect(new TextDecoder().decode(firstChunk.value)).toContain(': heartbeat ');
+    await reader.cancel();
+
+    await cancelRun(baseUrl, runId, ctx.authHeader);
+    await vi.waitFor(() => expect(signal?.aborted).toBe(true));
+    await vi.waitFor(async () => {
+      const body = await getRun(baseUrl, runId, ctx.authHeader).then((response) => response.json()) as { status: string; error?: { code?: string } };
+      expect(body).toMatchObject({ status: 'cancelled', error: { code: 'CANCELLED' } });
+    });
+    expect(consumes(ctx.userId)).toEqual([]);
   });
 
   it('enforces authentication and project/run ownership for start, events, and cancellation', async () => {

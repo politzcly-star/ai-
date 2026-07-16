@@ -23,6 +23,7 @@ export interface PptDesignRunResponse {
   ticketId: string;
   traceId: string;
   output?: PptDesignRunOutput;
+  error?: { code: 'PROVIDER_TIMEOUT' | 'PROVIDER_RATE_LIMITED' | 'INVALID_MODEL_OUTPUT' | 'RENDER_FAILED' | 'CANCELLED' };
 }
 
 export interface PptWorkflowEvent {

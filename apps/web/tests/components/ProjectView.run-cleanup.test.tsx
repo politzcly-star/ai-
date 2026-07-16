@@ -3,7 +3,7 @@
 import { cleanup, render, waitFor } from '@testing-library/react';
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ProjectView, resolveSucceededRunStatus } from '../../src/components/ProjectView';
+import { ProjectView, resolveAssistantAgentIdentity, resolveSucceededRunStatus } from '../../src/components/ProjectView';
 
 const listConversations = vi.fn();
 const listMessages = vi.fn();
@@ -97,6 +97,17 @@ describe('ProjectView daemon cleanup', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+  });
+
+  it('persists the PPT marker before a run id exists so refresh recovers by ticket', () => {
+    expect(resolveAssistantAgentIdentity(true, 'shared-proxy', '共享 AI')).toEqual({
+      agentId: 'ppt-design-run',
+      agentName: 'PPT Design Run',
+    });
+    expect(resolveAssistantAgentIdentity(false, 'shared-proxy', '共享 AI')).toEqual({
+      agentId: 'shared-proxy',
+      agentName: '共享 AI',
+    });
   });
 
   it('does not abort daemon cancel reattach controllers during unmount cleanup', async () => {

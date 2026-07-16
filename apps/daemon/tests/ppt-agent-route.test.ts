@@ -296,7 +296,7 @@ describe('POST /api/projects/:id/ppt-agent route guards', () => {
     });
   });
 
-  it('gives the configured provider 180 seconds for initial PPT generation', async () => {
+  it('gives the configured provider 10 minutes for initial PPT generation', async () => {
     const ctx = seedProjectWithUser(20);
     upsertAiConfig(getDb(), {
       provider: 'openai', baseUrl: 'https://example.invalid/v1', apiKey: 'test-generation-key', model: 'generation-model', costPerCall: 7, enabled: true,
@@ -318,7 +318,7 @@ describe('POST /api/projects/:id/ppt-agent route guards', () => {
       userPrompt: 'generation user prompt',
       maxTokens: 7000,
       temperature: 0.45,
-      timeoutMs: 180_000,
+      timeoutMs: 600_000,
     });
   });
 

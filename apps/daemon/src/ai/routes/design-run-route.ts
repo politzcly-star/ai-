@@ -3,7 +3,7 @@ import type { Express, Request, Response } from 'express';
 import { getAuthContext } from '../../auth-routes.js';
 import { getProject, type SqliteDb } from '../../db.js';
 import { createDisabledLangfuseAuditSink, createStructuredJsonAuditSink } from '../shared/audit/audit-event.js';
-import type { PptDesignRunService } from '../services/ppt-design-run-service.js';
+import { PptDesignRunError, type PptDesignRunService } from '../services/ppt-design-run-service.js';
 import { resolveCustomerVisualSystemId } from '../ppt/visual-system.js';
 import type { CustomerVisualSystemId } from '../ppt/types.js';
 import {
@@ -23,10 +23,14 @@ export interface RegisterDesignRunRouteDeps {
   service: PptDesignRunService;
 }
 
+export const PPT_DESIGN_RUN_TOTAL_DEADLINE_MS = 720_000;
+const DESIGN_RUN_HEARTBEAT_MS = 15_000;
+
 export function registerDesignRunRoute(app: Express, deps: RegisterDesignRunRouteDeps): void {
   const store = deps.store ?? createDesignRunStore(deps.db, undefined, {
     auditSinks: [createStructuredJsonAuditSink(), createDisabledLangfuseAuditSink()],
   });
+  const activeControllers = new Map<string, AbortController>();
   store.reconcile();
 
   app.post('/api/projects/:id/design-runs', (req, res) => {
@@ -71,6 +75,8 @@ export function registerDesignRunRoute(app: Express, deps: RegisterDesignRunRout
       });
     }
     if (created.created) {
+      const controller = new AbortController();
+      activeControllers.set(created.run.id, controller);
       store.appendAudit(created.run.id, {
         category: 'boundary',
         eventName: 'boundary.input.accepted',
@@ -94,7 +100,8 @@ export function registerDesignRunRoute(app: Express, deps: RegisterDesignRunRout
         metadata: owner.project.metadata,
         service: deps.service,
         store,
-      });
+        controller,
+      }).finally(() => activeControllers.delete(created.run.id));
     }
     return res.status(202).json(serializeRun(created.run));
   });
@@ -125,23 +132,31 @@ export function registerDesignRunRoute(app: Express, deps: RegisterDesignRunRout
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
     res.flushHeaders();
+    writeHeartbeat(res);
     for (const event of run.events) writeEvent(res, event);
     if (isTerminal(run)) return res.end();
+
+    const heartbeat = setInterval(() => writeHeartbeat(res), DESIGN_RUN_HEARTBEAT_MS);
 
     const unsubscribe = store.subscribe(run.id, (event) => {
       writeEvent(res, event);
       if (isTerminalStage(event.stage)) {
+        clearInterval(heartbeat);
         unsubscribe?.();
         res.end();
       }
     });
-    req.on('close', () => unsubscribe?.());
+    req.on('close', () => {
+      clearInterval(heartbeat);
+      unsubscribe?.();
+    });
   });
 
   app.post('/api/design-runs/:runId/cancel', (req, res) => {
     const run = requireRunOwner(req, res, store);
     if (!run) return;
     const updated = store.requestCancel(run.id);
+    activeControllers.get(run.id)?.abort('CANCELLED');
     return res.json(serializeRun(updated ?? run));
   });
 }
@@ -153,6 +168,9 @@ function serializeRun(run: DesignRun) {
     ticketId: run.ticketId,
     traceId: run.traceId,
     ...(run.output ? { output: run.output } : {}),
+    ...(run.failureCode || run.status === 'cancelled' || run.status === 'failed'
+      ? { error: { code: run.failureCode ?? (run.status === 'cancelled' ? 'CANCELLED' : 'RENDER_FAILED') } }
+      : {}),
   };
 }
 
@@ -163,8 +181,10 @@ async function executeRun(input: {
   metadata: Parameters<PptDesignRunService['generate']>[0]['metadata'];
   service: PptDesignRunService;
   store: DesignRunStore;
+  controller: AbortController;
 }): Promise<void> {
-  const { run, service, store } = input;
+  const { run, service, store, controller } = input;
+  const deadline = setTimeout(() => controller.abort('PROVIDER_TIMEOUT'), PPT_DESIGN_RUN_TOTAL_DEADLINE_MS);
   try {
     store.append(run.id, { stage: 'created', kind: 'started' });
     store.appendAudit(run.id, {
@@ -180,7 +200,7 @@ async function executeRun(input: {
         category: 'lifecycle',
         eventName: 'lifecycle.failed',
         decision: 'failed',
-        metadata: { reason: 'preflight_rejected' },
+        metadata: { reason: 'RENDER_FAILED' },
       });
       return;
     }
@@ -196,23 +216,26 @@ async function executeRun(input: {
       beginPersistence: () => store.beginPersistence(run.id),
       onStage: (stage) => store.append(run.id, { stage, kind: 'completed' }),
       audit: (event) => store.appendAudit(run.id, event),
+      signal: controller.signal,
     });
     if (result.status === 'completed') {
       store.append(run.id, { stage: 'completed', kind: 'completed' });
       store.appendAudit(run.id, { category: 'lifecycle', eventName: 'lifecycle.completed', decision: 'completed' });
     } else if (result.status === 'cancelled') {
       store.append(run.id, { stage: 'cancelled', kind: 'cancelled' });
-      store.appendAudit(run.id, { category: 'lifecycle', eventName: 'lifecycle.cancelled', decision: 'cancelled' });
+      store.appendAudit(run.id, {
+        category: 'lifecycle', eventName: 'lifecycle.cancelled', decision: 'cancelled', metadata: { reason: 'CANCELLED' },
+      });
     } else {
       store.append(run.id, { stage: 'failed', kind: 'failed' });
       store.appendAudit(run.id, {
         category: 'lifecycle',
         eventName: 'lifecycle.failed',
         decision: 'failed',
-        metadata: { reason: 'billing_failed' },
+        metadata: { reason: 'RENDER_FAILED' },
       });
     }
-  } catch {
+  } catch (error) {
     // A daemon shutdown can close SQLite while an in-flight provider promise
     // settles. There is no safe recovery write after that boundary.
     try {
@@ -223,13 +246,15 @@ async function executeRun(input: {
           category: 'lifecycle',
           eventName: 'lifecycle.failed',
           decision: 'failed',
-          metadata: { reason: 'execution_failed' },
+          metadata: { reason: error instanceof PptDesignRunError ? error.code : 'RENDER_FAILED' },
         });
       }
     } catch {
       // Store teardown is intentionally a no-op; boot reconciliation records
       // any incomplete persisted run on the next daemon start.
     }
+  } finally {
+    clearTimeout(deadline);
   }
 }
 
@@ -309,6 +334,10 @@ function parseTraceId(value: string | undefined): string | null {
 
 function writeEvent(res: Response, event: WorkflowEvent): void {
   res.write(`event: workflow\ndata: ${JSON.stringify(event)}\n\n`);
+}
+
+function writeHeartbeat(res: Response): void {
+  res.write(`: heartbeat ${new Date().toISOString()}\n\n`);
 }
 
 function isTerminal(run: DesignRun): boolean {

@@ -8,7 +8,22 @@ import { createPptBillingPort, type PptBillingPort } from '../billing/ppt-billin
 import type { AuditEventDraft } from '../shared/audit/audit-event.js';
 import type { CustomerVisualSystemId } from '../ppt/types.js';
 
-const PPT_INITIAL_GENERATION_PROVIDER_TIMEOUT_MS = 180_000;
+export const PPT_INITIAL_GENERATION_PROVIDER_TIMEOUT_MS = 600_000;
+
+export type PptDesignRunFailureCode =
+  | 'PROVIDER_TIMEOUT'
+  | 'PROVIDER_RATE_LIMITED'
+  | 'INVALID_MODEL_OUTPUT'
+  | 'RENDER_FAILED'
+  | 'CANCELLED';
+
+export class PptDesignRunError extends Error {
+  constructor(readonly code: Exclude<PptDesignRunFailureCode, 'CANCELLED'>, cause?: unknown) {
+    const causeMessage = cause instanceof Error ? cause.message : '';
+    super(causeMessage || code, cause === undefined ? undefined : { cause });
+    this.name = 'PptDesignRunError';
+  }
+}
 
 export type PptGenerationStage = 'brief_analyzed' | 'outline_planned' | 'slides_planned' | 'rendered' | 'quality_checked' | 'persisted';
 
@@ -42,6 +57,7 @@ export interface PptDesignRunService {
     beginPersistence?: () => boolean;
     onStage?: (stage: PptGenerationStage) => void;
     audit?: (event: PptDesignRunAuditDraft) => void;
+    signal?: AbortSignal;
   }): Promise<PptGenerationResult>;
 }
 
@@ -67,9 +83,10 @@ export function createPptDesignRunService(deps: {
         return { ok: false, status: 503, body: { error: { code: 'SERVICE_UNAVAILABLE', message: 'PPT 模型配置不完整，请联系管理员检查后重试' } } };
       }
       const planner = cfg?.enabled && cfg.apiKey && cfg.baseUrl && cfg.model
-        ? async ({ systemPrompt, userPrompt }: { systemPrompt: string; userPrompt: string }) => generateAiText({
+        ? async ({ systemPrompt, userPrompt, signal }: { systemPrompt: string; userPrompt: string; signal?: AbortSignal }) => generateAiText({
             config: { provider: cfg.provider, baseUrl: cfg.baseUrl, apiKey: cfg.apiKey, model: cfg.model },
             systemPrompt, userPrompt, maxTokens: 7000, temperature: 0.45, timeoutMs: PPT_INITIAL_GENERATION_PROVIDER_TIMEOUT_MS,
+            ...(signal ? { signal } : {}),
           })
         : null;
       return {
@@ -84,14 +101,13 @@ export function createPptDesignRunService(deps: {
       let savedPptxName: string | null = null;
       let savedPreviewName: string | null = null;
       let createdRevision: { artifactId: string; revisionId: string } | null = null;
-      const cancelled = () => input.isCancelled?.() === true;
+      const cancelled = () => input.isCancelled?.() === true || input.signal?.reason === 'CANCELLED';
       const stage = (value: PptGenerationStage) => input.onStage?.(value);
       const audit = (event: PptDesignRunAuditDraft) => input.audit?.(event);
 
       if (cancelled()) return { status: 'cancelled' };
       stage('brief_analyzed');
       if (cancelled()) return { status: 'cancelled' };
-      stage('outline_planned');
 
       try {
         audit({
@@ -107,7 +123,7 @@ export function createPptDesignRunService(deps: {
         const modelStartedAt = Date.now();
         let delivery: Awaited<ReturnType<PptWorkflowRunner['run']>>;
         try {
-          delivery = await workflow.run({ prompt: input.prompt, projectName: input.projectName, planner: input.preflight.planner, visualSystemId: input.visualSystemId });
+          delivery = await workflow.run({ prompt: input.prompt, projectName: input.projectName, planner: input.preflight.planner, visualSystemId: input.visualSystemId, signal: input.signal });
           audit({
             category: 'model_call',
             eventName: 'model_call.ppt_planner',
@@ -143,9 +159,11 @@ export function createPptDesignRunService(deps: {
             cachedTokens: null,
             costPoints: input.preflight.cost,
           });
-          throw error;
+          if (cancelled()) return { status: 'cancelled' };
+          throw classifyFailure(error, input.signal);
         }
         if (cancelled()) return { status: 'cancelled' };
+        stage('outline_planned');
         stage('slides_planned');
         stage('rendered');
         stage('quality_checked');
@@ -219,7 +237,7 @@ export function createPptDesignRunService(deps: {
         return { status: 'completed', delivery, pptxFile, previewFile, artifactId, revisionId: revision.id };
       } catch (error) {
         await cleanup();
-        throw error;
+        throw error instanceof PptDesignRunError ? error : classifyFailure(error, input.signal);
       }
 
       async function cleanup(): Promise<void> {
@@ -254,4 +272,15 @@ export function createPptDesignRunService(deps: {
       }
     },
   };
+}
+
+function classifyFailure(error: unknown, signal?: AbortSignal): PptDesignRunError {
+  if (error instanceof PptDesignRunError) return error;
+  if (signal?.aborted && signal.reason === 'PROVIDER_TIMEOUT') return new PptDesignRunError('PROVIDER_TIMEOUT', error);
+  const status = Number((error as { status?: unknown })?.status);
+  if (status === 504) return new PptDesignRunError('PROVIDER_TIMEOUT', error);
+  if (status === 429) return new PptDesignRunError('PROVIDER_RATE_LIMITED', error);
+  const message = error instanceof Error ? error.message : String(error);
+  if (/invalid|json|schema|slide count|planner|model output/i.test(message)) return new PptDesignRunError('INVALID_MODEL_OUTPUT', error);
+  return new PptDesignRunError('RENDER_FAILED', error);
 }

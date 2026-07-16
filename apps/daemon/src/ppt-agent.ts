@@ -173,6 +173,7 @@ export type SlideSpecPlanner = (input: {
   schema: typeof SLIDE_SPEC_SCHEMA;
   systemPrompt: string;
   userPrompt: string;
+  signal?: AbortSignal;
 }) => Promise<string | Partial<SlideSpec> | null | undefined>;
 
 const TAOLONG_ORANGE = 'F97316';
@@ -572,6 +573,7 @@ export async function createPptAgentDelivery(input: {
   projectName?: string | null;
   planner?: SlideSpecPlanner | null;
   visualSystemId?: CustomerVisualSystemId;
+  signal?: AbortSignal;
 }): Promise<PptAgentDelivery> {
   const intent = classifyRecoveredIntent(input.prompt);
   if (!intent.isPpt) {
@@ -606,6 +608,7 @@ export async function createPptAgentDelivery(input: {
       schema: SLIDE_SPEC_SCHEMA,
       systemPrompt: promptBundle.systemPrompt,
       userPrompt: promptBundle.userPrompt,
+      signal: input.signal,
     });
     if (planned) {
       const modelSpec = coerceModelSlideSpec(planned, requirements);

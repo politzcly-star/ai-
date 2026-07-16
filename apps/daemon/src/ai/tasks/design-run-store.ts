@@ -33,6 +33,7 @@ export type DesignRunStage =
   | 'rendered' | 'quality_checked' | 'persisted' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
 export type DesignRunStatus = AgentRunStatus;
 export type DesignRunEventKind = 'started' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
+export type DesignRunFailureCode = 'PROVIDER_TIMEOUT' | 'PROVIDER_RATE_LIMITED' | 'INVALID_MODEL_OUTPUT' | 'RENDER_FAILED' | 'CANCELLED';
 
 // This intentionally contains no provider, prompt, artifact, or error payload.
 export interface WorkflowEvent {
@@ -55,6 +56,7 @@ export interface DesignRun {
   readonly cancelRequested: boolean;
   readonly persistenceStarted: boolean;
   readonly output: DesignRunOutput | null;
+  readonly failureCode: DesignRunFailureCode | null;
 }
 
 /** The completed delivery reference is deliberately small and does not expose audit data. */
@@ -252,7 +254,17 @@ function snapshot(db: SqliteDb, runId: string): DesignRun {
     })),
     cancelRequested: run.cancelRequested, persistenceStarted: run.persistenceStarted,
     output: readOutput(db, runId),
+    failureCode: readFailureCode(db, runId),
   };
+}
+
+function readFailureCode(db: SqliteDb, runId: string): DesignRunFailureCode | null {
+  const event = listAgentRunAuditEvents(db, runId)
+    .filter((item) => item.eventName === 'lifecycle.failed' || item.eventName === 'lifecycle.cancelled')
+    .at(-1);
+  const code = event?.metadata?.reason;
+  return code === 'PROVIDER_TIMEOUT' || code === 'PROVIDER_RATE_LIMITED' || code === 'INVALID_MODEL_OUTPUT'
+    || code === 'RENDER_FAILED' || code === 'CANCELLED' ? code : null;
 }
 
 function readOutput(db: SqliteDb, runId: string): DesignRunOutput | null {

@@ -27,11 +27,20 @@ import {
   fetchLiveArtifacts,
   fetchProjectFiles,
   fetchSkill,
-  createPptAgentDeck,
   patchPreviewCommentStatus,
   upsertPreviewComment,
   writeProjectTextFile,
 } from '../providers/registry';
+import {
+  cancelPptDesignRun,
+  getPptDesignRun,
+  getPptDesignRunByTicket,
+  listPptRevisions,
+  startPptDesignRun,
+  streamPptDesignRun,
+  type PptDesignRunResponse,
+  type PptWorkflowEvent,
+} from '../api/ppt-studio';
 import { useProjectFileEvents, type ProjectEvent } from '../providers/project-events';
 import { composeSystemPrompt, type ResearchOptions } from '@taolong/contracts';
 import { navigate } from '../router';
@@ -97,6 +106,7 @@ import { FileWorkspace } from './FileWorkspace';
 import { CenteredLoader } from './Loading';
 import { ProjectActionsToolbar } from './ProjectActionsToolbar';
 import { PptStudio } from './PptStudio';
+import { PptGenerationWorkspace, type PptGenerationWorkspaceState } from './PptGenerationWorkspace';
 import { Toast } from './Toast';
 import { useDesignMdState } from '../hooks/useDesignMdState';
 import { useFinalizeProject } from '../hooks/useFinalizeProject';
@@ -268,6 +278,7 @@ export function ProjectView({
   const [previewComments, setPreviewComments] = useState<PreviewComment[]>([]);
   const [attachedComments, setAttachedComments] = useState<PreviewComment[]>([]);
   const [streaming, setStreaming] = useState(false);
+  const [pptWorkspace, setPptWorkspace] = useState<PptGenerationWorkspaceState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [artifact, setArtifact] = useState<Artifact | null>(null);
   const [filesRefresh, setFilesRefresh] = useState(0);
@@ -326,6 +337,10 @@ export function ProjectView({
   const [openRequest, setOpenRequest] = useState<{ name: string; nonce: number } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const cancelRef = useRef<AbortController | null>(null);
+  const pptRunControllerRef = useRef<AbortController | null>(null);
+  const pptSubmissionRef = useRef(false);
+  const pptCancelRequestedRef = useRef(false);
+  const pptSeenSequencesRef = useRef<Map<string, Set<number>>>(new Map());
   const sendTextBufferRef = useRef<BufferedTextUpdates | null>(null);
   const reattachTextBuffersRef = useRef<Set<BufferedTextUpdates>>(new Set());
   const reattachControllersRef = useRef<Map<string, AbortController>>(new Map());
@@ -361,6 +376,7 @@ export function ProjectView({
     setPreviewComments([]);
     setAttachedComments([]);
     setStreaming(false);
+    setPptWorkspace(null);
     setError(null);
     setArtifact(null);
     setCurrentDraftIndex(0);
@@ -460,6 +476,8 @@ export function ProjectView({
       abortRef.current?.abort();
       abortRef.current = null;
       cancelRef.current = null;
+      pptRunControllerRef.current?.abort();
+      pptRunControllerRef.current = null;
       for (const textBuffer of reattachTextBuffersRef.current) textBuffer.cancel();
       reattachTextBuffersRef.current.clear();
       for (const controller of reattachControllersRef.current.values()) {
@@ -872,7 +890,7 @@ export function ProjectView({
 
     const attachRecoverableRuns = async () => {
       const activeRuns = messages.some(
-        (m) => m.role === 'assistant' && isActiveRunStatus(m.runStatus) && !m.runId,
+        (m) => m.role === 'assistant' && m.agentId !== 'ppt-design-run' && isActiveRunStatus(m.runStatus) && !m.runId,
       )
         ? await listActiveChatRuns(project.id, activeConversationId)
         : [];
@@ -886,6 +904,7 @@ export function ProjectView({
       for (const message of messages) {
         if (cancelled) return;
         if (message.role !== 'assistant') continue;
+        if (message.agentId === 'ppt-design-run' || message.runId?.startsWith('dr_')) continue;
         if (!isActiveRunStatus(message.runStatus)) continue;
         const fallbackRun = !message.runId ? activeByMessage.get(message.id) : null;
         const runId = message.runId ?? fallbackRun?.id;
@@ -1075,6 +1094,115 @@ export function ProjectView({
     onProjectsRefresh,
   ]);
 
+  const observePptRun = useCallback(async (initial: PptDesignRunResponse, assistantId: string, startedAt: number) => {
+    pptRunControllerRef.current?.abort();
+    const controller = new AbortController();
+    pptRunControllerRef.current = controller;
+    const runId = initial.runId;
+    const seen = pptSeenSequencesRef.current.get(runId) ?? new Set<number>();
+    pptSeenSequencesRef.current.set(runId, seen);
+    let current = initial;
+    setStreaming(true);
+    setPptWorkspace((previous) => ({
+      ticketId: initial.ticketId,
+      run: initial,
+      status: normalizePptWorkspaceStatus(initial.status),
+      events: previous?.run?.runId === runId ? previous.events : [],
+      startedAt,
+      lastHeartbeatAt: previous?.run?.runId === runId ? previous.lastHeartbeatAt : null,
+      ...(initial.error ? { errorCode: initial.error.code } : {}),
+    }));
+    try {
+      while (!controller.signal.aborted) {
+        try {
+          await streamPptDesignRun(runId, (event) => {
+            if (seen.has(event.sequence)) return;
+            seen.add(event.sequence);
+            setPptWorkspace((previous) => previous ? {
+              ...previous,
+              status: normalizePptWorkspaceStatus(event.stage),
+              events: [...previous.events, event],
+            } : previous);
+            updateMessageById(assistantId, (message) => ({
+              ...message,
+              runStatus: pptChatRunStatus(event.stage),
+              events: [...(message.events ?? []), { kind: 'status', label: 'PPT Design Run', detail: pptStageLabel(event.stage) }],
+            }), true);
+          }, {
+            signal: controller.signal,
+            onHeartbeat: () => setPptWorkspace((previous) => previous ? { ...previous, lastHeartbeatAt: Date.now() } : previous),
+          });
+        } catch (cause) {
+          if (controller.signal.aborted || (cause as { name?: string })?.name === 'AbortError') return;
+        }
+        try {
+          current = await getPptDesignRun(runId);
+        } catch {
+          if (controller.signal.aborted) return;
+          await new Promise((resolve) => window.setTimeout(resolve, 1000));
+          continue;
+        }
+        setPptWorkspace((previous) => previous ? {
+          ...previous,
+          run: current,
+          status: normalizePptWorkspaceStatus(current.status),
+          ...(current.error ? { errorCode: current.error.code } : {}),
+        } : previous);
+        if (isTerminalPptStatus(current.status)) break;
+        await new Promise((resolve) => window.setTimeout(resolve, 1000));
+      }
+      if (controller.signal.aborted) return;
+      if (current.status === 'completed' && current.output) {
+        const revisions = await listPptRevisions(project.id, current.output.artifactId);
+        const revision = revisions.find((item) => item.id === current.output?.revisionId) ?? revisions[0];
+        const nextFiles = await refreshProjectFiles();
+        const produced = revision
+          ? nextFiles.filter((file) => file.name === revision.files.preview || file.name === revision.files.pptx)
+          : [];
+        updateMessageById(assistantId, (message) => ({
+          ...message,
+          content: 'PPT 已生成完成，预览与 PPTX 文件已保存。',
+          producedFiles: produced,
+          runStatus: 'succeeded',
+          endedAt: Date.now(),
+        }), true, { telemetryFinalized: true });
+        if (revision) {
+          requestOpenFile(revision.files.preview);
+          setPptWorkspace(null);
+        }
+        onProjectsRefresh();
+      } else {
+        const code = current.error?.code ?? (current.status === 'cancelled' ? 'CANCELLED' : 'RENDER_FAILED');
+        const message = pptFailureMessage(code);
+        updateMessageById(assistantId, (item) => ({
+          ...appendErrorStatusEvent(item, message), content: message,
+          runStatus: current.status === 'cancelled' ? 'canceled' : 'failed', endedAt: Date.now(),
+        }), true, { telemetryFinalized: true });
+        setError(message);
+      }
+    } finally {
+      if (pptRunControllerRef.current === controller) pptRunControllerRef.current = null;
+      setStreaming(false);
+    }
+  }, [onProjectsRefresh, project.id, refreshProjectFiles, requestOpenFile, updateMessageById]);
+
+  useEffect(() => {
+    if (!daemonLive || pptRunControllerRef.current) return;
+    const message = messages.find((item) => item.role === 'assistant' && item.agentId === 'ppt-design-run' && isActiveRunStatus(item.runStatus));
+    if (!message) return;
+    let disposed = false;
+    void (async () => {
+      const ticketId = message.lastRunEventId?.startsWith('ppt-ticket:') ? message.lastRunEventId.slice(11) : null;
+      const run = message.runId?.startsWith('dr_')
+        ? await getPptDesignRun(message.runId)
+        : ticketId ? await getPptDesignRunByTicket(project.id, ticketId) : null;
+      if (!disposed && run) await observePptRun(run, message.id, message.startedAt ?? message.createdAt ?? Date.now());
+    })().catch((cause) => {
+      if (!disposed) setError(cause instanceof Error ? cause.message : String(cause));
+    });
+    return () => { disposed = true; };
+  }, [daemonLive, messages, observePptRun, project.id]);
+
   const handleSend = useCallback(
     async (
       prompt: string,
@@ -1085,6 +1213,12 @@ export function ProjectView({
       if (!activeConversationId) return;
       if (streaming) return;
       if (!prompt.trim() && attachments.length === 0 && commentAttachments.length === 0) return;
+      const pptRequest = shouldUsePptAgent(prompt, attachments, commentAttachments);
+      if (pptRequest && pptSubmissionRef.current) return;
+      if (pptRequest) {
+        pptSubmissionRef.current = true;
+        pptCancelRequestedRef.current = false;
+      }
       setError(null);
       const startedAt = Date.now();
       const userMsg: ChatMessage = {
@@ -1107,7 +1241,9 @@ export function ProjectView({
           ? config.agentModels?.[effectiveAgentId]
           : undefined;
       const assistantAgentId =
-        usesDaemonRun
+        pptRequest
+          ? 'ppt-design-run'
+          : usesDaemonRun
           ? effectiveAgentId ?? undefined
           : apiProtocolAgentId(config.apiProtocol);
       const assistantAgentName =
@@ -1121,15 +1257,19 @@ export function ProjectView({
             ? '共享 AI'
           : apiProtocolModelLabel(config.apiProtocol, config.model);
       const assistantId = randomUUID();
+      const pptTicketId = `ppt_${assistantId}`;
       const assistantMsg: ChatMessage = {
         id: assistantId,
         role: 'assistant',
         content: '',
-        agentId: assistantAgentId,
-        agentName: assistantAgentName,
+        // Persist the dedicated marker before the create response returns.
+        // A refresh in that window can then recover by ppt-ticket without
+        // the generic chat reattach path claiming this message.
+        ...resolveAssistantAgentIdentity(pptRequest, assistantAgentId, assistantAgentName),
         events: [],
         createdAt: startedAt,
-        runStatus: usesDaemonRun ? 'running' : undefined,
+        runStatus: pptRequest || usesDaemonRun ? 'running' : undefined,
+        lastRunEventId: pptRequest ? `ppt-ticket:${pptTicketId}` : undefined,
         startedAt,
       };
       const nextHistory = [...messages, userMsg];
@@ -1270,58 +1410,36 @@ export function ProjectView({
       });
       sendTextBufferRef.current = textBuffer;
 
-      if (shouldUsePptAgent(prompt, attachments, commentAttachments)) {
-        const pptStatusTimers: number[] = [];
-        const pushPptStatus = (detail: string) => {
-          textBuffer.appendEvent({ kind: 'status', label: 'PPT Agent', detail });
-        };
+      if (pptRequest) {
+        setPptWorkspace({ ticketId: pptTicketId, run: null, status: 'starting', events: [], startedAt, lastHeartbeatAt: null });
+        textBuffer.cancel();
+        cancelSendTextBuffer();
         try {
-          pushPptStatus('正在理解需求和判断 PPT 类型');
-          pptStatusTimers.push(window.setTimeout(() => pushPptStatus('正在调用平台模型规划大纲和页面观点'), 1200));
-          pptStatusTimers.push(window.setTimeout(() => pushPptStatus('正在设计版式组合和视觉主题'), 5000));
-          pptStatusTimers.push(window.setTimeout(() => pushPptStatus('正在渲染 PPTX、生成预览并质检'), 12000));
-          const result = await createPptAgentDeck(project.id, prompt);
-          pptStatusTimers.forEach((timer) => window.clearTimeout(timer));
-          const produced = [result.files.preview, result.files.pptx];
-          const finalAssistant: ChatMessage = {
-            ...assistantMsg,
-            content: result.message,
-            producedFiles: produced,
-            runStatus: 'succeeded',
-            endedAt: Date.now(),
-          };
-          setMessages((curr) => curr.map((m) => (m.id === assistantId ? finalAssistant : m)));
-          persistMessage(finalAssistant, { telemetryFinalized: true });
-          setStreaming(false);
-          abortRef.current = null;
-          cancelRef.current = null;
-          textBuffer.cancel();
-          cancelSendTextBuffer();
-          await refreshProjectFiles();
-          requestOpenFile(result.files.preview.name);
-          onProjectsRefresh();
+          const created = await startPptDesignRun(project.id, prompt, pptTicketId, 'clean-geometric');
+          pptSubmissionRef.current = false;
+          updateMessageById(assistantId, (message) => ({ ...message, runId: created.runId, runStatus: 'queued' }), true);
+          if (pptCancelRequestedRef.current) await cancelPptDesignRun(created.runId);
+          void observePptRun(created, assistantId, startedAt);
         } catch (err) {
-          pptStatusTimers.forEach((timer) => window.clearTimeout(timer));
+          let recovered: PptDesignRunResponse | null = null;
+          try { recovered = await getPptDesignRunByTicket(project.id, pptTicketId); } catch { /* create did not persist */ }
+          if (recovered) {
+            pptSubmissionRef.current = false;
+            updateMessageById(assistantId, (message) => ({ ...message, runId: recovered!.runId, runStatus: pptChatRunStatus(recovered!.status) }), true);
+            if (pptCancelRequestedRef.current) await cancelPptDesignRun(recovered.runId);
+            void observePptRun(recovered, assistantId, startedAt);
+            return;
+          }
+          pptSubmissionRef.current = false;
           const message = err instanceof Error ? err.message : 'PPT 生成失败，本次未扣费，请调整需求后重试';
           const pptError = err as Error & { status?: number; code?: string };
-          if (pptError.status === 402 || pptError.code === 'INSUFFICIENT_POINTS' || message.includes('积分不足')) {
-            notifyLowPoints();
-          }
-          const finalAssistant: ChatMessage = {
-            ...assistantMsg,
-            content: message,
-            events: appendErrorStatusEvent(assistantMsg.events ?? [], message),
-            runStatus: 'failed',
-            endedAt: Date.now(),
-          };
-          setMessages((curr) => curr.map((m) => (m.id === assistantId ? finalAssistant : m)));
-          persistMessage(finalAssistant);
+          if (pptError.status === 402 || pptError.code === 'INSUFFICIENT_POINTS' || message.includes('积分不足')) notifyLowPoints();
+          const finalAssistant: ChatMessage = { ...appendErrorStatusEvent(assistantMsg, message), content: message, runStatus: 'failed', endedAt: Date.now() };
+          setMessages((current) => current.map((item) => item.id === assistantId ? finalAssistant : item));
+          persistMessage(finalAssistant, { telemetryFinalized: true });
+          setPptWorkspace((current) => current ? { ...current, status: 'failed', errorCode: pptError.code ?? 'RENDER_FAILED' } : current);
           setError(message);
           setStreaming(false);
-          abortRef.current = null;
-          cancelRef.current = null;
-          textBuffer.cancel();
-          cancelSendTextBuffer();
         }
         return;
       }
@@ -1490,6 +1608,7 @@ export function ProjectView({
       persistMessageById,
       patchAttachedStatuses,
       updateMessageById,
+      observePptRun,
       onProjectsRefresh,
     ],
   );
@@ -1638,6 +1757,13 @@ export function ProjectView({
 
   const handleStop = useCallback(() => {
     const stoppedAt = Date.now();
+    if (pptWorkspace && !pptWorkspace.run) pptCancelRequestedRef.current = true;
+    const pptRunId = pptWorkspace?.run?.runId;
+    if (pptRunId) {
+      void cancelPptDesignRun(pptRunId).then((run) => {
+        setPptWorkspace((current) => current ? { ...current, run, status: normalizePptWorkspaceStatus(run.status), ...(run.error ? { errorCode: run.error.code } : {}) } : current);
+      }).catch((cause) => setError(cause instanceof Error ? cause.message : String(cause)));
+    }
     cancelSendTextBuffer(true);
     cancelReattachTextBuffers(true);
     cancelRef.current?.abort();
@@ -1672,7 +1798,7 @@ export function ProjectView({
       for (const message of finalized) persistMessage(message, { telemetryFinalized: true });
       return next;
     });
-  }, [cancelSendTextBuffer, cancelReattachTextBuffers, persistMessage]);
+  }, [cancelSendTextBuffer, cancelReattachTextBuffers, persistMessage, pptWorkspace]);
 
   const handleNewConversation = useCallback(async () => {
     // Only block if we're sure the current conversation is empty:
@@ -2268,7 +2394,7 @@ export function ProjectView({
             onBlur={handleChatResizeBlur}
           />
         ) : null}
-        <FileWorkspace
+        {pptWorkspace ? <PptGenerationWorkspace state={pptWorkspace} /> : <FileWorkspace
           projectId={project.id}
           files={projectFiles}
           liveArtifacts={liveArtifacts}
@@ -2289,7 +2415,7 @@ export function ProjectView({
           focusMode={workspaceFocused}
           onFocusModeChange={setWorkspaceFocused}
           aiLatestText={aiLatestText ?? undefined}
-        />
+        />}
       </div>
       {projectActionsToast ? (
         <Toast
@@ -2328,8 +2454,42 @@ function isActiveRunStatus(status: ChatMessage['runStatus']): boolean {
   return status === 'queued' || status === 'running';
 }
 
+function normalizePptWorkspaceStatus(status: string): PptGenerationWorkspaceState['status'] {
+  if (status === 'completed' || status === 'failed' || status === 'cancelled' || status === 'interrupted') return status;
+  return status === 'created' ? 'starting' : 'running';
+}
+
+function isTerminalPptStatus(status: string): boolean {
+  return status === 'completed' || status === 'failed' || status === 'cancelled' || status === 'interrupted';
+}
+
+function pptChatRunStatus(status: string): ChatMessage['runStatus'] {
+  if (status === 'completed') return 'succeeded';
+  if (status === 'cancelled') return 'canceled';
+  if (status === 'failed' || status === 'interrupted') return 'failed';
+  return status === 'created' ? 'queued' : 'running';
+}
+
+function pptStageLabel(stage: string): string {
+  return ({ created: '任务已创建', brief_analyzed: '简报解析完成', outline_planned: '大纲规划完成', slides_planned: '页面结构规划完成', rendered: '演示文稿渲染完成', quality_checked: '质量检查完成', persisted: '文件已保存', completed: 'PPT 已完成', failed: 'PPT 生成失败', cancelled: 'PPT 生成已取消', interrupted: 'PPT 生成中断' } as Record<string, string>)[stage] ?? stage;
+}
+
+function pptFailureMessage(code: string): string {
+  return ({ PROVIDER_TIMEOUT: '上游模型响应超时，本次未扣费。请稍后重试。', PROVIDER_RATE_LIMITED: '上游模型当前繁忙，本次未扣费。请稍后重试。', INVALID_MODEL_OUTPUT: '模型返回的演示结构无法安全使用，本次未扣费。请调整需求后重试。', RENDER_FAILED: 'PPT 渲染未完成，本次未扣费。请调整需求后重试。', CANCELLED: '本次 PPT 生成已取消，未扣费。' } as Record<string, string>)[code] ?? 'PPT 生成未完成，本次未扣费。请稍后重试。';
+}
+
 export function resolveSucceededRunStatus(status: ChatMessage['runStatus']): ChatMessage['runStatus'] {
   return status === 'failed' || status === 'canceled' ? status : 'succeeded';
+}
+
+export function resolveAssistantAgentIdentity(
+  pptRequest: boolean,
+  agentId: string | undefined,
+  agentName: string,
+): Pick<ChatMessage, 'agentId' | 'agentName'> {
+  return pptRequest
+    ? { agentId: 'ppt-design-run', agentName: 'PPT Design Run' }
+    : { agentId, agentName };
 }
 
 type BufferedTextUpdates = ReturnType<typeof createBufferedTextUpdates>;

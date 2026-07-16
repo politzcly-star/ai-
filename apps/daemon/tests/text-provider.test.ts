@@ -16,6 +16,22 @@ describe('text provider', () => {
     vi.unstubAllGlobals();
   });
 
+  it('propagates caller cancellation to fetch without reporting a provider timeout', async () => {
+    const fetchMock = vi.fn((_url: unknown, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true });
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    const controller = new AbortController();
+    const pending = generateAiText({
+      ...baseInput,
+      config: { provider: 'openai', baseUrl: 'https://api.openai.test', apiKey: 'test-key', model: 'gpt-test' },
+      timeoutMs: 600_000,
+      signal: controller.signal,
+    });
+    controller.abort('CANCELLED');
+    await expect(pending).rejects.toMatchObject({ status: 499, message: 'AI request cancelled', retryable: false });
+  });
+
   it('extracts OpenAI JSON text from a successful response', async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({
       choices: [{ message: { content: '{"slides":[{"title":"Intro"}]}' } }],

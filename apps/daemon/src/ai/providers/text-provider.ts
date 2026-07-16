@@ -23,6 +23,7 @@ export interface AiTextGenerationInput {
   maxTokens?: number;
   temperature?: number;
   timeoutMs?: number;
+  signal?: AbortSignal;
 }
 
 export interface AiTextProvider { generateText(input: AiTextGenerationInput): Promise<string>; }
@@ -32,6 +33,9 @@ export function createAiTextProvider(config: AiTextConfig): AiTextProvider {
     async generateText(input) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), input.timeoutMs ?? 90000);
+      const abortFromCaller = () => controller.abort(input.signal?.reason);
+      input.signal?.addEventListener('abort', abortFromCaller, { once: true });
+      if (input.signal?.aborted) abortFromCaller();
       try {
         const request = buildProviderRequest({ ...input, config });
         const response = await fetch(request.url, {
@@ -45,10 +49,16 @@ export function createAiTextProvider(config: AiTextConfig): AiTextProvider {
         if (!extracted.trim()) throw new AiTextError('AI upstream returned an empty response', 502, true);
         return extracted;
       } catch (error: unknown) {
-        if ((error as { name?: string })?.name === 'AbortError') throw new AiTextError('AI request timed out', 504, true);
+        if ((error as { name?: string })?.name === 'AbortError') {
+          if (input.signal?.aborted) throw new AiTextError('AI request cancelled', 499, false);
+          throw new AiTextError('AI request timed out', 504, true);
+        }
         if (error instanceof AiTextError) throw error;
         throw new AiTextError('AI request failed', 502, true);
-      } finally { clearTimeout(timer); }
+      } finally {
+        clearTimeout(timer);
+        input.signal?.removeEventListener('abort', abortFromCaller);
+      }
     },
   };
 }
