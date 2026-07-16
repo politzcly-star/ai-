@@ -296,6 +296,32 @@ describe('POST /api/projects/:id/ppt-agent route guards', () => {
     });
   });
 
+  it('gives the configured provider 180 seconds for initial PPT generation', async () => {
+    const ctx = seedProjectWithUser(20);
+    upsertAiConfig(getDb(), {
+      provider: 'openai', baseUrl: 'https://example.invalid/v1', apiKey: 'test-generation-key', model: 'generation-model', costPerCall: 7, enabled: true,
+    });
+    textProviderMock.generateAiText.mockResolvedValueOnce('{}');
+    pptAgentMock.createPptAgentDelivery.mockImplementationOnce(async ({ planner }: { planner?: (input: { systemPrompt: string; userPrompt: string }) => Promise<string> }) => {
+      expect(planner).toBeTypeOf('function');
+      await planner!({ systemPrompt: 'generation system prompt', userPrompt: 'generation user prompt' });
+      return mockDelivery();
+    });
+
+    const response = await postPptAgent(baseUrl, ctx);
+
+    expect(response.status).toBe(200);
+    expect(textProviderMock.generateAiText).toHaveBeenCalledOnce();
+    expect(textProviderMock.generateAiText).toHaveBeenCalledWith({
+      config: { provider: 'openai', baseUrl: 'https://example.invalid/v1', apiKey: 'test-generation-key', model: 'generation-model' },
+      systemPrompt: 'generation system prompt',
+      userPrompt: 'generation user prompt',
+      maxTokens: 7000,
+      temperature: 0.45,
+      timeoutMs: 180_000,
+    });
+  });
+
   it('keeps project ownership, validation, and billing guards for revision requests', async () => {
     const owner = seedProjectWithUser(20);
     const other = seedProjectWithUser(20);

@@ -8,6 +8,8 @@ import { createPptBillingPort, type PptBillingPort } from '../billing/ppt-billin
 import type { AuditEventDraft } from '../shared/audit/audit-event.js';
 import type { CustomerVisualSystemId } from '../ppt/types.js';
 
+const PPT_INITIAL_GENERATION_PROVIDER_TIMEOUT_MS = 180_000;
+
 export type PptGenerationStage = 'brief_analyzed' | 'outline_planned' | 'slides_planned' | 'rendered' | 'quality_checked' | 'persisted';
 
 export type PptGenerationPreflight =
@@ -67,7 +69,7 @@ export function createPptDesignRunService(deps: {
       const planner = cfg?.enabled && cfg.apiKey && cfg.baseUrl && cfg.model
         ? async ({ systemPrompt, userPrompt }: { systemPrompt: string; userPrompt: string }) => generateAiText({
             config: { provider: cfg.provider, baseUrl: cfg.baseUrl, apiKey: cfg.apiKey, model: cfg.model },
-            systemPrompt, userPrompt, maxTokens: 7000, temperature: 0.45, timeoutMs: 90000,
+            systemPrompt, userPrompt, maxTokens: 7000, temperature: 0.45, timeoutMs: PPT_INITIAL_GENERATION_PROVIDER_TIMEOUT_MS,
           })
         : null;
       return {
