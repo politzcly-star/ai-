@@ -21,11 +21,23 @@ export interface MediaTaskRow {
   model?: string;
   progress: string[];
   file: unknown | null;
+  metadata: MediaTaskMetadata | null;
   error: MediaTaskError | null;
   startedAt: number;
   endedAt: number | null;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface MediaTaskMetadata {
+  clientRequestId?: string;
+  billing?: {
+    state: 'reserved' | 'charged' | 'refunded';
+    points: number;
+    sizeTier: '1K' | '2K';
+    consumeTxId?: string;
+    userId?: string;
+  };
 }
 
 export interface MediaTaskInsert {
@@ -36,6 +48,7 @@ export interface MediaTaskInsert {
   model?: string;
   progress?: string[];
   file?: unknown | null;
+  metadata?: MediaTaskMetadata | null;
   error?: MediaTaskError | null;
   startedAt?: number;
   endedAt?: number | null;
@@ -49,6 +62,7 @@ export interface MediaTaskPatch {
   model?: string | null;
   progress?: string[];
   file?: unknown | null;
+  metadata?: MediaTaskMetadata | null;
   error?: MediaTaskError | null;
   startedAt?: number;
   endedAt?: number | null;
@@ -142,7 +156,7 @@ export function insertMediaTask(
     input.surface ?? null,
     input.model ?? null,
     JSON.stringify(input.progress ?? []),
-    jsonOrNull(input.file ?? null),
+    jsonOrNull(packFile(input.file ?? null, input.metadata ?? null)),
     jsonOrNull(input.error ?? null),
     startedAt,
     input.endedAt ?? null,
@@ -191,7 +205,9 @@ export function updateMediaTask(
     'surface' in patch ? patch.surface ?? null : existing.surface ?? null,
     'model' in patch ? patch.model ?? null : existing.model ?? null,
     JSON.stringify(patch.progress ?? existing.progress),
-    'file' in patch ? jsonOrNull(patch.file ?? null) : jsonOrNull(existing.file),
+    ('file' in patch || 'metadata' in patch)
+      ? jsonOrNull(packFile('file' in patch ? patch.file ?? null : existing.file, 'metadata' in patch ? patch.metadata ?? null : existing.metadata))
+      : jsonOrNull(packFile(existing.file, existing.metadata)),
     'error' in patch ? jsonOrNull(patch.error ?? null) : jsonOrNull(existing.error),
     patch.startedAt ?? existing.startedAt,
     'endedAt' in patch ? patch.endedAt ?? null : existing.endedAt,
@@ -279,12 +295,14 @@ export function reconcileMediaTasksOnBoot(
 }
 
 function normalizeRow(raw: RawMediaTaskRow): MediaTaskRow {
+  const unpacked = unpackFile(parseJson(raw.fileJson));
   const row: MediaTaskRow = {
     id: raw.id,
     projectId: raw.projectId,
     status: raw.status as MediaTaskStatus,
     progress: parseArray(raw.progressJson),
-    file: parseJson(raw.fileJson),
+    file: unpacked.file,
+    metadata: unpacked.metadata,
     error: normalizeError(parseJson(raw.errorJson)),
     startedAt: Number(raw.startedAt),
     endedAt: raw.endedAt == null ? null : Number(raw.endedAt),
@@ -294,6 +312,21 @@ function normalizeRow(raw: RawMediaTaskRow): MediaTaskRow {
   if (raw.surface !== null) row.surface = raw.surface;
   if (raw.model !== null) row.model = raw.model;
   return row;
+}
+
+function packFile(file: unknown | null, metadata: MediaTaskMetadata | null): unknown | null {
+  return metadata ? { _mediaTask: metadata, artifact: file } : file;
+}
+
+function unpackFile(value: unknown): { file: unknown | null; metadata: MediaTaskMetadata | null } {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { file: value ?? null, metadata: null };
+  const record = value as Record<string, unknown>;
+  if (!isMediaTaskMetadata(record._mediaTask) || !('artifact' in record)) return { file: value, metadata: null };
+  return { file: record.artifact ?? null, metadata: record._mediaTask };
+}
+
+function isMediaTaskMetadata(value: unknown): value is MediaTaskMetadata {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
 }
 
 function assertValidStatus(status: string): void {

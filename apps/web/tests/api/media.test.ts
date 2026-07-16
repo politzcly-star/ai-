@@ -1,0 +1,53 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../src/api/auth', () => ({ authFetch: vi.fn() }));
+
+import { authFetch } from '../../src/api/auth';
+import { cancelImageTask, generateImage, listImageTasks, waitImageTask } from '../../src/api/media';
+
+const mockedAuthFetch = vi.mocked(authFetch);
+
+describe('image media API', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('always sends the dedicated image surface, model, aspect, and idempotency key', async () => {
+    mockedAuthFetch.mockResolvedValue(new Response(JSON.stringify({ taskId: 'task_1', status: 'running' }), { status: 202 }));
+
+    await generateImage('project / 1', {
+      prompt: 'Blue geometric launch visual',
+      aspect: '16:9',
+      clientRequestId: 'image:req-1',
+    });
+
+    expect(mockedAuthFetch).toHaveBeenCalledWith('/api/projects/project%20%2F%201/media/generate', expect.objectContaining({ method: 'POST' }));
+    expect(JSON.parse(String(mockedAuthFetch.mock.calls[0]![1]!.body))).toEqual({
+      surface: 'image',
+      model: 'gpt-image-2',
+      prompt: 'Blue geometric launch visual',
+      aspect: '16:9',
+      clientRequestId: 'image:req-1',
+    });
+  });
+
+  it('restores tasks and uses authenticated wait/cancel endpoints', async () => {
+    mockedAuthFetch
+      .mockResolvedValueOnce(new Response(JSON.stringify({ tasks: [{ taskId: 'task_1', status: 'running' }] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ taskId: 'task_1', status: 'done' }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ taskId: 'task_1', status: 'failed' }), { status: 202 }));
+
+    await expect(listImageTasks('p1')).resolves.toEqual([{ taskId: 'task_1', status: 'running' }]);
+    await waitImageTask('task_1', 3);
+    await cancelImageTask('task_1');
+
+    expect(mockedAuthFetch).toHaveBeenNthCalledWith(1, '/api/projects/p1/media/tasks?includeDone=1', undefined);
+    expect(JSON.parse(String(mockedAuthFetch.mock.calls[1]![1]!.body))).toEqual({ since: 3, timeoutMs: 25_000 });
+    expect(mockedAuthFetch).toHaveBeenNthCalledWith(3, '/api/media/tasks/task_1/cancel', { method: 'POST' });
+  });
+
+  it('preserves the protected server error message', async () => {
+    mockedAuthFetch.mockResolvedValue(new Response(JSON.stringify({ error: { message: 'Image generation pricing is not configured.' } }), { status: 503 }));
+
+    await expect(generateImage('p1', { prompt: 'x', aspect: '1:1', clientRequestId: 'image:req-1' }))
+      .rejects.toMatchObject({ message: 'Image generation pricing is not configured.', status: 503 });
+  });
+});

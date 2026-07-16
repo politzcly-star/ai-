@@ -91,6 +91,7 @@ import {
 import { AppChromeHeader } from './AppChromeHeader';
 import { AvatarMenu } from './AvatarMenu';
 import { ChatPane } from './ChatPane';
+import { ImageGenerationPane } from './ImageGenerationPane';
 import { decideAutoOpenAfterWrite } from './auto-open-file';
 import { FileWorkspace } from './FileWorkspace';
 import { CenteredLoader } from './Loading';
@@ -1942,20 +1943,20 @@ export function ProjectView({
   const [initialDraft, setInitialDraft] = useState<
     { projectId: string; value: string } | undefined
   >(
-    project.pendingPrompt
+    project.metadata?.kind !== 'image' && project.pendingPrompt
       ? { projectId: project.id, value: project.pendingPrompt }
       : undefined,
   );
   useEffect(() => {
     const pendingPrompt = project.pendingPrompt;
-    if (!pendingPrompt) return;
+    if (!pendingPrompt || project.metadata?.kind === 'image') return;
     setInitialDraft((current) =>
       current?.projectId === project.id
         ? current
         : { projectId: project.id, value: pendingPrompt },
     );
     onClearPendingPrompt();
-  }, [project.id, project.pendingPrompt, onClearPendingPrompt]);
+  }, [project.id, project.metadata?.kind, project.pendingPrompt, onClearPendingPrompt]);
   const chatInitialDraft =
     initialDraft?.projectId === project.id ? initialDraft.value : undefined;
 
@@ -2190,7 +2191,17 @@ export function ProjectView({
             }}
       >
         <div className="split-chat-slot" hidden={workspaceFocused}>
-          {activeConversationId || conversationLoadError ? (
+          {project.metadata?.kind === 'image' ? (
+            <ImageGenerationPane
+              project={project}
+              onProjectChange={onProjectChange}
+              onGenerated={(fileName) => {
+                void refreshWorkspaceItems();
+                requestOpenFile(fileName);
+                onProjectsRefresh();
+              }}
+            />
+          ) : activeConversationId || conversationLoadError ? (
             <ChatPane
               // The conversation id is part of the key so switching conversations
               // resets internal scroll/draft state inside ChatPane and ChatComposer.

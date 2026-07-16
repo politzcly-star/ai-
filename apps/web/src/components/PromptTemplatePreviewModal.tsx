@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useT } from '../i18n';
+import { useI18n, useT } from '../i18n';
 import { fetchPromptTemplate } from '../providers/registry';
 import type {
   PromptTemplateDetail,
@@ -10,14 +10,16 @@ import { Icon } from './Icon';
 interface Props {
   summary: PromptTemplateSummary;
   onClose: () => void;
+  onUseTemplate?: (detail: PromptTemplateDetail) => void;
 }
 
 // Modal preview for a curated prompt template. The summary payload from
 // /api/prompt-templates carries enough to render the header (title,
 // description, category, tags, attribution) and the preview asset; the
 // prompt body is fetched lazily so the gallery list stays cheap.
-export function PromptTemplatePreviewModal({ summary, onClose }: Props) {
+export function PromptTemplatePreviewModal({ summary, onClose, onUseTemplate }: Props) {
   const t = useT();
+  const { locale } = useI18n();
   const [detail, setDetail] = useState<PromptTemplateDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -202,6 +204,11 @@ export function PromptTemplatePreviewModal({ summary, onClose }: Props) {
             >
               {t('promptTemplates.openSource')}
             </a>
+          ) : null}
+          {summary.surface === 'image' && onUseTemplate ? (
+            <button type="button" className="primary" disabled={!detail} onClick={() => detail && onUseTemplate(detail)}>
+              {locale.startsWith('zh') ? '使用此模板生成图片' : 'Use this template to generate an image'}
+            </button>
           ) : null}
         </footer>
       </div>

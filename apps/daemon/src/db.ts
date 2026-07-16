@@ -4144,6 +4144,20 @@ export function refundPoints(
 ): { txId: string; balance: number } {
   if (amount <= 0) throw new Error('refund amount must be positive');
   const tx = db.transaction(() => {
+    const refTxId = typeof metadata?.refTxId === 'string' && metadata.refTxId.trim()
+      ? metadata.refTxId.trim()
+      : null;
+    if (refTxId) {
+      const existing = db.prepare(
+        `SELECT id, balance_after AS balanceAfter
+           FROM point_transactions
+          WHERE user_id = ? AND kind = 'refund'
+            AND json_extract(metadata_json, '$.refTxId') = ?
+          ORDER BY created_at ASC
+          LIMIT 1`,
+      ).get(userId, refTxId) as { id: string; balanceAfter: number } | undefined;
+      if (existing) return { txId: existing.id, balance: Number(existing.balanceAfter) };
+    }
     const user = getUserById(db, userId);
     if (!user) throw new Error('user not found');
     const newBalance = user.pointsBalance + amount;

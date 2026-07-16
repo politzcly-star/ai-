@@ -452,12 +452,16 @@ interface PublicMediaProviderConfigEntry {
 
 interface PublicMediaProviderConfigResponse {
   providers?: Record<string, PublicMediaProviderConfigEntry>;
+  pricing?: MediaPricingConfig;
 }
+
+export type MediaPricingConfig = Record<string, Record<string, Partial<Record<'1K' | '2K', number>>>>;
 
 export type DaemonMediaProvidersFetchResult =
   | {
     status: 'ok';
     providers: AppConfig['mediaProviders'];
+    pricing: MediaPricingConfig;
   }
   | {
     status: 'error';
@@ -591,10 +595,20 @@ export async function fetchMediaProvidersFromDaemon(options?: { authToken?: stri
     return {
       status: 'ok',
       providers,
+      pricing: payload.pricing ?? {},
     };
   } catch {
     return { status: 'error' };
   }
+}
+
+export async function saveMediaPricingToDaemon(pricing: MediaPricingConfig, authToken?: string | null): Promise<void> {
+  const response = await fetch('/api/media/config', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}) },
+    body: JSON.stringify({ pricing }),
+  });
+  if (!response.ok) throw new Error(`Failed to save media pricing (${response.status})`);
 }
 
 export async function syncComposioConfigToDaemon(

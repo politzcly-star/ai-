@@ -79,6 +79,7 @@ type MediaContext = {
   language: string;
   compositionDir: string | null;
   imageRef: ImageRef | null;
+  signal?: AbortSignal;
 };
 type RenderResult = { bytes: Buffer; providerNote: string; suggestedExt?: string };
 type JsonRecord = Record<string, unknown>;
@@ -253,7 +254,7 @@ function clampWithWarning(value: unknown, allowed: number[], flagName: string): 
 export async function generateMedia(args: {
   projectRoot: string; projectsRoot: string; projectId: string; surface: MediaSurface; model: string;
   prompt?: string; output?: string; aspect?: string; length?: number; duration?: number; voice?: string;
-  audioKind?: AudioKind; language?: string; compositionDir?: string; image?: string; onProgress?: ProgressFn;
+  audioKind?: AudioKind; language?: string; compositionDir?: string; image?: string; onProgress?: ProgressFn; signal?: AbortSignal;
 }) {
   const {
     projectRoot,
@@ -360,6 +361,7 @@ export async function generateMedia(args: {
     // Resolved reference image for i2v / image-edit flows. `null` when
     // the agent didn't pass --image. See resolveProjectImage below.
     imageRef,
+    signal: args.signal,
   };
 
   const credentials = await resolveProviderConfig(projectRoot, def.provider);
@@ -507,6 +509,7 @@ export async function generateMedia(args: {
     finalOut = `${stem}${suggestedExt}`;
   }
   const finalTarget = path.join(dir, finalOut);
+  if (args.signal?.aborted) throw new DOMException('Image generation cancelled', 'AbortError');
   await writeFile(finalTarget, bytes);
   const st = await stat(finalTarget);
   return {
@@ -613,6 +616,7 @@ async function renderOpenAIImage(ctx: MediaContext, credentials: ProviderConfig)
     headers,
     body: JSON.stringify(body),
     dispatcher: openAIImageDispatcher as unknown as NonNullable<RequestInit['dispatcher']>,
+    signal: ctx.signal,
   });
   const text = await resp.text();
   if (!resp.ok) {
@@ -631,7 +635,7 @@ async function renderOpenAIImage(ctx: MediaContext, credentials: ProviderConfig)
   if (entry.b64_json) {
     bytes = Buffer.from(entry.b64_json, 'base64');
   } else if (entry.url) {
-    const imgResp = await fetch(entry.url);
+    const imgResp = await fetch(entry.url, { signal: ctx.signal });
     if (!imgResp.ok) throw new Error(`openai image fetch ${imgResp.status}`);
     const arr = await imgResp.arrayBuffer();
     bytes = Buffer.from(arr);
@@ -689,7 +693,7 @@ function buildOpenAIImageUrl(baseUrl: string, isAzure: boolean): string {
   return parsed.toString();
 }
 
-function openaiSizeFor(model: string, aspect?: string): string {
+export function openaiSizeFor(model: string, aspect?: string): string {
   // gpt-image-1.5 / gpt-image-2 accept arbitrary sizes up to 4096; we
   // pick concrete ones tuned to common aspects so the API never
   // negotiates them down silently.
@@ -707,6 +711,10 @@ function openaiSizeFor(model: string, aspect?: string): string {
   }
   // dall-e-2 only supports 256/512/1024 squares.
   return '1024x1024';
+}
+
+export function openAIImageSizeTier(model: string, aspect?: string): '1K' | '2K' {
+  return openaiSizeFor(model, aspect) === '1024x1024' ? '1K' : '2K';
 }
 
 const OPENAI_TTS_VOICES = new Set([

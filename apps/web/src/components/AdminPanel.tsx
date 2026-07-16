@@ -41,6 +41,7 @@ import {
 import {
   fetchMediaProvidersFromDaemon,
   syncMediaProvidersToDaemon,
+  saveMediaPricingToDaemon,
   fetchComposioConfigFromDaemon,
   syncComposioConfigToDaemon,
 } from '../state/config';
@@ -753,6 +754,7 @@ function TransactionsSection({ t }: { t: (key: keyof Dict, vars?: Record<string,
 
 function AdminMediaSection({ t }: { t: (key: keyof Dict, vars?: Record<string, string | number>) => string }) {
   const [providers, setProviders] = useState<Record<string, MediaProviderCredentials>>({});
+  const [imagePricing, setImagePricing] = useState<{ '1K': string; '2K': string }>({ '1K': '', '2K': '' });
   const [saving, setSaving] = useState(false);
   const [saveNotice, setSaveNotice] = useState<{ kind: 'success' | 'error'; msg: string } | null>(null);
   const [visibleKeys, setVisibleKeys] = useState<ReadonlySet<string>>(new Set());
@@ -761,6 +763,8 @@ function AdminMediaSection({ t }: { t: (key: keyof Dict, vars?: Record<string, s
     fetchMediaProvidersFromDaemon({ authToken: getStoredAdminToken() }).then((result) => {
       if (result.status === 'ok') {
         setProviders(result.providers ?? {});
+        const configured = result.pricing?.['gpt-image-2']?.high ?? {};
+        setImagePricing({ '1K': configured['1K'] ? String(configured['1K']) : '', '2K': configured['2K'] ? String(configured['2K']) : '' });
       }
     }).catch(() => {});
   }, []);
@@ -792,6 +796,11 @@ function AdminMediaSection({ t }: { t: (key: keyof Dict, vars?: Record<string, s
         daemonProviders: providers,
         throwOnError: true,
       });
+      const high: Partial<Record<'1K' | '2K', number>> = {};
+      for (const tier of ['1K', '2K'] as const) {
+        if (imagePricing[tier].trim()) high[tier] = Number(imagePricing[tier]);
+      }
+      await saveMediaPricingToDaemon({ 'gpt-image-2': { high } }, getStoredAdminToken());
       setSaveNotice({ kind: 'success', msg: t('admin.saved') });
     } catch {
       setSaveNotice({ kind: 'error', msg: t('admin.saveFailed') });
@@ -836,6 +845,22 @@ function AdminMediaSection({ t }: { t: (key: keyof Dict, vars?: Record<string, s
         </div>
       )}
       <p className="admin-section-desc">{t('admin.mediaProvidersDesc')}</p>
+      <div className="admin-media-card">
+        <div className="admin-media-card-head">
+          <div>
+            <div className="admin-media-card-name">GPT Image 2 计费</div>
+            <div className="admin-media-card-hint">高质量模式 · 每次成功生成所需积分；留空将停用对应尺寸。</div>
+          </div>
+        </div>
+        <div className="admin-media-card-body">
+          {(['1K', '2K'] as const).map((tier) => (
+            <div className="field" key={tier}>
+              <label className="field-label">{tier} 积分</label>
+              <input className="field-input" type="number" min={1} step={1} value={imagePricing[tier]} onChange={(event) => setImagePricing((current) => ({ ...current, [tier]: event.target.value }))} />
+            </div>
+          ))}
+        </div>
+      </div>
       <div className="admin-media-list">
         {visibleProviders.map((provider) => {
           const entry = providers[provider.id] ?? { apiKey: '', baseUrl: '', model: '' };

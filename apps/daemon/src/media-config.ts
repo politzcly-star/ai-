@@ -44,6 +44,9 @@ import { expandHomePrefix } from './home-expansion.js';
 const PROVIDER_IDS = MEDIA_PROVIDERS.map((p) => p.id);
 type ProviderEntry = { apiKey?: string; baseUrl?: string; model?: string };
 type ProviderMap = Record<string, ProviderEntry>;
+export type MediaSizeTier = '1K' | '2K';
+export type MediaPricing = Record<string, Record<string, Partial<Record<MediaSizeTier, number>>>>;
+type StoredMediaConfig = { providers: ProviderMap; pricing: MediaPricing };
 type JsonRecord = Record<string, unknown>;
 type OAuthCredential = { apiKey: string; source: string };
 
@@ -128,24 +131,30 @@ function configFile(projectRoot: string): string {
   return path.join(dir, 'media-config.json');
 }
 
-async function readStored(projectRoot: string): Promise<ProviderMap> {
+async function readStored(projectRoot: string): Promise<StoredMediaConfig> {
   try {
     const raw = await readFile(configFile(projectRoot), 'utf8');
     const parsed = JSON.parse(raw);
     if (isRecord(parsed) && isRecord(parsed.providers)) {
-      return parsed.providers as ProviderMap;
+      return {
+        providers: parsed.providers as ProviderMap,
+        pricing: isRecord(parsed.pricing) ? parsed.pricing as MediaPricing : {},
+      };
     }
-    return {};
+    return { providers: {}, pricing: {} };
   } catch (err) {
-    if (errorCode(err) === 'ENOENT') return {};
+    if (errorCode(err) === 'ENOENT') return { providers: {}, pricing: {} };
     throw err;
   }
 }
 
-async function writeStored(projectRoot: string, providers: ProviderMap): Promise<void> {
+async function writeStored(projectRoot: string, config: StoredMediaConfig): Promise<void> {
   const file = configFile(projectRoot);
   await mkdir(path.dirname(file), { recursive: true });
-  await writeFile(file, JSON.stringify({ providers }, null, 2), 'utf8');
+  const payload = Object.keys(config.pricing).length > 0
+    ? config
+    : { providers: config.providers };
+  await writeFile(file, JSON.stringify(payload, null, 2), 'utf8');
 }
 
 function readEnvKey(providerId: string): string | null {
@@ -240,7 +249,7 @@ async function resolveOpenAIOAuthCredential(): Promise<OAuthCredential | null> {
  */
 export async function resolveProviderConfig(projectRoot: string, providerId: string): Promise<ProviderEntry> {
   const stored = await readStored(projectRoot);
-  const entry = stored[providerId] || {};
+  const entry = stored.providers[providerId] || {};
   const envKey = readEnvKey(providerId);
   const oauth =
     providerId === 'openai' && !envKey && !entry.apiKey
@@ -260,11 +269,11 @@ export async function resolveProviderConfig(projectRoot: string, providerId: str
  * frontend can show "••••" + a "configured" indicator without leaking
  * the secret back into the DOM.
  */
-export async function readMaskedConfig(projectRoot: string): Promise<{ providers: Record<string, { configured: boolean; source: string; apiKeyTail: string; baseUrl: string; model?: string }> }> {
+export async function readMaskedConfig(projectRoot: string): Promise<{ providers: Record<string, { configured: boolean; source: string; apiKeyTail: string; baseUrl: string; model?: string }>; pricing: MediaPricing }> {
   const stored = await readStored(projectRoot);
   const providers: Record<string, { configured: boolean; source: string; apiKeyTail: string; baseUrl: string; model?: string }> = {};
   for (const id of PROVIDER_IDS) {
-    const entry = stored[id] || {};
+    const entry = stored.providers[id] || {};
     const envKey = readEnvKey(id);
     const hasStoredKey = typeof entry.apiKey === 'string' && entry.apiKey.length > 0;
     const oauth =
@@ -284,7 +293,18 @@ export async function readMaskedConfig(projectRoot: string): Promise<{ providers
         : {}),
     };
   }
-  return { providers };
+  return { providers, pricing: stored.pricing };
+}
+
+export async function resolveMediaPrice(
+  projectRoot: string,
+  model: string,
+  quality: string,
+  sizeTier: MediaSizeTier,
+): Promise<number | null> {
+  const stored = await readStored(projectRoot);
+  const value = stored.pricing?.[model]?.[quality]?.[sizeTier];
+  return Number.isInteger(value) && Number(value) > 0 ? Number(value) : null;
 }
 
 /**
@@ -300,11 +320,12 @@ export async function readMaskedConfig(projectRoot: string): Promise<{ providers
  * previous session) without silently destroying the user's data.
  */
 export async function writeConfig(projectRoot: string, body: unknown) {
-  const incoming = isRecord(body) && isRecord(body.providers) ? body.providers : {};
+  const replacesProviders = isRecord(body) && isRecord(body.providers);
+  const incoming = replacesProviders ? body.providers as JsonRecord : {};
   const force = Boolean(isRecord(body) && body.force === true);
   const prior = await readStored(projectRoot);
-  const next: ProviderMap = {};
-  for (const id of PROVIDER_IDS) {
+  const next: ProviderMap = replacesProviders ? {} : { ...prior.providers };
+  if (replacesProviders) for (const id of PROVIDER_IDS) {
     const entry = incoming[id];
     if (!isRecord(entry)) continue;
     const incomingApiKey =
@@ -313,8 +334,8 @@ export async function writeConfig(projectRoot: string, body: unknown) {
         : '';
     const preserveApiKey = entry.preserveApiKey === true;
     const priorApiKey =
-      typeof prior[id]?.apiKey === 'string' && prior[id].apiKey.trim()
-        ? prior[id].apiKey.trim()
+      typeof prior.providers[id]?.apiKey === 'string' && prior.providers[id].apiKey.trim()
+        ? prior.providers[id].apiKey.trim()
         : '';
     const apiKey = incomingApiKey || (preserveApiKey ? priorApiKey : '');
     const baseUrl =
@@ -332,9 +353,9 @@ export async function writeConfig(projectRoot: string, body: unknown) {
       ...(model ? { model } : {}),
     };
   }
-  if (Object.keys(next).length === 0) {
-    const priorIds = Object.keys(prior).filter(
-      (id) => prior[id] && (prior[id].apiKey || prior[id].baseUrl),
+  if (replacesProviders && Object.keys(next).length === 0) {
+    const priorIds = Object.keys(prior.providers).filter(
+      (id) => prior.providers[id] && (prior.providers[id].apiKey || prior.providers[id].baseUrl),
     );
     if (priorIds.length > 0) {
       if (!force) {
@@ -353,6 +374,36 @@ export async function writeConfig(projectRoot: string, body: unknown) {
       }
     }
   }
-  await writeStored(projectRoot, next);
+  const incomingPricing = isRecord(body) && 'pricing' in body ? body.pricing : undefined;
+  const pricing = incomingPricing === undefined ? prior.pricing : normalizePricing(incomingPricing);
+  await writeStored(projectRoot, { providers: next, pricing });
   return readMaskedConfig(projectRoot);
+}
+
+function normalizePricing(value: unknown): MediaPricing {
+  if (!isRecord(value)) {
+    const err = new Error('media pricing must be an object') as Error & { status: number };
+    err.status = 400;
+    throw err;
+  }
+  const pricing: MediaPricing = {};
+  for (const [model, qualities] of Object.entries(value)) {
+    if (!isRecord(qualities)) continue;
+    for (const [quality, tiers] of Object.entries(qualities)) {
+      if (!isRecord(tiers)) continue;
+      for (const tier of ['1K', '2K'] as const) {
+        const points = tiers[tier];
+        if (points === undefined || points === '') continue;
+        if (!Number.isInteger(points) || Number(points) <= 0) {
+          const err = new Error(`invalid media price for ${model}/${quality}/${tier}`) as Error & { status: number };
+          err.status = 400;
+          throw err;
+        }
+        pricing[model] ??= {};
+        pricing[model][quality] ??= {};
+        pricing[model][quality][tier] = Number(points);
+      }
+    }
+  }
+  return pricing;
 }

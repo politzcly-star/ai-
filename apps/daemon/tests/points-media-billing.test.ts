@@ -9,6 +9,7 @@ import {
   consumePointsTracked,
   createUser,
   openDatabase,
+  refundPoints,
 } from '../src/db.js';
 
 describe('points-media-billing', () => {
@@ -85,5 +86,17 @@ describe('points-media-billing', () => {
     const tx = consumes[0] as { amount: number; description: string };
     expect(tx.amount).toBe(-cost);
     expect(tx.description).toBe('media task (video)');
+  });
+
+  it('refunds the same consumed transaction exactly once', () => {
+    const db = seedUserWithPoints('u3', 30);
+    const consumed = consumePointsTracked(db, 'u3', 7, 'image generation');
+    expect(consumed.ok).toBe(true);
+    if (!consumed.ok) return;
+    const first = refundPoints(db, 'u3', 7, 'media_task_failed', { refTxId: consumed.txId });
+    const second = refundPoints(db, 'u3', 7, 'media_task_failed', { refTxId: consumed.txId });
+    expect(second).toEqual(first);
+    expect(getBalance('u3')).toBe(30);
+    expect(db.prepare(`SELECT COUNT(*) AS count FROM point_transactions WHERE user_id = ? AND kind = 'refund'`).get('u3')).toEqual({ count: 1 });
   });
 });

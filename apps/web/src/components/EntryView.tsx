@@ -702,6 +702,35 @@ export function EntryView({
         <PromptTemplatePreviewModal
           summary={previewPromptTemplate}
           onClose={() => setPreviewPromptTemplate(null)}
+          onUseTemplate={(detail) => {
+            const aspect = ['1:1', '16:9', '9:16', '4:3', '3:4'].includes(detail.aspect ?? '')
+              ? detail.aspect
+              : '1:1';
+            onCreateProject({
+              name: detail.title,
+              skillId: null,
+              designSystemId: null,
+              pendingPrompt: detail.prompt,
+              metadata: {
+                kind: 'image',
+                imageModel: detail.model === 'gpt-image-2' ? detail.model : 'gpt-image-2',
+                imageAspect: aspect as NonNullable<ProjectMetadata['imageAspect']>,
+                promptTemplate: {
+                  id: detail.id,
+                  surface: detail.surface,
+                  title: detail.title,
+                  prompt: detail.prompt,
+                  summary: detail.summary,
+                  category: detail.category,
+                  tags: detail.tags,
+                  model: detail.model,
+                  aspect: detail.aspect,
+                  source: { ...detail.source },
+                },
+              },
+            });
+            setPreviewPromptTemplate(null);
+          }}
         />
       ) : null}
       <FirstRechargeGuide

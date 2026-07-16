@@ -78,7 +78,7 @@ import { loadCraftSections } from './craft.js';
 import { stageActiveSkill } from './cwd-aliases.js';
 import { buildDesktopPdfExportInput } from './pdf-export.js';
 import { captureScreenshot, closeBrowser, getOrCreateBrowser, type ImageScale } from './image-export.js';
-import { generateMedia } from './media.js';
+import { generateMedia, openAIImageSizeTier } from './media.js';
 import { searchResearch, ResearchError } from './research/index.js';
 import { renderResearchCommandContract } from './prompts/research-contract.js';
 import {
@@ -90,7 +90,7 @@ import {
   VIDEO_LENGTHS_SEC,
   VIDEO_MODELS,
 } from './media-models.js';
-import { readMaskedConfig, writeConfig } from './media-config.js';
+import { readMaskedConfig, resolveMediaPrice, writeConfig } from './media-config.js';
 import {
   deleteMediaTask,
   getMediaTask,
@@ -158,6 +158,7 @@ import {
   deleteProject as dbDeleteProject,
   deleteTemplate,
   consumePointsTracked,
+  createNotification,
   deductPoints,
   refundPoints,
   getAiConfig,
@@ -1923,6 +1924,7 @@ function sendMulterError(res, err) {
 }
 
 const mediaTasks = new Map();
+const mediaTaskAbortControllers = new Map();
 const TASK_TTL_AFTER_DONE_MS = 10 * 60 * 1000;
 const MEDIA_TERMINAL_STATUSES = new Set(['done', 'failed', 'interrupted']);
 
@@ -1935,6 +1937,7 @@ function hydrateMediaTask(row) {
     model: row.model,
     progress: Array.isArray(row.progress) ? row.progress.slice() : [],
     file: row.file ?? null,
+    metadata: row.metadata ?? null,
     error: row.error ?? null,
     startedAt: row.startedAt,
     endedAt: row.endedAt,
@@ -1960,6 +1963,7 @@ function createMediaTask(db, taskId, projectId, info = {}) {
     model: info.model,
     progress: [],
     file: null,
+    metadata: info.metadata ?? null,
     error: null,
     startedAt: Date.now(),
     endedAt: null,
@@ -1974,6 +1978,7 @@ function createMediaTask(db, taskId, projectId, info = {}) {
     model: task.model,
     progress: task.progress,
     file: task.file,
+    metadata: task.metadata,
     error: task.error,
     startedAt: task.startedAt,
     endedAt: task.endedAt,
@@ -1988,6 +1993,7 @@ function persistMediaTask(db, task) {
     model: task.model,
     progress: task.progress,
     file: task.file,
+    metadata: task.metadata,
     error: task.error,
     startedAt: task.startedAt,
     endedAt: task.endedAt,
@@ -2036,7 +2042,36 @@ function mediaTaskSnapshot(task, since = 0) {
   if (task.status === 'failed' || task.status === 'interrupted') {
     snapshot.error = task.error;
   }
+  const billing = task.metadata?.billing;
+  if (billing) snapshot.billing = { state: billing.state, points: billing.points, sizeTier: billing.sizeTier };
   return snapshot;
+}
+
+// Notifications are secondary to the billed media state transition. They
+// must never turn a completed provider call into a refunded failure merely
+// because the notification table is unavailable.
+function triggerRenderCompleteNotification(db, userId, projectName, taskId) {
+  try {
+    createNotification(db, userId, 'render_complete', '生成已完成', `${projectName} 的媒体文件已生成。`, { taskId });
+  } catch (error) {
+    console.error(`[media/notification] render_complete failed: ${String(error instanceof Error ? error.message : error).slice(0, 160)}`);
+  }
+}
+
+function triggerRenderFailedNotification(db, userId, projectName, message) {
+  try {
+    createNotification(db, userId, 'render_failed', '生成失败', `${projectName}：${String(message).slice(0, 240)}`);
+  } catch (error) {
+    console.error(`[media/notification] render_failed failed: ${String(error instanceof Error ? error.message : error).slice(0, 160)}`);
+  }
+}
+
+function triggerLowPointsNotification(db, userId, pointsBalance) {
+  try {
+    createNotification(db, userId, 'points_low', '积分余额较低', `当前剩余 ${pointsBalance} 积分。`, { pointsBalance });
+  } catch (error) {
+    console.error(`[media/notification] points_low failed: ${String(error instanceof Error ? error.message : error).slice(0, 160)}`);
+  }
 }
 
 export function createSseResponse(
@@ -2102,6 +2137,8 @@ export type DesktopPdfExporter = (input: DesktopExportPdfInput) => Promise<Deskt
 
 export interface StartServerOptions {
   desktopPdfExporter?: DesktopPdfExporter | null;
+  /** Test seam for exercising media-task lifecycle without a paid provider call. */
+  mediaGenerator?: typeof generateMedia;
   host?: string;
   port?: number;
   returnServer?: boolean;
@@ -2133,6 +2170,7 @@ export async function startServer({
   host = process.env.OD_BIND_HOST || '127.0.0.1',
   returnServer = false,
   desktopPdfExporter = null,
+  mediaGenerator = generateMedia,
 }: StartServerOptions = {}) {
   let resolvedPort = port;
   let daemonShuttingDown = false;
@@ -2284,9 +2322,20 @@ export async function startServer({
   if (reconciledStaleRuns > 0) {
     console.warn(`[critique] reconcileStaleRuns flipped ${reconciledStaleRuns} stale running row(s) to interrupted`);
   }
+  const mediaTasksBeforeReconcile = listRecentMediaTasks(db, { terminalTtlMs: TASK_TTL_AFTER_DONE_MS });
   const mediaReconcile = reconcileMediaTasksOnBoot(db, {
     terminalTtlMs: TASK_TTL_AFTER_DONE_MS,
   });
+  for (const task of mediaTasksBeforeReconcile) {
+    const billing = task.metadata?.billing;
+    if (!['queued', 'running'].includes(task.status) || billing?.state !== 'reserved' || !billing.consumeTxId || !billing.userId) continue;
+    try {
+      refundPoints(db, billing.userId, billing.points, 'media_task_interrupted', { refTxId: billing.consumeTxId, mediaTaskId: task.id });
+      updateMediaTask(db, task.id, { metadata: { ...task.metadata, billing: { ...billing, state: 'refunded' } } });
+    } catch (error) {
+      console.error(`[media/reconcile] refund failed task=${task.id.slice(0, 8)} message=${String(error instanceof Error ? error.message : error).slice(0, 160)}`);
+    }
+  }
   if (mediaReconcile.interrupted > 0 || mediaReconcile.deleted > 0) {
     console.warn(
       `[media] reconcileMediaTasksOnBoot interrupted ${mediaReconcile.interrupted} task(s), ` +
@@ -6366,10 +6415,50 @@ export async function startServer({
       const projectId = req.params.id;
       const project = getProject(db, projectId, user.userId);
       if (!project) return res.status(404).json({ error: 'project not found' });
+      const taskId = randomUUID();
+      const surface = req.body?.surface;
+      const model = req.body?.model;
+      const aspect = req.body?.aspect;
+      const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
+      const explicitImageRequest = project.metadata?.kind === 'image';
+      const requestedOutput = typeof req.body?.output === 'string' && req.body.output.trim()
+        ? req.body.output.trim()
+        : undefined;
+      // A UUID-backed default prevents a successful regeneration from
+      // overwriting an earlier image in the same project.
+      const output = requestedOutput ?? (explicitImageRequest ? `generated-image-${taskId}.png` : undefined);
+      const clientRequestId = typeof req.body?.clientRequestId === 'string' ? req.body.clientRequestId.trim() : '';
+      const allowedAspects = new Set(MEDIA_ASPECTS);
+      let sizeTier = null;
+      let cost;
+      if (explicitImageRequest) {
+        if (surface !== 'image' || model !== 'gpt-image-2') return res.status(400).json({ error: { code: 'UNSUPPORTED_IMAGE_REQUEST', message: 'Only explicit gpt-image-2 image generation is supported.' } });
+        if (!allowedAspects.has(aspect)) return res.status(400).json({ error: { code: 'INVALID_ASPECT', message: 'Unsupported image aspect.' } });
+        if (!prompt || prompt.length > 12_000) return res.status(400).json({ error: { code: 'INVALID_PROMPT', message: 'Prompt must contain 1-12000 characters.' } });
+        if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.png$/i.test(output) || sanitizeName(output) !== output) return res.status(400).json({ error: { code: 'INVALID_OUTPUT', message: 'Output must be a safe PNG filename.' } });
+        if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/.test(clientRequestId)) return res.status(400).json({ error: { code: 'INVALID_CLIENT_REQUEST_ID', message: 'A valid clientRequestId is required.' } });
+        const existingTasks = listMediaTasksByProject(db, projectId, { includeTerminal: true });
+        const sameRequest = existingTasks.find((candidate) => candidate.metadata?.clientRequestId === clientRequestId);
+        if (sameRequest) return res.status(202).json(mediaTaskSnapshot(getLiveMediaTask(db, sameRequest.id)));
+        const activeTask = existingTasks.find((candidate) => candidate.status === 'queued' || candidate.status === 'running');
+        if (activeTask) return res.status(409).json({ error: { code: 'MEDIA_TASK_ACTIVE', message: 'An image generation task is already active.' }, task: mediaTaskSnapshot(getLiveMediaTask(db, activeTask.id)) });
+        sizeTier = openAIImageSizeTier(model, aspect);
+        cost = await resolveMediaPrice(PROJECT_ROOT, model, 'high', sizeTier);
+        if (cost === null) return res.status(503).json({ error: { code: 'MEDIA_PRICE_NOT_CONFIGURED', message: 'Image generation pricing is not configured.' } });
 
-      // Billing: deduct points before starting the expensive media generation.
-      const cfg = getAiConfig(db);
-      const cost = cfg?.costPerCall ?? 1;
+        // Price resolution reads the protected media config asynchronously.
+        // Re-check immediately before task creation so two concurrent clicks
+        // cannot both pass the earlier active-task check while that read is in
+        // flight. The event loop then creates/persists one task synchronously
+        // before another request can enter the billing boundary.
+        const currentTasks = listMediaTasksByProject(db, projectId, { includeTerminal: true });
+        const currentSameRequest = currentTasks.find((candidate) => candidate.metadata?.clientRequestId === clientRequestId);
+        if (currentSameRequest) return res.status(202).json(mediaTaskSnapshot(getLiveMediaTask(db, currentSameRequest.id)));
+        const currentActiveTask = currentTasks.find((candidate) => candidate.status === 'queued' || candidate.status === 'running');
+        if (currentActiveTask) return res.status(409).json({ error: { code: 'MEDIA_TASK_ACTIVE', message: 'An image generation task is already active.' }, task: mediaTaskSnapshot(getLiveMediaTask(db, currentActiveTask.id)) });
+      } else {
+        cost = getAiConfig(db)?.costPerCall ?? 1;
+      }
       const userRow = getUserById(db, user.userId);
       if (!userRow) {
         return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'User not found' } });
@@ -6377,13 +6466,41 @@ export async function startServer({
       if (userRow.pointsBalance < cost) {
         return res.status(402).json({ error: { code: 'INSUFFICIENT_POINTS', message: '积分不足，请充值后再试' } });
       }
-      const consumed = consumePointsTracked(db, user.userId, cost, 'media task (image/video/audio)');
-
-      const taskId = randomUUID();
       const task = createMediaTask(db, taskId, projectId, {
-        surface: req.body?.surface,
-        model: req.body?.model,
+        surface,
+        model,
+        metadata: explicitImageRequest ? { clientRequestId } : null,
       });
+      let consumed;
+      try {
+        consumed = consumePointsTracked(
+          db,
+          user.userId,
+          cost,
+          explicitImageRequest ? `image generation ${model}/${sizeTier}` : 'media task (image/video/audio)',
+          explicitImageRequest ? { mediaTaskId: taskId, model, sizeTier } : undefined,
+        );
+      } catch (error) {
+        mediaTasks.delete(taskId);
+        deleteMediaTask(db, taskId);
+        throw error;
+      }
+      if (!consumed.ok) {
+        mediaTasks.delete(taskId);
+        deleteMediaTask(db, taskId);
+        return res.status(402).json({ error: { code: 'INSUFFICIENT_POINTS', message: '积分不足，请充值后再试' } });
+      }
+      if (explicitImageRequest) {
+        task.metadata.billing = { state: 'reserved', points: cost, sizeTier, consumeTxId: consumed.txId, userId: user.userId };
+        try {
+          persistMediaTask(db, task);
+        } catch (error) {
+          refundPoints(db, user.userId, cost, 'media_task_persist_failed', { refTxId: consumed.txId, mediaTaskId: taskId });
+          mediaTasks.delete(taskId);
+          deleteMediaTask(db, taskId);
+          throw error;
+        }
+      }
       console.error(
         `[task ${taskId.slice(0, 8)}] queued model=${req.body?.model} ` +
           `surface=${req.body?.surface} ` +
@@ -6392,16 +6509,25 @@ export async function startServer({
       );
 
       task.status = 'running';
-      persistMediaTask(db, task);
-      generateMedia({
+      try {
+        persistMediaTask(db, task);
+      } catch (error) {
+        refundPoints(db, user.userId, cost, 'media_task_persist_failed', { refTxId: consumed.txId, mediaTaskId: taskId });
+        mediaTasks.delete(taskId);
+        deleteMediaTask(db, taskId);
+        throw error;
+      }
+      const abortController = new AbortController();
+      mediaTaskAbortControllers.set(taskId, abortController);
+      mediaGenerator({
         projectRoot: PROJECT_ROOT,
         projectsRoot: PROJECTS_DIR,
         projectId,
-        surface: req.body?.surface,
-        model: req.body?.model,
-        prompt: req.body?.prompt,
-        output: req.body?.output,
-        aspect: req.body?.aspect,
+        surface,
+        model,
+        prompt,
+        output,
+        aspect,
         length:
           typeof req.body?.length === 'number' ? req.body.length : undefined,
         duration:
@@ -6414,10 +6540,13 @@ export async function startServer({
         compositionDir: req.body?.compositionDir,
         image: req.body?.image,
         onProgress: (line) => appendTaskProgress(db, task, line),
+        signal: abortController.signal,
       })
         .then((meta) => {
+          mediaTaskAbortControllers.delete(taskId);
           task.status = 'done';
           task.file = meta;
+          if (task.metadata?.billing) task.metadata.billing.state = 'charged';
           task.endedAt = Date.now();
           persistMediaTask(db, task);
           notifyTaskWaiters(db, task);
@@ -6434,10 +6563,12 @@ export async function startServer({
           );
         })
         .catch((err) => {
+          mediaTaskAbortControllers.delete(taskId);
           // Refund on failure.
           if (consumed.ok) {
             try {
-              refundPoints(db, user.userId, cost, 'media_task_failed', { refTxId: consumed.txId });
+              refundPoints(db, user.userId, cost, abortController.signal.aborted ? 'media_task_cancelled' : 'media_task_failed', { refTxId: consumed.txId, mediaTaskId: taskId });
+              if (task.metadata?.billing) task.metadata.billing.state = 'refunded';
             } catch (refundErr) {
               console.error(`[media/generate] refund failed: ${(refundErr as Error).message}`);
             }
@@ -6446,7 +6577,7 @@ export async function startServer({
           task.error = {
             message: String(err && err.message ? err.message : err),
             status: typeof err?.status === 'number' ? err.status : 400,
-            code: err?.code,
+            code: abortController.signal.aborted ? 'CANCELLED' : err?.code,
           };
           task.endedAt = Date.now();
           persistMediaTask(db, task);
@@ -6463,6 +6594,7 @@ export async function startServer({
         taskId,
         status: task.status,
         startedAt: task.startedAt,
+        ...(explicitImageRequest ? { billing: { state: 'reserved', points: cost, sizeTier } } : {}),
       });
     } catch (err) {
       const status = typeof err?.status === 'number' ? err.status : 400;
@@ -6513,9 +6645,12 @@ export async function startServer({
     if (!isLocalSameOrigin(req, resolvedPort)) {
       return res.status(403).json({ error: 'cross-origin request rejected' });
     }
+    const user = getAuthContext(req);
+    if (!user) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Authentication required' } });
     const taskId = req.params.id;
     const task = getLiveMediaTask(db, taskId);
     if (!task) return res.status(404).json({ error: 'task not found' });
+    if (!getProject(db, task.projectId, user.userId)) return res.status(404).json({ error: 'task not found' });
 
     const since = Number.isFinite(req.body?.since) ? Number(req.body.since) : 0;
     const requestedTimeout = Number.isFinite(req.body?.timeoutMs)
@@ -6548,6 +6683,19 @@ export async function startServer({
     res.on('close', wake);
   });
 
+  app.post('/api/media/tasks/:id/cancel', (req, res) => {
+    if (!isLocalSameOrigin(req, resolvedPort)) return res.status(403).json({ error: 'cross-origin request rejected' });
+    const user = getAuthContext(req);
+    if (!user) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Authentication required' } });
+    const task = getLiveMediaTask(db, req.params.id);
+    if (!task || !getProject(db, task.projectId, user.userId)) return res.status(404).json({ error: 'task not found' });
+    if (MEDIA_TERMINAL_STATUSES.has(task.status)) return res.json(mediaTaskSnapshot(task));
+    const controller = mediaTaskAbortControllers.get(task.id);
+    if (!controller) return res.status(409).json({ error: { code: 'MEDIA_TASK_NOT_CANCELLABLE', message: 'Task cannot be cancelled after recovery.' } });
+    controller.abort();
+    return res.status(202).json(mediaTaskSnapshot(task));
+  });
+
   app.get('/api/projects/:id/media/tasks', (req, res) => {
     if (!isLocalSameOrigin(req, resolvedPort)) {
       return res.status(403).json({ error: 'cross-origin request rejected' });
@@ -6576,6 +6724,7 @@ export async function startServer({
       progressCount: t.progress.length,
       ...(t.status === 'done' ? { file: t.file } : {}),
       ...(t.status === 'failed' || t.status === 'interrupted' ? { error: t.error } : {}),
+      ...(t.metadata?.billing ? { billing: { state: t.metadata.billing.state, points: t.metadata.billing.points, sizeTier: t.metadata.billing.sizeTier } } : {}),
     }));
     tasks.sort((a, b) => b.startedAt - a.startedAt);
     res.json({ tasks });
