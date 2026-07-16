@@ -230,7 +230,8 @@ export async function saveAdminPaymentConfig(config: Partial<{
 export interface AdminAiConfig {
   provider: 'openai' | 'anthropic' | 'azure' | 'google' | 'ollama';
   baseUrl: string;
-  apiKey: string;
+  apiKeyConfigured: boolean;
+  apiKeyTail: string;
   model: string;
   costPerCall: number;
   enabled: boolean;
@@ -240,14 +241,17 @@ export async function getAdminAiConfig(): Promise<AdminAiConfig> {
   return adminFetch<AdminAiConfig>('/api/admin/ai-config');
 }
 
-export async function saveAdminAiConfig(config: Partial<{
+export interface AdminAiConfigUpdate {
   provider: 'openai' | 'anthropic' | 'azure' | 'google' | 'ollama';
   baseUrl: string;
   apiKey: string;
+  clearApiKey: boolean;
   model: string;
   costPerCall: number;
   enabled: boolean;
-}>): Promise<{ ok: boolean }> {
+}
+
+export async function saveAdminAiConfig(config: Partial<AdminAiConfigUpdate>): Promise<{ ok: boolean }> {
   return adminFetch<{ ok: boolean }>('/api/admin/ai-config', {
     method: 'PUT',
     body: JSON.stringify(config),

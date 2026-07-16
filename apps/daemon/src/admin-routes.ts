@@ -1,5 +1,5 @@
 import express from 'express';
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import type { SqliteDb } from './db.js';
 import {
   listUsers,
@@ -18,29 +18,51 @@ import {
   upsertAiConfig,
   createAuditLog,
 } from './db.js';
-import { validateSession, AuthError, hashToken } from './auth.js';
+import { validateSession, AuthError } from './auth.js';
+import { getTokenFromRequest, type AuthContext } from './auth-routes.js';
 
-interface AdminIdentity {
+export interface AdminIdentity {
   userId: string;
   email: string;
   isAdmin: boolean;
 }
 
-export function getAdminTokenHash(req: Request): string | null {
-  const header = req.headers['authorization'] as string | undefined;
-  if (!header?.startsWith('Bearer ')) return null;
-  const token = header.slice(7).trim();
-  return hashToken(token);
+function getAdminIdentity(req: Request, db: SqliteDb): { identity: AdminIdentity | null; authenticated: boolean } {
+  const attachedUser = (req as Request & { odUser?: AuthContext }).odUser;
+  const token = attachedUser ? null : getTokenFromRequest(req);
+  const sessionUser = attachedUser ?? (token ? validateSession(token, db) : null);
+  if (!sessionUser) return { identity: null, authenticated: false };
+  const userId = 'userId' in sessionUser ? sessionUser.userId : sessionUser.id;
+  const fullUser = getUserById(db, userId);
+  if (!fullUser) return { identity: null, authenticated: false };
+  if (!fullUser.isAdmin) return { identity: null, authenticated: true };
+  return {
+    identity: { userId: fullUser.id, email: fullUser.email, isAdmin: fullUser.isAdmin },
+    authenticated: true,
+  };
 }
 
-function getAdminIdentity(req: Request, db: SqliteDb): AdminIdentity | null {
-  const hash = getAdminTokenHash(req);
-  if (!hash) return null;
-  const sessionUser = validateSession(hash, db);
-  if (!sessionUser) return null;
-  const fullUser = getUserById(db, sessionUser.id);
-  if (!fullUser || !fullUser.isAdmin) return null;
-  return { userId: fullUser.id, email: fullUser.email, isAdmin: fullUser.isAdmin };
+export function requireAdmin(db: SqliteDb): RequestHandler {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const existing = (req as Request & { odAdmin?: AdminIdentity }).odAdmin;
+    if (existing) {
+      next();
+      return;
+    }
+    const resolved = getAdminIdentity(req, db);
+    if (!resolved.identity) {
+      const status = resolved.authenticated ? 403 : 401;
+      res.status(status).json({
+        error: {
+          code: resolved.authenticated ? 'FORBIDDEN' : 'UNAUTHORIZED',
+          message: resolved.authenticated ? 'Admin access required' : 'Authentication required',
+        },
+      });
+      return;
+    }
+    (req as Request & { odAdmin: AdminIdentity }).odAdmin = resolved.identity;
+    next();
+  };
 }
 
 function getClientIp(req: Request): string | null {
@@ -84,19 +106,7 @@ export function buildAdminRouter(db: SqliteDb): ReturnType<typeof express.Router
   });
 
   // All routes below require admin auth
-  router.use((req: Request, res: Response, next) => {
-    const header = req.headers['authorization'] as string | undefined;
-    const hash = getAdminTokenHash(req);
-    const sessionUser = hash ? validateSession(hash, db) : null;
-    const fullUser = sessionUser ? getUserById(db, sessionUser.id) : null;
-    const identity = getAdminIdentity(req, db);
-    if (!identity) {
-      res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Authentication required' } });
-      return;
-    }
-    (req as Request & { odAdmin: AdminIdentity }).odAdmin = identity;
-    next();
-  });
+  router.use(requireAdmin(db));
 
   // GET /api/admin/me
   router.get('/me', (req: Request, res: Response) => {
@@ -394,7 +404,8 @@ export function buildAdminRouter(db: SqliteDb): ReturnType<typeof express.Router
       res.json({
         provider: 'openai',
         baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-        apiKey: '',
+        apiKeyConfigured: false,
+        apiKeyTail: '',
         model: 'qwen-plus',
         costPerCall: 1,
         enabled: false,
@@ -404,7 +415,8 @@ export function buildAdminRouter(db: SqliteDb): ReturnType<typeof express.Router
     res.json({
       provider: cfg.provider,
       baseUrl: cfg.baseUrl ?? 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-      apiKey: cfg.apiKey ?? '',
+      apiKeyConfigured: Boolean(cfg.apiKey),
+      apiKeyTail: cfg.apiKey?.slice(-4) ?? '',
       model: cfg.model,
       costPerCall: cfg.costPerCall,
       enabled: cfg.enabled,
@@ -415,17 +427,20 @@ export function buildAdminRouter(db: SqliteDb): ReturnType<typeof express.Router
   router.put('/ai-config', (req: Request, res: Response) => {
     const body = req.body as Record<string, unknown>;
     const validProviders = ['openai', 'anthropic', 'azure', 'google', 'ollama'];
-    const provider = typeof body.provider === 'string' && validProviders.includes(body.provider)
-      ? body.provider as 'openai' | 'anthropic' | 'azure' | 'google' | 'ollama'
-      : 'openai';
-    upsertAiConfig(db, {
-      provider,
-      baseUrl: typeof body.baseUrl === 'string' ? body.baseUrl.trim() || null : null,
-      apiKey: typeof body.apiKey === 'string' ? body.apiKey.trim() || null : null,
-      model: typeof body.model === 'string' ? body.model.trim() || 'qwen-plus' : 'qwen-plus',
-      costPerCall: typeof body.costPerCall === 'number' && body.costPerCall > 0 ? body.costPerCall : 1,
-      enabled: body.enabled === true,
-    });
+    const patch: Parameters<typeof upsertAiConfig>[1] = {};
+    if (typeof body.provider === 'string' && validProviders.includes(body.provider)) {
+      patch.provider = body.provider as 'openai' | 'anthropic' | 'azure' | 'google' | 'ollama';
+    }
+    if (typeof body.baseUrl === 'string') patch.baseUrl = body.baseUrl.trim() || null;
+    if (typeof body.model === 'string') patch.model = body.model.trim() || 'qwen-plus';
+    if (typeof body.costPerCall === 'number' && body.costPerCall > 0) patch.costPerCall = body.costPerCall;
+    if (typeof body.enabled === 'boolean') patch.enabled = body.enabled;
+    if (body.clearApiKey === true) {
+      patch.apiKey = null;
+    } else if (typeof body.apiKey === 'string' && body.apiKey.trim()) {
+      patch.apiKey = body.apiKey.trim();
+    }
+    upsertAiConfig(db, patch);
     res.json({ ok: true });
   });
 

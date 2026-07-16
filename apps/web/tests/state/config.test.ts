@@ -276,6 +276,21 @@ describe('syncMediaProvidersToDaemon', () => {
       syncMediaProvidersToDaemon({}, { force: true, throwOnError: true }),
     ).rejects.toThrow('Media config save failed');
   });
+
+  it('uses the explicit admin bearer for a global media config write', async () => {
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await syncMediaProvidersToDaemon(
+      { openai: { apiKey: 'pending-key', baseUrl: 'https://provider.example/v1' } },
+      { authToken: 'admin-test-token', throwOnError: true },
+    );
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/media/config', expect.objectContaining({
+      method: 'PUT',
+      headers: expect.objectContaining({ Authorization: 'Bearer admin-test-token' }),
+    }));
+  });
 });
 
 describe('mergeDaemonConfig', () => {
@@ -626,6 +641,19 @@ describe('fetchMediaProvidersFromDaemon', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(fetchMediaProvidersFromDaemon()).resolves.toEqual({ status: 'error' });
+  });
+
+  it('uses the explicit admin bearer for a global media config read', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ providers: {} }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(fetchMediaProvidersFromDaemon({ authToken: 'admin-test-token' })).resolves.toEqual({
+      status: 'ok',
+      providers: {},
+    });
+    expect(fetchMock).toHaveBeenCalledWith('/api/media/config', {
+      headers: { Authorization: 'Bearer admin-test-token' },
+    });
   });
 });
 

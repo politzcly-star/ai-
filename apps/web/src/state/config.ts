@@ -568,9 +568,11 @@ export async function fetchComposioConfigFromDaemon(): Promise<AppConfig['compos
   }
 }
 
-export async function fetchMediaProvidersFromDaemon(): Promise<DaemonMediaProvidersFetchResult> {
+export async function fetchMediaProvidersFromDaemon(options?: { authToken?: string | null }): Promise<DaemonMediaProvidersFetchResult> {
   try {
-    const response = await fetch('/api/media/config');
+    const response = await fetch('/api/media/config', {
+      headers: options?.authToken ? { Authorization: `Bearer ${options.authToken}` } : undefined,
+    });
     if (!response.ok) return { status: 'error' };
     const payload = await response.json() as PublicMediaProviderConfigResponse;
     const rawProviders = payload.providers ?? {};
@@ -739,6 +741,7 @@ export async function syncMediaProvidersToDaemon(
     force?: boolean;
     daemonProviders?: Record<string, MediaProviderCredentials> | null;
     throwOnError?: boolean;
+    authToken?: string | null;
   },
 ): Promise<void> {
   if (!providers) return;
@@ -750,7 +753,10 @@ export async function syncMediaProvidersToDaemon(
     );
     const response = await fetch('/api/media/config', {
       method: 'PUT',
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        ...(options?.authToken ? { Authorization: `Bearer ${options.authToken}` } : {}),
+      },
       body: JSON.stringify(payload),
     });
     if (!response.ok) throw new Error(`Failed to sync media config (${response.status})`);

@@ -2,40 +2,13 @@ import express from 'express';
 import type { Request, Response } from 'express';
 import type { SqliteDb } from './db.js';
 import { listAuditLogs, getAuditLogStats } from './db.js';
-
-interface AdminIdentity {
-  userId: string;
-  email: string;
-  isAdmin: boolean;
-}
-
-function getAdminIdentity(req: Request, db: SqliteDb): AdminIdentity | null {
-  const header = req.headers['authorization'] as string | undefined;
-  if (!header?.startsWith('Bearer ')) return null;
-  const token = header.slice(7).trim();
-  const { validateSession, hashToken } = require('./auth.js');
-  const hash = hashToken(token);
-  const sessionUser = validateSession(hash, db);
-  if (!sessionUser) return null;
-  const { getUserById } = require('./db.js');
-  const fullUser = getUserById(db, sessionUser.id);
-  if (!fullUser || !fullUser.isAdmin) return null;
-  return { userId: fullUser.id, email: fullUser.email, isAdmin: fullUser.isAdmin };
-}
+import { requireAdmin } from './admin-routes.js';
 
 export function buildAuditRouter(db: SqliteDb): ReturnType<typeof express.Router> {
   const router = express.Router();
 
   // All routes require admin auth
-  router.use((req: Request, res: Response, next) => {
-    const identity = getAdminIdentity(req, db);
-    if (!identity) {
-      res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Authentication required' } });
-      return;
-    }
-    (req as Request & { odAdmin: AdminIdentity }).odAdmin = identity;
-    next();
-  });
+  router.use(requireAdmin(db));
 
   // GET /api/admin/audit-logs
   router.get('/audit-logs', (req: Request, res: Response) => {

@@ -18,6 +18,7 @@ import {
   getAdminRechargeOrders,
   getAdminAiConfig,
   saveAdminAiConfig,
+  getStoredAdminToken,
   getAdminAuditLogs,
   getAdminAuditLogStats,
   type AdminUser,
@@ -25,6 +26,7 @@ import {
   type AdminStats,
   type AdminPaymentConfig,
   type AdminAiConfig,
+  type AdminAiConfigUpdate,
   type AdminCardKey,
   type AdminRechargeOrder,
   type AdminAuditLog,
@@ -756,7 +758,7 @@ function AdminMediaSection({ t }: { t: (key: keyof Dict, vars?: Record<string, s
   const [visibleKeys, setVisibleKeys] = useState<ReadonlySet<string>>(new Set());
 
   useEffect(() => {
-    fetchMediaProvidersFromDaemon().then((result) => {
+    fetchMediaProvidersFromDaemon({ authToken: getStoredAdminToken() }).then((result) => {
       if (result.status === 'ok') {
         setProviders(result.providers ?? {});
       }
@@ -785,7 +787,11 @@ function AdminMediaSection({ t }: { t: (key: keyof Dict, vars?: Record<string, s
     setSaving(true);
     setSaveNotice(null);
     try {
-      await syncMediaProvidersToDaemon(providers);
+      await syncMediaProvidersToDaemon(providers, {
+        authToken: getStoredAdminToken(),
+        daemonProviders: providers,
+        throwOnError: true,
+      });
       setSaveNotice({ kind: 'success', msg: t('admin.saved') });
     } catch {
       setSaveNotice({ kind: 'error', msg: t('admin.saveFailed') });
@@ -982,10 +988,12 @@ function AdminConnectorsSection({ t }: { t: (key: keyof Dict, vars?: Record<stri
 // ---------- AI Config (Global BYOK) ----------
 
 function AiConfigSection({ t }: { t: (key: keyof Dict, vars?: Record<string, string | number>) => string }) {
-  const [form, setForm] = useState<AdminAiConfig>({
+  const [form, setForm] = useState<AdminAiConfig & { apiKey: string }>({
     provider: 'openai',
     baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
     apiKey: '',
+    apiKeyConfigured: false,
+    apiKeyTail: '',
     model: 'qwen-plus',
     costPerCall: 1,
     enabled: false,
@@ -1000,6 +1008,8 @@ function AiConfigSection({ t }: { t: (key: keyof Dict, vars?: Record<string, str
         provider: cfg.provider,
         baseUrl: cfg.baseUrl,
         apiKey: '',
+        apiKeyConfigured: cfg.apiKeyConfigured,
+        apiKeyTail: cfg.apiKeyTail,
         model: cfg.model,
         costPerCall: cfg.costPerCall,
         enabled: cfg.enabled,
@@ -1007,14 +1017,14 @@ function AiConfigSection({ t }: { t: (key: keyof Dict, vars?: Record<string, str
     }).catch(() => {});
   }, []);
 
-  const update = (patch: Partial<AdminAiConfig>) => setForm((f) => ({ ...f, ...patch }));
+  const update = (patch: Partial<AdminAiConfig & { apiKey: string }>) => setForm((f) => ({ ...f, ...patch }));
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     setNotice(null);
     try {
-      const payload: Partial<AdminAiConfig> = {
+      const payload: Partial<AdminAiConfigUpdate> = {
         provider: form.provider,
         baseUrl: form.baseUrl,
         model: form.model,
@@ -1023,9 +1033,31 @@ function AiConfigSection({ t }: { t: (key: keyof Dict, vars?: Record<string, str
       };
       if (form.apiKey.trim()) payload.apiKey = form.apiKey;
       await saveAdminAiConfig(payload);
+      if (form.apiKey.trim()) {
+        setForm((current) => ({
+          ...current,
+          apiKey: '',
+          apiKeyConfigured: true,
+          apiKeyTail: form.apiKey.trim().slice(-4),
+        }));
+      }
       setNotice({ kind: 'success', msg: 'AI 配置已保存' });
     } catch (err) {
       setNotice({ kind: 'error', msg: (err as Error).message || '保存失败' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const clearApiKey = async () => {
+    setSaving(true);
+    setNotice(null);
+    try {
+      await saveAdminAiConfig({ clearApiKey: true });
+      setForm((current) => ({ ...current, apiKey: '', apiKeyConfigured: false, apiKeyTail: '' }));
+      setNotice({ kind: 'success', msg: 'API Key 已清除' });
+    } catch (err) {
+      setNotice({ kind: 'error', msg: (err as Error).message || '清除失败' });
     } finally {
       setSaving(false);
     }
@@ -1072,7 +1104,15 @@ function AiConfigSection({ t }: { t: (key: keyof Dict, vars?: Record<string, str
             <button type="button" onClick={() => setShowKey((s) => !s)}>
               {showKey ? '隐藏' : '显示'}
             </button>
+            {form.apiKeyConfigured && (
+              <button type="button" onClick={clearApiKey} disabled={saving}>
+                清除
+              </button>
+            )}
           </div>
+          {form.apiKeyConfigured && (
+            <span className="field-hint">已配置{form.apiKeyTail ? `（尾号 ${form.apiKeyTail}）` : ''}</span>
+          )}
         </label>
         <label>
           <span>模型名称</span>

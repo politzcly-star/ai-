@@ -223,7 +223,7 @@ import { registerConnectorRoutes } from './connectors/routes.js';
 import { buildAuthRouter, buildPointsRouter, getAuthContext, getTokenFromRequest } from './auth-routes.js';
 import { shareRouter } from './share-routes.js';
 import { buildUsageRouter } from './usage-routes.js';
-import { buildAdminRouter } from './admin-routes.js';
+import { buildAdminRouter, requireAdmin } from './admin-routes.js';
 import { buildAuditRouter } from './audit-routes.js';
 import { buildUserRouter } from './user-routes.js';
 import { buildUserPetRouter } from './user-pet-routes.js';
@@ -5871,7 +5871,7 @@ export async function startServer({
     });
   });
 
-  app.get('/api/media/config', async (_req, res) => {
+  app.get('/api/media/config', requireAdmin(db), async (_req, res) => {
     try {
       const cfg = await readMaskedConfig(PROJECT_ROOT);
       res.json(cfg);
@@ -5882,7 +5882,7 @@ export async function startServer({
     }
   });
 
-  app.put('/api/media/config', async (req, res) => {
+  app.put('/api/media/config', requireAdmin(db), async (req, res) => {
     try {
       const cfg = await writeConfig(PROJECT_ROOT, req.body);
       res.json(cfg);
