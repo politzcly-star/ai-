@@ -1,7 +1,7 @@
 # DESIGN-PPT Content Planner Production M7 Gate Report
 
 Task: `PPT-M7-CONTENT-PLANNER-PRODUCTION-20260715`
-Status: **IN PROGRESS**
+Status: **COMPLETE / DEPLOYED**
 
 ## Baseline and authorization
 
@@ -65,11 +65,21 @@ Luna production-preservation re-review: **ENGINEERING GO / DEPLOYMENT GO** for D
 ## Commit and deployment
 
 - Local source commit: `ee84d56a7bb1f95813b94d9e390abfd6970a8d49` (`feat(ppt): harden production content planning`).
+- Production-preservation merge commit: `c64eb04` (`fix(release): preserve production auth and web updates`).
 - Docker Desktop production image build: PASS. Local release tag `taolong-ai:ppt-m7-ee84d56`; manifest digest `sha256:673ada11be7ab2a45d0f970ed27b69dca596b529f12950a0e84e02451f5c0893`.
 - Database-free container smoke: PASS. The temporary container used a read-only root filesystem, no persistent mounts, and a Web-only command override. `/` and `/showcase` returned HTTP 200; the image contains `ppt-content-m7@1`. The temporary container was removed.
 - Production-host staging: PASS. The verified image archive (`SHA-256 2205b078aacfe60dea957ec7338eafea7850470857d417adf2bf8f7773bef936`) was loaded on `jinsha-prod` and tagged `vanjayak/taolong:ppt-m7-ee84d56` (`sha256:49a13733942476bd8289558f954fdfbf215fcf7ddf8505acb7bf3e305e0c4ec4`).
 - Rollback tag: `vanjayak/taolong:pre-m7-ee84d56-20260716` points to the current production image `sha256:41d93a668d839c28acc05cf70c7180e2af80a7893761d4b225ad39e2a79390af`.
 - Initial production activation was not performed because the frozen boundary excluded startup migration behavior. Human then explicitly authorized the normal Docker Desktop production activation path while requiring preservation of the latest production website/static/Hover changes. Final merged-image activation evidence is recorded below after the container switch.
+
+### Final merged image and activation
+
+- Final Docker Desktop tag: `taolong-ai:ppt-m7-c64eb04-prodmerge-r1`; local manifest digest `sha256:7443df5722705853443341f7d697e4df0a16e76e6511567b21f9549bf0716608`.
+- Database-isolated container smoke: PASS. A throwaway Docker volume completed a fresh startup/migration and a second startup over the same data; health/home/showcase returned `200`, unauthenticated resend returned `401`, and the image contained `ppt-content-m7@1`, `clean-geometric`, and `executive-editorial`. The container and volume were removed.
+- Production archive SHA-256: `59cec2c454e68ba45081cd8cb5ee596fc2afaf9ede52c307829af843589aec23`; server verification PASS before `docker load`. Production tag `vanjayak/taolong:ppt-m7-c64eb04-prodmerge-r1` resolves to image config `sha256:2384c171a0962b49b6d715b2d1d362169c64dd59a84bd355f475593fd4a96ee4`.
+- Activation: PASS. Only the Compose `image:` reference changed, from `vanjayak/taolong:incident-fix-20260714-r1` to `vanjayak/taolong:ppt-m7-c64eb04-prodmerge-r1`; the existing environment, volumes, ports, healthcheck, and other production configuration were preserved. The switch included an automatic restore/recreate path and retained rollback tag `vanjayak/taolong:pre-m7-ee84d56-20260716`.
+- Active container: `running`, `healthy`, restart count `0`, started `2026-07-16T06:35:10.768169599Z`. Internal health/home returned `200`; unauthenticated resend and PPT design-run guards returned `401`, proving route presence without email delivery, point consumption, provider use, or authenticated mutation.
+- Public smoke: `https://ai.taolong.com/api/health`, `/`, `/showcase`, and `/projects/` all returned `200`. Running-image M7 contract and both visual-system markers were verified.
 
 ## Residual risk
 
@@ -77,5 +87,5 @@ Luna production-preservation re-review: **ENGINEERING GO / DEPLOYMENT GO** for D
 - The deterministic fallbacks prove two production topics, not all possible topics or languages. Unknown topics still depend on provider quality plus the fail-closed content contract.
 - PowerPoint rendering is proven on this Windows/Office installation; other Office/font environments may vary.
 - Full repository-wide web typecheck remains outside this focused M7 gate; the touched selection path is covered by focused tests and a successful optimized build.
-- The release image is staged on the confirmed production host but is not the active runtime. Production health and PPT-route smoke against the new image remain pending activation.
-- A production PPT-route smoke would require authenticated state and may consume points/provider capacity; it was not run without separate authorization.
+- Authenticated production PPT generation was intentionally not run because it could consume points/provider capacity. The unauthenticated production design-run guard returned `401`, and the full offline route suite plus image marker checks cover the non-billable deployment seam.
+- The resend endpoint rotates the stored verification token before SMTP delivery; a delivery failure can invalidate the previous link until the user retries resend. This is retained as a P2 operational risk from the already-running production increment.
