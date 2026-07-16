@@ -155,6 +155,8 @@ export interface MediaProviderCredentials {
   model?: string;
   apiKeyConfigured?: boolean;
   apiKeyTail?: string;
+  /** Client-side explicit delete intent; never contains secret material. */
+  clearApiKey?: boolean;
 }
 
 export interface ApiProtocolConfig {

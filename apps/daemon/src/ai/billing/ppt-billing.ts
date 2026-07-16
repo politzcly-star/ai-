@@ -1,6 +1,7 @@
 import {
   consumePointsTracked as dbConsumePointsTracked,
   getUserById as dbGetUserById,
+  refundPoints as dbRefundPoints,
   type AiConfig,
   type DbUser,
   type SqliteDb,
@@ -32,12 +33,14 @@ export interface PptBillingMetadata {
 export interface PptBillingPort {
   preflight: (userId: string, cfg: Pick<AiConfig, 'costPerCall'> | null | undefined) => PptBillingPreflightResult;
   consumeAfterArtifacts: (userId: string, cost: number, metadata: PptBillingMetadata) => PptBillingConsumeResult;
+  refundConsumed: (userId: string, cost: number, consumed: Extract<ConsumedPoints, { ok: true }>, metadata: PptBillingMetadata) => void;
 }
 
 interface PptBillingDeps {
   db: SqliteDb;
   getUserById?: (db: SqliteDb, userId: string) => Pick<DbUser, 'pointsBalance'> | null;
   consumePointsTracked?: (db: SqliteDb, userId: string, amount: number, description: string, metadata?: Record<string, unknown>) => ConsumedPoints;
+  refundPoints?: (db: SqliteDb, userId: string, amount: number, reason: string, metadata?: Record<string, unknown>) => { txId: string; balance: number };
 }
 
 export function resolvePptAgentCost(cfg: Pick<AiConfig, 'costPerCall'> | null | undefined): number {
@@ -45,7 +48,7 @@ export function resolvePptAgentCost(cfg: Pick<AiConfig, 'costPerCall'> | null | 
 }
 
 export function createPptBillingPort(deps: PptBillingDeps): PptBillingPort {
-  const { db, getUserById = dbGetUserById, consumePointsTracked = dbConsumePointsTracked } = deps;
+  const { db, getUserById = dbGetUserById, consumePointsTracked = dbConsumePointsTracked, refundPoints = dbRefundPoints } = deps;
   return {
     preflight(userId, cfg) {
       const cost = resolvePptAgentCost(cfg);
@@ -61,6 +64,16 @@ export function createPptBillingPort(deps: PptBillingDeps): PptBillingPort {
         previewFile: metadata.previewFile, slideCount: metadata.slideCount, language: metadata.language,
       });
       return consumed.ok ? { ok: true, consumed } : insufficientPointsResult();
+    },
+    refundConsumed(userId, cost, consumed, metadata) {
+      if (cost <= 0) return;
+      refundPoints(db, userId, cost, 'ppt_design_run_deadline', {
+        refTxId: consumed.txId,
+        surface: 'ppt-design-run',
+        projectId: metadata.projectId,
+        pptxFile: metadata.pptxFile,
+        previewFile: metadata.previewFile,
+      });
     },
   };
 }

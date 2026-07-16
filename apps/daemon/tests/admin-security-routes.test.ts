@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { hashPassword, hashToken } from '../src/auth.js';
 import {
@@ -42,6 +42,7 @@ describe('admin authority and global provider config safety', () => {
       server = null;
     }
     closeDatabase();
+    vi.unstubAllEnvs();
     const dataDir = process.env.OD_DATA_DIR;
     if (dataDir) await rm(path.join(dataDir, 'media-config.json'), { force: true });
   });
@@ -151,12 +152,17 @@ describe('admin authority and global provider config safety', () => {
   });
 
   it('keeps masked media reads compatible and restricts global media writes to admins', async () => {
+    vi.stubEnv('OD_BFL_API_KEY', '');
+    vi.stubEnv('BFL_API_KEY', '');
     const admin = await seedUser(true);
     const user = await seedUser(false);
     const adminToken = await login('/api/admin/login', admin);
     const userToken = await login('/api/auth/login', user);
     await writeConfig(process.cwd(), {
-      providers: { openai: { apiKey: 'stored-media-key-4321', baseUrl: 'https://before.example.test/v1' } },
+      providers: {
+        openai: { apiKey: 'stored-media-key-4321', baseUrl: 'https://before.example.test/v1' },
+        bfl: { apiKey: 'stored-bfl-key-9876', baseUrl: 'https://bfl.before.example.test/v1' },
+      },
     });
 
     const deniedRead = await fetch(`${baseUrl}/api/media/config`);
@@ -185,5 +191,35 @@ describe('admin authority and global provider config safety', () => {
     expect(allowed.status).toBe(200);
     expect(JSON.stringify(allowedBody)).not.toContain('replacement-media-key');
     await expect(resolveProviderConfig(process.cwd(), 'openai')).resolves.toMatchObject({ apiKey: 'replacement-media-key' });
+
+    const nonSecretUpdate = await fetch(`${baseUrl}/api/media/config`, {
+      method: 'PUT',
+      headers: { ...bearer(adminToken), 'content-type': 'application/json' },
+      body: JSON.stringify({ providers: { openai: { baseUrl: 'https://non-secret-update.example.test/v1' } } }),
+    });
+    expect(nonSecretUpdate.status).toBe(200);
+    await expect(resolveProviderConfig(process.cwd(), 'openai')).resolves.toMatchObject({
+      apiKey: 'replacement-media-key',
+      baseUrl: 'https://non-secret-update.example.test/v1',
+    });
+
+    const cleared = await fetch(`${baseUrl}/api/media/config`, {
+      method: 'PUT',
+      headers: { ...bearer(adminToken), 'content-type': 'application/json' },
+      body: JSON.stringify({
+        providers: {
+          openai: { clearApiKey: true, baseUrl: '', model: '' },
+          bfl: { clearApiKey: true, baseUrl: '', model: '' },
+        },
+      }),
+    });
+    const clearedBody = await cleared.json() as { providers: { openai: Record<string, unknown>; bfl: Record<string, unknown> } };
+    expect(cleared.status).toBe(200);
+    // OpenAI may still report an effective OAuth fallback on a developer
+    // machine, but the stored secret is gone (no tail). BFL has no OAuth
+    // fallback and therefore pins the full masked clear contract.
+    expect(clearedBody.providers.openai).toMatchObject({ apiKeyTail: '', baseUrl: '' });
+    expect(clearedBody.providers.bfl).toMatchObject({ configured: false, apiKeyTail: '', baseUrl: '' });
+    await expect(resolveProviderConfig(process.cwd(), 'bfl')).resolves.toMatchObject({ apiKey: '', baseUrl: '' });
   });
 });

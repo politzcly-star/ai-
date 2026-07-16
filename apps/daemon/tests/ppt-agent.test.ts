@@ -1,5 +1,5 @@
 import JSZip from 'jszip';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   createPptAgentDelivery,
@@ -172,6 +172,30 @@ describe('ppt-agent', () => {
       .map(item => item.text);
     expect(rowCopy).toEqual(comparisonFacts);
     expect(new Set(rowCopy).size).toBe(6);
+  });
+
+  it('fails closed when the total deadline expires after planner return and before local rendering', async () => {
+    const controller = new AbortController();
+    const planned = productionReadyPlannerSpec();
+    let now = 10;
+    const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => now);
+
+    try {
+      await expect(createPptAgentDelivery({
+        prompt: 'Create a ten-slide annual review PPT.',
+        projectName: 'Taolong AI',
+        visualSystemId: 'clean-geometric',
+        signal: controller.signal,
+        deadlineAt: 100,
+        planner: async () => {
+          now = 100;
+          return JSON.stringify(planned);
+        },
+      })).rejects.toMatchObject({ status: 504 });
+      expect(controller.signal.aborted).toBe(false);
+    } finally {
+      nowSpy.mockRestore();
+    }
   });
 
   it('honors explicit PPT language over input language', () => {

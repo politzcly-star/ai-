@@ -3499,14 +3499,19 @@ function MediaProvidersSection({
       model?: string;
       apiKeyConfigured?: boolean;
       apiKeyTail?: string;
+      clearApiKey?: boolean;
     },
   ) => {
     onChange();
     setCfg((curr) => {
       const prev = curr.mediaProviders?.[provider.id] ?? { apiKey: '', baseUrl: '', model: '' };
-      const next = { ...prev, ...patch };
+      const next = {
+        ...prev,
+        ...patch,
+        ...(typeof patch.apiKey === 'string' && patch.apiKey.trim() ? { clearApiKey: false } : {}),
+      };
       const map = { ...(curr.mediaProviders ?? {}) };
-      if (isStoredMediaProviderEntryEmpty(next)) {
+      if (isStoredMediaProviderEntryEmpty(next) && next.clearApiKey !== true) {
         delete map[provider.id];
       } else {
         map[provider.id] = next;
@@ -3669,6 +3674,7 @@ function MediaProvidersSection({
                       model: '',
                       apiKeyConfigured: false,
                       apiKeyTail: '',
+                      clearApiKey: true,
                     });
                   }}
                 >

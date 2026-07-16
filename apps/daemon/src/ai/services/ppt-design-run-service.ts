@@ -58,6 +58,7 @@ export interface PptDesignRunService {
     onStage?: (stage: PptGenerationStage) => void;
     audit?: (event: PptDesignRunAuditDraft) => void;
     signal?: AbortSignal;
+    deadlineAt?: number;
   }): Promise<PptGenerationResult>;
 }
 
@@ -102,12 +103,21 @@ export function createPptDesignRunService(deps: {
       let savedPreviewName: string | null = null;
       let createdRevision: { artifactId: string; revisionId: string } | null = null;
       const cancelled = () => input.isCancelled?.() === true || input.signal?.reason === 'CANCELLED';
+      const deadlineExpired = () => input.deadlineAt !== undefined && Date.now() >= input.deadlineAt;
+      const throwIfDeadlineExpired = () => {
+        if (deadlineExpired()) {
+          throw new PptDesignRunError('PROVIDER_TIMEOUT');
+        }
+        if (input.signal?.aborted && !cancelled()) throw classifyFailure(input.signal.reason, input.signal);
+      };
       const stage = (value: PptGenerationStage) => input.onStage?.(value);
       const audit = (event: PptDesignRunAuditDraft) => input.audit?.(event);
 
       if (cancelled()) return { status: 'cancelled' };
+      throwIfDeadlineExpired();
       stage('brief_analyzed');
       if (cancelled()) return { status: 'cancelled' };
+      throwIfDeadlineExpired();
 
       try {
         audit({
@@ -123,7 +133,7 @@ export function createPptDesignRunService(deps: {
         const modelStartedAt = Date.now();
         let delivery: Awaited<ReturnType<PptWorkflowRunner['run']>>;
         try {
-          delivery = await workflow.run({ prompt: input.prompt, projectName: input.projectName, planner: input.preflight.planner, visualSystemId: input.visualSystemId, signal: input.signal });
+          delivery = await workflow.run({ prompt: input.prompt, projectName: input.projectName, planner: input.preflight.planner, visualSystemId: input.visualSystemId, signal: input.signal, deadlineAt: input.deadlineAt });
           audit({
             category: 'model_call',
             eventName: 'model_call.ppt_planner',
@@ -163,6 +173,7 @@ export function createPptDesignRunService(deps: {
           throw classifyFailure(error, input.signal);
         }
         if (cancelled()) return { status: 'cancelled' };
+        throwIfDeadlineExpired();
         stage('outline_planned');
         stage('slides_planned');
         stage('rendered');
@@ -183,7 +194,10 @@ export function createPptDesignRunService(deps: {
           decision: 'accepted',
           metadata: { slideCount },
         });
-        if (cancelled() || input.beginPersistence?.() === false) return { status: 'cancelled' };
+        if (cancelled()) return { status: 'cancelled' };
+        throwIfDeadlineExpired();
+        if (input.beginPersistence?.() === false) return { status: 'cancelled' };
+        throwIfDeadlineExpired();
 
         audit({
           category: 'tool_permission',
@@ -194,10 +208,12 @@ export function createPptDesignRunService(deps: {
         const { pptxFile, previewFile } = await artifacts.writeDeck({ projectId: input.projectId, metadata: input.metadata, delivery });
         savedPptxName = pptxFile.name;
         savedPreviewName = previewFile.name;
+        throwIfDeadlineExpired();
         const artifactId = revisions.createArtifactId();
         const snapshot = createPptRevisionSnapshot({ artifactId, pptxFile: pptxFile.name, previewFile: previewFile.name, spec: delivery.spec });
         const revision = revisions.create({ projectId: input.projectId, artifactId, userId: input.userId, snapshot });
         createdRevision = { artifactId, revisionId: revision.id };
+        throwIfDeadlineExpired();
         audit({
           category: 'artifact',
           eventName: 'artifact.persisted',
@@ -211,10 +227,12 @@ export function createPptDesignRunService(deps: {
           metadata: { adapter: 'ppt_billing', pointsCost: input.preflight.cost },
           costPoints: input.preflight.cost,
         });
-        const billingConsumed = billing.consumeAfterArtifacts(input.userId, input.preflight.cost, {
+        throwIfDeadlineExpired();
+        const billingMetadata = {
           projectId: input.projectId, pptxFile: pptxFile.name, previewFile: previewFile.name,
           slideCount: delivery.checks.slideCount, language: delivery.spec.language,
-        });
+        };
+        const billingConsumed = billing.consumeAfterArtifacts(input.userId, input.preflight.cost, billingMetadata);
         if (billingConsumed.ok === false) {
           audit({
             category: 'billing',
@@ -225,6 +243,12 @@ export function createPptDesignRunService(deps: {
           });
           await cleanup();
           return { status: 'billing_failed', httpStatus: billingConsumed.status, body: billingConsumed.body };
+        }
+        if (deadlineExpired()) {
+          if (billingConsumed.consumed?.ok) {
+            billing.refundConsumed(input.userId, input.preflight.cost, billingConsumed.consumed, billingMetadata);
+          }
+          throw new PptDesignRunError('PROVIDER_TIMEOUT');
         }
         audit({
           category: 'billing',

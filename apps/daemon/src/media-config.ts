@@ -308,10 +308,9 @@ export async function resolveMediaPrice(
 }
 
 /**
- * Write the supplied {providerId: {apiKey, baseUrl}} map. Empty
- * apiKey deletes the entry. Unknown provider IDs are ignored. We
- * deliberately replace the whole map rather than merging so the
- * UI's "clear key" affordance just sends an empty string.
+ * Write the supplied provider patch. Omitting apiKey (or sending a blank
+ * value) preserves the stored secret. Deletion requires clearApiKey=true;
+ * preserveApiKey remains accepted for older clients.
  *
  * Safety: if the incoming payload is empty but the on-disk config
  * currently has providers, we log a WARN to stderr. This catches
@@ -324,7 +323,8 @@ export async function writeConfig(projectRoot: string, body: unknown) {
   const incoming = replacesProviders ? body.providers as JsonRecord : {};
   const force = Boolean(isRecord(body) && body.force === true);
   const prior = await readStored(projectRoot);
-  const next: ProviderMap = replacesProviders ? {} : { ...prior.providers };
+  const next: ProviderMap = { ...prior.providers };
+  let hasExplicitClear = false;
   if (replacesProviders) for (const id of PROVIDER_IDS) {
     const entry = incoming[id];
     if (!isRecord(entry)) continue;
@@ -332,28 +332,31 @@ export async function writeConfig(projectRoot: string, body: unknown) {
       typeof entry.apiKey === 'string' && entry.apiKey.trim()
         ? entry.apiKey.trim()
         : '';
-    const preserveApiKey = entry.preserveApiKey === true;
+    const clearApiKey = entry.clearApiKey === true;
+    hasExplicitClear ||= clearApiKey;
+    const priorEntry = prior.providers[id] ?? {};
     const priorApiKey =
       typeof prior.providers[id]?.apiKey === 'string' && prior.providers[id].apiKey.trim()
         ? prior.providers[id].apiKey.trim()
         : '';
-    const apiKey = incomingApiKey || (preserveApiKey ? priorApiKey : '');
-    const baseUrl =
-      typeof entry.baseUrl === 'string' && entry.baseUrl.trim()
-        ? entry.baseUrl.trim()
-        : '';
-    const model =
-      typeof entry.model === 'string' && entry.model.trim()
-        ? entry.model.trim()
-        : '';
-    if (!apiKey && !baseUrl && !model) continue;
+    const apiKey = clearApiKey ? '' : (incomingApiKey || priorApiKey);
+    const baseUrl = 'baseUrl' in entry
+      ? (typeof entry.baseUrl === 'string' ? entry.baseUrl.trim() : '')
+      : (priorEntry.baseUrl?.trim() ?? '');
+    const model = 'model' in entry
+      ? (typeof entry.model === 'string' ? entry.model.trim() : '')
+      : (priorEntry.model?.trim() ?? '');
+    if (!apiKey && !baseUrl && !model) {
+      if (clearApiKey) delete next[id];
+      continue;
+    }
     next[id] = {
       apiKey,
       baseUrl,
       ...(model ? { model } : {}),
     };
   }
-  if (replacesProviders && Object.keys(next).length === 0) {
+  if (replacesProviders && Object.keys(next).length === 0 && !hasExplicitClear) {
     const priorIds = Object.keys(prior.providers).filter(
       (id) => prior.providers[id] && (prior.providers[id].apiKey || prior.providers[id].baseUrl),
     );

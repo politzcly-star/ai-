@@ -470,6 +470,7 @@ export type DaemonMediaProvidersFetchResult =
 interface MediaProviderDaemonWriteEntry {
   apiKey?: string;
   preserveApiKey?: boolean;
+  clearApiKey?: boolean;
   baseUrl?: string;
   model?: string;
 }
@@ -533,6 +534,10 @@ export function buildMediaProvidersForDaemonSave(
   const providers: Record<string, MediaProviderDaemonWriteEntry> = {};
   for (const [providerId, currentEntry] of Object.entries(currentProviders ?? {})) {
     const daemonEntry = daemonProviders?.[providerId];
+    if (currentEntry?.clearApiKey === true) {
+      providers[providerId] = { clearApiKey: true, baseUrl: '', model: '' };
+      continue;
+    }
     const apiKey = currentEntry?.apiKey?.trim() ?? '';
     const preserveApiKey = !apiKey && Boolean(
       currentEntry?.apiKeyConfigured

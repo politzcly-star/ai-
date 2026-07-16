@@ -184,6 +184,7 @@ async function executeRun(input: {
   controller: AbortController;
 }): Promise<void> {
   const { run, service, store, controller } = input;
+  const deadlineAt = Date.now() + PPT_DESIGN_RUN_TOTAL_DEADLINE_MS;
   const deadline = setTimeout(() => controller.abort('PROVIDER_TIMEOUT'), PPT_DESIGN_RUN_TOTAL_DEADLINE_MS);
   try {
     store.append(run.id, { stage: 'created', kind: 'started' });
@@ -217,6 +218,7 @@ async function executeRun(input: {
       onStage: (stage) => store.append(run.id, { stage, kind: 'completed' }),
       audit: (event) => store.appendAudit(run.id, event),
       signal: controller.signal,
+      deadlineAt,
     });
     if (result.status === 'completed') {
       store.append(run.id, { stage: 'completed', kind: 'completed' });

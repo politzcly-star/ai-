@@ -1,7 +1,7 @@
 import { createPptAgentDelivery, type PptAgentDelivery, type SlideSpecPlanner } from '../../ppt-agent.js';
 import type { CustomerVisualSystemId } from '../ppt/types.js';
 
-export interface PptWorkflowInput { prompt: string; projectName?: string | null; planner?: SlideSpecPlanner | null; visualSystemId?: CustomerVisualSystemId; signal?: AbortSignal; }
+export interface PptWorkflowInput { prompt: string; projectName?: string | null; planner?: SlideSpecPlanner | null; visualSystemId?: CustomerVisualSystemId; signal?: AbortSignal; deadlineAt?: number; }
 export type PptWorkflowResult = PptAgentDelivery;
 export interface PptWorkflowEvent { name: string; severity: 'info' | 'error'; data: Record<string, unknown>; }
 export interface PptWorkflowRunner { run(input: PptWorkflowInput, options?: { eventSink?: (event: PptWorkflowEvent) => void }): Promise<PptWorkflowResult>; }

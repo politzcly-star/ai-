@@ -14,9 +14,11 @@ Decision: PENDING
 
 - M8-A committed as `5a4d541`: raw admin bearer validation, 401/403 authority boundaries, masked/preserve-or-explicit-clear provider configuration.
 - M8-B committed as `c51f2b9`: explicit image-template CTA, image-owned project metadata/provenance, direct GPT Image 2 task workspace, configured size-aware pricing, durable billing metadata, idempotency, cancellation and restart refund reconciliation.
-- M8-C local implementation complete pending milestone commit: ProjectView now uses recoverable Design Runs, 600-second provider/720-second total deadlines, persisted ticket/run recovery, SSE heartbeat/replay, provider cancellation, structured failure codes and an honest right-canvas generation workspace. The legacy `/ppt-agent` server route remains compatible, while its browser call and timer-generated fake progress were removed from ProjectView.
+- M8-C committed as `679d516`: ProjectView now uses recoverable Design Runs, 600-second provider/720-second total deadlines, persisted ticket/run recovery, SSE heartbeat/replay, provider cancellation, structured failure codes and an honest right-canvas generation workspace. The legacy `/ppt-agent` server route remains compatible, while its browser call and timer-generated fake progress were removed from ProjectView.
 - A controlled provider seam proves a successful 2K result becomes a real project file and changes billing from `reserved` to `charged`; cancellation and daemon restart each restore the balance exactly once.
-- Production image/PPT smoke and M8-C evidence remain pending; overall decision therefore remains `PENDING`.
+- Local production-shaped image `taolong:m8-679d516` built successfully and ran as an isolated Docker container on `127.0.0.1:17456`; health, auth boundaries, idempotent Design Run creation, SSE heartbeat, restart recovery and image-price fail-closed behavior passed.
+- In-app browser self-review against that container proved the real project flow renders `PPT 生成工作台`, truthful stage/duration/end state, `RENDER_FAILED` for the intentionally unconfigured local provider and an explicit no-charge message. No application console errors were recorded.
+- Luna review and production image/PPT smoke remain pending; overall decision therefore remains `PENDING`.
 
 ## Checks run
 
@@ -27,11 +29,15 @@ Decision: PENDING
 - `@taolong/daemon` TypeScript build passed.
 - Next.js 15.5.20 production build passed with `NEXT_DISABLE_TURBOPACK=1` (Windows-compatible invocation).
 - `git diff --check` passed.
+- Docker production image build passed for `taolong:m8-679d516`; `/api/health` returned healthy after initial start and again after `docker restart`.
+- Local Docker black box passed: public homepage 200, unauthenticated protected routes 401, normal-user admin/media configuration 403, Design Run ticket idempotency, immediate SSE heartbeat, terminal structured failure, restart recovery, and GPT Image pricing missing -> 503 without charge.
+- Browser UI self-review passed for homepage, disposable local login, project navigation and a real PPT submission; the right-hand workspace exposed the actual terminal stage and failure code without invented progress.
+- Post-Luna repair regression passed: daemon 7 files / 78 tests and the related Web suites, including absolute total-deadline checks after planner return, during persistence and across billing; media-key preserve/explicit-clear API behavior; Design Run routes; legacy PPT workflow; Settings payloads and the truthful PPT workspace. Root also reran a broader daemon 6 files / 60 tests and Web 3 files / 90 tests successfully.
 
 ## Checks skipped
 
 - Real GPT Image 2 call is deferred to the single authorized production 1K smoke after Docker verification and pricing configuration.
-- Docker, production black box, real PPT run and Luna review remain pending until M8-C is implemented.
+- Production black box, one authorized real PPT run, one authorized 1K image run and Luna review remain pending.
 - Existing `App.mediaProviders` test file was not used as M8-B evidence because its pre-existing harness imports `App` as an undefined named export and omits `AuthProvider`; focused config and API tests cover the changed contract.
 
 ## Focused repair loops
@@ -41,10 +47,12 @@ Decision: PENDING
 3. Route tests exposed undefined render-notification helpers as an unhandled rejection. Implemented best-effort notification helpers so notification failure cannot turn a successful billed artifact into a refund/failure; rerun completed without unhandled errors.
 4. Independent root review found that a refresh before the Design Run create response could leave the assistant message without a PPT marker, allowing generic chat reattach to claim it. The marker is now persisted before the run id exists and has a focused regression test.
 5. Expanded legacy `/ppt-agent` regression tests found the new failure classifier had hidden historical `BAD_REQUEST` intent validation. Structured Design Run codes now retain the original safe cause for the compatibility route; all 45 daemon regressions pass with the new 600-second contract.
+6. Initial Luna review found three P1 gates: the 720-second timer did not fail closed after the provider returned, media-provider writes depended on a client preserve flag instead of explicit clear, and two Web pricing-shape assertions were stale. Repair now passes an absolute `deadlineAt` through route/workflow/renderer and checks it before rendering, persistence, revision and billing boundaries; a billing call that crosses the deadline is refunded idempotently by consume transaction id before revision/file cleanup and returns `PROVIDER_TIMEOUT`. Media writes now preserve omitted/blank secrets, accept legacy `preserveApiKey`, and clear only through `clearApiKey`; the Web deletion intent and pricing assertions are covered by focused tests.
 
 ## Independent read-only review
 
-PENDING.
+- Initial Luna review: FAIL with no P0 and three P1 findings (total-deadline enforcement, media explicit-clear semantics, two red Web assertions). Two P2 residuals were also recorded: terminal media-task status is retained for ten minutes, and Design Run preflight failures currently collapse to the safe but generic `RENDER_FAILED` state.
+- Second Luna read-only pass: PASS with no P0/P1. It independently reran 7 daemon files / 78 tests, daemon TypeScript and `git diff --check`, and confirmed all three original P1 findings plus the strict post-billing deadline edge are closed.
 
 ## Safety boundaries
 
@@ -63,4 +71,9 @@ PENDING.
 - Production pricing values are intentionally not compiled as defaults. Missing prices fail closed; the production 1K/2K values must be explicitly configured before the paid smoke.
 - Billing metadata is stored in a backward-compatible envelope inside the existing media task `file_json`; this avoids a production migration but requires preserving the envelope compatibility tests.
 - GPT Image 2 compatibility through the configured OpenAI-compatible upstream is not proven until the authorized real smoke.
-- Docker evidence, real upstream PPT/image smoke, Luna review and production rollback/deployment evidence remain pending.
+- Real upstream PPT/image smoke and production rollback/deployment evidence remain pending.
+- Terminal failed/refunded media-task rows are retained for ten minutes; project artifacts and billing records remain durable, but late UI status reconstruction is limited.
+- Design Run preflight failures fail closed without charge but currently use the generic `RENDER_FAILED` workspace code.
+- Deadline-triggered point compensation is idempotent by consume transaction id, but an unrecoverable database error during the refund has no automatic retry/outbox; the run still fails closed and removes artifacts.
+- The current cleanup audit uses the generic `billing_not_consumed` wording even after a deadline refund; ledger behavior is correct, but this audit label is imprecise.
+- A stale pre-M8 browser page that expresses key deletion as a blank value will now preserve the key; refreshing loads the explicit-clear protocol.

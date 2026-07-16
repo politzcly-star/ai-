@@ -1,10 +1,14 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
 import { describe, expect, it, vi } from 'vitest';
 
 import {
   createPptBillingPort,
   resolvePptAgentCost,
 } from '../src/ai/billing/ppt-billing.js';
-import type { AiConfig, DbUser, SqliteDb } from '../src/db.js';
+import { closeDatabase, createUser, openDatabase, type AiConfig, type DbUser, type SqliteDb } from '../src/db.js';
 
 describe('ppt billing port', () => {
   it('preserves the PPT agent cost calculation rule', () => {
@@ -96,6 +100,64 @@ describe('ppt billing port', () => {
       },
     });
   });
+
+  it('refunds a consumed Design Run transaction with an idempotent refTxId', () => {
+    const harness = createHarness();
+    const consumed = { ok: true as const, txId: 'ptx_deadline' };
+
+    harness.port.refundConsumed('usr_deadline', 7, consumed, metadata());
+
+    expect(harness.refundPoints).toHaveBeenCalledOnce();
+    expect(harness.refundPoints).toHaveBeenCalledWith(
+      harness.db,
+      'usr_deadline',
+      7,
+      'ppt_design_run_deadline',
+      {
+        refTxId: 'ptx_deadline',
+        surface: 'ppt-design-run',
+        projectId: 'proj_1',
+        pptxFile: 'deck.pptx',
+        previewFile: 'deck-preview.html',
+      },
+    );
+  });
+
+  it('does not refund a zero-cost Design Run', () => {
+    const harness = createHarness();
+
+    harness.port.refundConsumed('usr_zero', 0, { ok: true, txId: 'ptx_zero' }, metadata());
+
+    expect(harness.refundPoints).not.toHaveBeenCalled();
+  });
+
+  it('uses the real refTxId ledger guard to make a repeated refund exactly once', () => {
+    const dataDir = mkdtempSync(path.join(tmpdir(), 'ppt-billing-refund-'));
+    try {
+      const db = openDatabase('/tmp/ppt-billing', { dataDir });
+      createUser(db, {
+        id: 'usr_real_refund',
+        email: 'usr_real_refund@example.test',
+        passwordHash: 'h',
+        displayName: 'PPT billing refund',
+      });
+      db.prepare(`UPDATE users SET points_balance = 20 WHERE id = ?`).run('usr_real_refund');
+      const port = createPptBillingPort({ db });
+      const consumed = port.consumeAfterArtifacts('usr_real_refund', 7, metadata());
+      if (consumed.ok === false || !consumed.consumed?.ok) throw new Error('fixture consume failed');
+
+      port.refundConsumed('usr_real_refund', 7, consumed.consumed, metadata());
+      port.refundConsumed('usr_real_refund', 7, consumed.consumed, metadata());
+
+      const user = db.prepare(`SELECT points_balance AS balance FROM users WHERE id = ?`).get('usr_real_refund') as { balance: number };
+      const refunds = db.prepare(`SELECT id FROM point_transactions WHERE user_id = ? AND kind = 'refund'`).all('usr_real_refund');
+      expect(user.balance).toBe(20);
+      expect(refunds).toHaveLength(1);
+    } finally {
+      closeDatabase();
+      rmSync(dataDir, { recursive: true, force: true });
+    }
+  });
 });
 
 function metadata() {
@@ -112,6 +174,7 @@ function createHarness(options: {
   pointsBalance?: number;
   userExists?: boolean;
   consumePointsTracked?: ReturnType<typeof vi.fn>;
+  refundPoints?: ReturnType<typeof vi.fn>;
 } = {}) {
   const db = {} as SqliteDb;
   const getUserById = vi.fn(() =>
@@ -121,15 +184,19 @@ function createHarness(options: {
   );
   const consumePointsTracked = options.consumePointsTracked
     ?? vi.fn(() => ({ ok: true as const, txId: 'ptx_ppt' }));
+  const refundPoints = options.refundPoints
+    ?? vi.fn(() => ({ txId: 'rfx_ppt', balance: 100 }));
   const port = createPptBillingPort({
     db,
     getUserById,
     consumePointsTracked,
+    refundPoints,
   });
 
   return {
     db,
     port,
     consumePointsTracked,
+    refundPoints,
   };
 }

@@ -633,6 +633,7 @@ describe('fetchMediaProvidersFromDaemon', () => {
           model: 'gpt-image-1',
         },
       },
+      pricing: {},
     });
   });
 
@@ -650,6 +651,7 @@ describe('fetchMediaProvidersFromDaemon', () => {
     await expect(fetchMediaProvidersFromDaemon({ authToken: 'admin-test-token' })).resolves.toEqual({
       status: 'ok',
       providers: {},
+      pricing: {},
     });
     expect(fetchMock).toHaveBeenCalledWith('/api/media/config', {
       headers: { Authorization: 'Bearer admin-test-token' },
@@ -719,6 +721,34 @@ describe('buildMediaProvidersForDaemonSave', () => {
           baseUrl: 'https://custom.gateway.example',
           model: 'gemini-custom',
         },
+      },
+      force: false,
+    });
+  });
+
+  it('turns an explicit UI removal of a hydrated provider into clearApiKey', () => {
+    expect(
+      buildMediaProvidersForDaemonSave(
+        {
+          openai: {
+            apiKey: '',
+            baseUrl: '',
+            model: '',
+            clearApiKey: true,
+          },
+        },
+        {
+          openai: {
+            apiKey: '',
+            apiKeyConfigured: true,
+            apiKeyTail: '1234',
+            baseUrl: 'https://daemon.example/v1',
+          },
+        },
+      ),
+    ).toEqual({
+      providers: {
+        openai: { clearApiKey: true, baseUrl: '', model: '' },
       },
       force: false,
     });

@@ -574,7 +574,9 @@ export async function createPptAgentDelivery(input: {
   planner?: SlideSpecPlanner | null;
   visualSystemId?: CustomerVisualSystemId;
   signal?: AbortSignal;
+  deadlineAt?: number;
 }): Promise<PptAgentDelivery> {
+  throwIfPptGenerationAborted(input.signal, input.deadlineAt);
   const intent = classifyRecoveredIntent(input.prompt);
   if (!intent.isPpt) {
     throw new Error('This request is not a PPT generation task.');
@@ -610,6 +612,10 @@ export async function createPptAgentDelivery(input: {
       userPrompt: promptBundle.userPrompt,
       signal: input.signal,
     });
+    // The total Design Run deadline can expire after the provider has
+    // returned but before local compilation/rendering starts. AbortSignal is
+    // advisory, so every asynchronous boundary must explicitly fail closed.
+    throwIfPptGenerationAborted(input.signal, input.deadlineAt);
     if (planned) {
       const modelSpec = coerceModelSlideSpec(planned, requirements);
       if (modelSpec) {
@@ -667,11 +673,16 @@ export async function createPptAgentDelivery(input: {
         : slide),
     };
   }
+  throwIfPptGenerationAborted(input.signal, input.deadlineAt);
   spec = compileProductionVisualSpec(spec as import('./ai/ppt/types.js').SlideSpec, visualSystemId) as SlideSpec;
   validateRecoveredSlideSpec(spec);
+  throwIfPptGenerationAborted(input.signal, input.deadlineAt);
   const pptxBuffer = await renderRecoveredPptx(spec);
+  throwIfPptGenerationAborted(input.signal, input.deadlineAt);
   const previewHtml = renderRecoveredPreview(spec);
+  throwIfPptGenerationAborted(input.signal, input.deadlineAt);
   const checks = await recoveredVisualCheck(spec, pptxBuffer, previewHtml);
+  throwIfPptGenerationAborted(input.signal, input.deadlineAt);
   const baseFileName = recoveredSlugify(spec.title, policy.pptLanguage === 'zh-CN' ? 'taolong-ai-ppt' : 'taolong-ai-deck');
   return {
     spec,
@@ -683,6 +694,16 @@ export async function createPptAgentDelivery(input: {
     modelEnhanced,
     checks,
   };
+}
+
+function throwIfPptGenerationAborted(signal?: AbortSignal, deadlineAt?: number): void {
+  if (deadlineAt !== undefined && Date.now() >= deadlineAt) {
+    const error = new Error('PPT generation total deadline exceeded') as Error & { status: number };
+    error.status = 504;
+    throw error;
+  }
+  if (!signal?.aborted) return;
+  throw new DOMException('PPT generation aborted', 'AbortError');
 }
 
 export async function createPptAgentRevisionDelivery(input: { spec: SlideSpec }): Promise<PptAgentDelivery> {

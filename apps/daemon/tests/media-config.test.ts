@@ -199,7 +199,6 @@ describe('media-config OpenAI OAuth fallback', () => {
     await writeConfig(projectRoot, {
       providers: {
         openai: {
-          preserveApiKey: true,
           baseUrl: 'https://after.example/v1',
         },
       },
@@ -210,6 +209,65 @@ describe('media-config OpenAI OAuth fallback', () => {
       apiKey: 'stored-openai-key',
       baseUrl: 'https://after.example/v1',
     });
+  });
+
+  it('preserves a stored apiKey for blank and legacy preserveApiKey writes', async () => {
+    await writeStoredMediaConfig({
+      providers: {
+        openai: { apiKey: 'stored-openai-key', baseUrl: 'https://before.example/v1' },
+      },
+    });
+
+    await writeConfig(projectRoot, {
+      providers: {
+        openai: { apiKey: '   ', baseUrl: 'https://blank.example/v1' },
+      },
+    });
+    await expect(resolveProviderConfig(projectRoot, 'openai')).resolves.toEqual({
+      apiKey: 'stored-openai-key',
+      baseUrl: 'https://blank.example/v1',
+    });
+
+    await writeConfig(projectRoot, {
+      providers: {
+        openai: { preserveApiKey: true, baseUrl: 'https://legacy.example/v1' },
+      },
+    });
+    await expect(resolveProviderConfig(projectRoot, 'openai')).resolves.toEqual({
+      apiKey: 'stored-openai-key',
+      baseUrl: 'https://legacy.example/v1',
+    });
+  });
+
+  it('deletes a stored apiKey only through explicit clearApiKey', async () => {
+    await writeStoredMediaConfig({
+      providers: {
+        openai: { apiKey: 'stored-openai-key', baseUrl: 'https://before.example/v1' },
+      },
+    });
+
+    await writeConfig(projectRoot, {
+      providers: {
+        openai: { clearApiKey: true },
+      },
+    });
+
+    await expect(resolveProviderConfig(projectRoot, 'openai')).resolves.toEqual({
+      apiKey: '',
+      baseUrl: 'https://before.example/v1',
+    });
+    await expect(readMaskedConfig(projectRoot)).resolves.toMatchObject({
+      providers: {
+        openai: { configured: false, apiKeyTail: '', baseUrl: 'https://before.example/v1' },
+      },
+    });
+
+    await writeConfig(projectRoot, {
+      providers: {
+        openai: { clearApiKey: true, baseUrl: '', model: '' },
+      },
+    });
+    await expect(resolveProviderConfig(projectRoot, 'openai')).resolves.toEqual({ apiKey: '', baseUrl: '' });
   });
 
   it('stores model and size pricing without replacing provider credentials', async () => {
