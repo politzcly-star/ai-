@@ -45,6 +45,13 @@ import {
   PUBLIC_CREATION_CAPABILITIES,
   type CapabilityEntry,
 } from '../capabilities/registry';
+import {
+  DASHBOARD_BRIEF_LABEL,
+  DASHBOARD_BRIEF_PLACEHOLDER,
+  DASHBOARD_LABEL,
+  DASHBOARD_TITLE,
+  dashboardMetadata,
+} from '../modules/dashboard/definition';
 
 /**
  * Best-effort flattening of the `details` field that the
@@ -131,6 +138,7 @@ const TAB_LABEL_KEYS: Record<CreateTab, keyof Dict> = {
   image: 'newproj.surfaceImage',
   video: 'newproj.surfaceVideo',
   audio: 'newproj.surfaceAudio',
+  dashboard: 'newproj.tabOther',
   other: 'newproj.tabOther',
 };
 
@@ -189,6 +197,7 @@ export function NewProjectPanel({
   const tabsRef = useRef<HTMLDivElement | null>(null);
   const [tabScroll, setTabScroll] = useState({ left: false, right: false });
   const [name, setName] = useState('');
+  const [dashboardBrief, setDashboardBrief] = useState('');
   // Design-system selection is now an *array* internally so the same
   // component can drive both single-select and multi-select modes without
   // duplicating state. Single-select coerces to length 0/1.
@@ -330,7 +339,7 @@ export function NewProjectPanel({
   }, [tab, skills]);
 
   const canCreate =
-    !loading && (tab !== 'template' || templateId != null);
+    !loading && (tab !== 'template' || templateId != null) && (tab !== 'dashboard' || dashboardBrief.trim().length > 0);
 
   function updateTabScrollState() {
     const el = tabsRef.current;
@@ -391,7 +400,7 @@ export function NewProjectPanel({
         : tab === 'video'
           ? videoPromptTemplate
           : null;
-    const metadata = buildMetadata({
+    const metadata = tab === 'dashboard' ? dashboardMetadata(dashboardBrief) : buildMetadata({
       tab,
       fidelity,
       speakerNotes,
@@ -512,7 +521,7 @@ export function NewProjectPanel({
               className={`newproj-tab ${tab === entry ? 'active' : ''}`}
               onClick={() => setTab(entry)}
             >
-              {t(capability.labelKey)}
+              {entry === 'dashboard' ? DASHBOARD_LABEL : t(capability.labelKey)}
             </button>
             );
           })}
@@ -529,7 +538,7 @@ export function NewProjectPanel({
       </div>
       <div className="newproj-body">
         <h3 className="newproj-title">
-          <span className="newproj-title-text">{titleForTab(tab, t)}</span>
+          <span className="newproj-title-text">{tab === 'dashboard' ? DASHBOARD_TITLE : titleForTab(tab, t)}</span>
           {capabilityForEntry(tab)?.beta ? (
             // "Beta" is an internationally adopted brand-style status marker;
             // intentionally not run through t() (consistent with short product
@@ -545,6 +554,22 @@ export function NewProjectPanel({
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
+
+        {tab === 'dashboard' ? (
+          <div className="newproj-section" data-testid="dashboard-brief-field">
+            <label className="newproj-label" htmlFor="dashboard-brief">{DASHBOARD_BRIEF_LABEL}</label>
+            <textarea
+              id="dashboard-brief"
+              className="newproj-name"
+              data-testid="dashboard-brief"
+              placeholder={DASHBOARD_BRIEF_PLACEHOLDER}
+              value={dashboardBrief}
+              onChange={(e) => setDashboardBrief(e.target.value)}
+              rows={4}
+            />
+            <span className="newproj-label-hint">使用模拟数据生成可交互仪表盘；不连接数据源。</span>
+          </div>
+        ) : null}
 
         {showDesignSystemPicker ? (
           <DesignSystemPicker
@@ -669,12 +694,16 @@ export function NewProjectPanel({
           title={
             tab === 'template' && templateId == null
               ? t('newproj.createDisabledTitle')
+              : tab === 'dashboard' && !dashboardBrief.trim()
+                ? '请填写简短需求。'
               : undefined
           }
         >
           <Icon name="plus" size={13} />
           <span>
-            {tab === 'template'
+            {tab === 'dashboard'
+              ? '创建仪表盘'
+              : tab === 'template'
               ? t('newproj.createFromTemplate')
               : tab === 'live-artifact'
                 ? t('newproj.createLiveArtifact')

@@ -7,7 +7,8 @@ export type ProjectKind =
   | 'other'
   | 'image'
   | 'video'
-  | 'audio';
+  | 'audio'
+  | 'dashboard';
 
 export type MediaAspect = '1:1' | '16:9' | '9:16' | '4:3' | '3:4';
 export type ImageSizeTier = '1K' | '2K' | '4K';
@@ -56,6 +57,13 @@ export interface PromptTemplateMetadata {
 
 export interface ProjectMetadata {
   kind: ProjectKind;
+  /** Dashboard Beta only: a user-authored brief used to select a local fixture. */
+  dashboardBrief?: string;
+  dashboardGeneration?: {
+    status: 'succeeded' | 'failed';
+    artifact?: string;
+    error?: string;
+  };
   intent?: 'live-artifact';
   fidelity?: 'wireframe' | 'high-fidelity';
   speakerNotes?: boolean;

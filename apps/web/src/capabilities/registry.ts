@@ -14,6 +14,7 @@ export type CapabilityEntry =
   | 'image'
   | 'video'
   | 'audio'
+  | 'dashboard'
   | 'other'
   | null;
 
@@ -134,13 +135,14 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
   },
   {
     id: 'dashboard',
-    entry: null,
-    projectKind: null,
-    executionCarrier: 'unimplemented',
+    entry: 'dashboard',
+    projectKind: 'dashboard',
+    intent: 'simulated-data',
+    executionCarrier: 'agent-workflow',
     artifactType: 'dashboard',
-    state: 'planned',
-    public: false,
-    beta: false,
+    state: 'beta',
+    public: true,
+    beta: true,
     labelKey: 'newproj.tabOther',
     titleKey: 'newproj.titleOther',
   },

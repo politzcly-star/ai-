@@ -235,6 +235,7 @@ describe('NewProjectPanel design system defaults', () => {
       'From template',
       'Video Beta',
       'AI narration Beta',
+      '仪表盘 Beta',
     ]);
     expect(screen.queryByRole('tab', { name: /Live artifact/i })).toBeNull();
     expect(screen.queryByRole('tab', { name: 'Other' })).toBeNull();
@@ -269,6 +270,31 @@ describe('NewProjectPanel design system defaults', () => {
         }),
       }),
     );
+  });
+
+  it('creates a dashboard only with a short simulated-data requirement', () => {
+    const onCreate = vi.fn();
+    render(
+      <NewProjectPanel
+        skills={skills}
+        designSystems={designSystems}
+        defaultDesignSystemId="clay"
+        templates={[]}
+        promptTemplates={[]}
+        onCreate={onCreate}
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: '仪表盘 Beta' }));
+    expect((screen.getByTestId('create-project') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByTestId('new-project-name'), { target: { value: '季度经营概览' } });
+    fireEvent.change(screen.getByTestId('dashboard-brief'), { target: { value: '展示销售趋势和渠道占比' } });
+    fireEvent.click(screen.getByTestId('create-project'));
+    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({
+      name: '季度经营概览',
+      skillId: null,
+      designSystemId: null,
+      metadata: { kind: 'dashboard', dashboardBrief: '展示销售趋势和渠道占比' },
+    }));
   });
 
   it('prevents template creation when there are no saved templates and enables creation once one exists', () => {

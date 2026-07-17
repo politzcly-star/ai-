@@ -73,6 +73,8 @@ import { buildDocumentPreview } from './document-preview.js';
 import { registerDesignRunRoute } from './ai/routes/design-run-route.js';
 import { registerPptAgentRoute } from './ai/routes/ppt-agent-route.js';
 import { createPptDesignRunService } from './ai/services/ppt-design-run-service.js';
+import { registerDashboardRoutes } from './modules/dashboard/routes.js';
+import { generateDashboardArtifact } from './modules/dashboard/workflow.js';
 import { lintArtifact, renderFindingsForAgent } from './lint-artifact.js';
 import { loadCraftSections } from './craft.js';
 import { stageActiveSkill } from './cwd-aliases.js';
@@ -2493,6 +2495,7 @@ export async function startServer({
   app.use('/api', buildTutorialRouter(db));
   app.use('/api', buildArtifactRouter(db));
   app.use('/api', buildBranchRouter(db));
+  registerDashboardRoutes(app, { db, projectsRoot: PROJECTS_DIR });
   configureSearchRouter({
     skillsDir: SKILLS_DIR,
     userSkillsDir: USER_SKILLS_DIR,
@@ -2987,7 +2990,7 @@ export async function startServer({
           }
         : (validatedDraftCount > 1 ? { draftCount: validatedDraftCount } : null);
 
-      const project = insertProject(db, {
+      let project = insertProject(db, {
         id,
         userId: user.userId,
         name: name.trim(),
@@ -3074,6 +3077,38 @@ export async function startServer({
               // best-effort; the agent still has the embedded copy.
             }
           }
+        }
+      }
+
+      // Dashboard Beta intentionally uses a deterministic local fixture, so
+      // creation completes the project/artifact loop without a provider call.
+      // A write failure is recorded on the project for the dashboard-owned
+      // retry route; it never returns a fake success artifact.
+      if (metadata && typeof metadata === 'object' && metadata.kind === 'dashboard') {
+        try {
+          const artifact = await generateDashboardArtifact({
+            projectsRoot: PROJECTS_DIR,
+            projectId: id,
+            projectName: name.trim(),
+            brief: typeof metadata.dashboardBrief === 'string' ? metadata.dashboardBrief : '',
+            metadata: project?.metadata ?? metadata,
+          });
+          project = updateProject(db, id, user.userId, {
+            metadata: {
+              ...(project?.metadata ?? metadata),
+              dashboardGeneration: { status: 'succeeded', artifact: artifact.name },
+            },
+          });
+        } catch (dashboardError) {
+          const message = dashboardError instanceof Error
+            ? dashboardError.message
+            : 'Dashboard generation failed. Please retry.';
+          project = updateProject(db, id, user.userId, {
+            metadata: {
+              ...(project?.metadata ?? metadata),
+              dashboardGeneration: { status: 'failed', error: message },
+            },
+          });
         }
       }
 

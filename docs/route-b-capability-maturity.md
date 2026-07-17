@@ -14,7 +14,7 @@ media-quality Gate.
 | 从模板创建 | available | Existing saved-template snapshot reuse | Creation mode; preserves snapshot semantics |
 | 视频 | Beta | Only model IDs with a backend video renderer are selectable | Beta, not a claim that every catalog model is integrated |
 | AI 配音 | Beta | Only real speech/TTS renderers are selectable | Beta; music, SFX, and voice-clone catalog entries are hidden |
-| Dashboard | planned/hidden | No Route B implementation | No creation entry or fake route |
+| Dashboard | public Beta | Deterministic local fixture produces a persisted, self-contained HTML dashboard with simulated data | Beta: simulated data only; no enterprise database, API, upload, connector, real-time refresh, deployment, or public URL |
 | Word/document | planned/hidden | No Route B implementation | No creation entry or fake route |
 | 自由创作（其它） | disabled/hidden | Legacy project kind only | Hidden from ordinary creation |
 
@@ -25,7 +25,7 @@ publicly integrated or production-verified.
 
 ## Frozen Route B order
 
-1. Dashboard MVP
+1. Dashboard MVP (public Beta: simulated-data fixture only)
 2. Word MVP
 3. Single-provider video Beta
 4. Single-model TTS narration Beta
@@ -43,7 +43,9 @@ authorization to start those implementations in M9.
 - The web MVP creates previewable files only and does not provide a public
   access link.
 - The first Dashboard version uses simulated data only and does not connect
-  enterprise data sources.
+  enterprise data sources. Its module boundary is `apps/{web,daemon}/src/modules/dashboard/`.
+  A later real-data proposal must add a separately authorized source boundary instead of
+  extending this fixture or accepting arbitrary provider/data-source input.
 - The video Beta will retain exactly one pre-existing real model only after a
   dedicated future thread verifies the actual integration and the then-current
   official price. The model must not be guessed from a catalog or directory;
