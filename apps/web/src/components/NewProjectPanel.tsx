@@ -39,6 +39,12 @@ import { Icon } from './Icon';
 import { Skeleton } from './Loading';
 import { Toast } from './Toast';
 import { displayDesignSystemTitle } from '../utils/displayLabels';
+import {
+  capabilityForEntry,
+  modelsForCapability,
+  PUBLIC_CREATION_CAPABILITIES,
+  type CapabilityEntry,
+} from '../capabilities/registry';
 
 /**
  * Best-effort flattening of the `details` field that the
@@ -80,7 +86,7 @@ type PromptTemplatePick = {
 
 type TranslateFn = (key: keyof Dict, vars?: Record<string, string | number>) => string;
 
-export type CreateTab = 'prototype' | 'live-artifact' | 'deck' | 'template' | 'image' | 'video' | 'audio' | 'other';
+export type CreateTab = Exclude<CapabilityEntry, null>;
 
 export interface CreateInput {
   name: string;
@@ -495,7 +501,9 @@ export function NewProjectPanel({
           <Icon name="chevron-left" size={16} strokeWidth={2} />
         </button>
         <div className="newproj-tabs" role="tablist" ref={tabsRef}>
-          {(Object.keys(TAB_LABEL_KEYS) as CreateTab[]).map((entry) => (
+          {PUBLIC_CREATION_CAPABILITIES.map((capability) => {
+            const entry = capability.entry!;
+            return (
             <button
               key={entry}
               role="tab"
@@ -504,9 +512,10 @@ export function NewProjectPanel({
               className={`newproj-tab ${tab === entry ? 'active' : ''}`}
               onClick={() => setTab(entry)}
             >
-              {t(TAB_LABEL_KEYS[entry])}
+              {t(capability.labelKey)}
             </button>
-          ))}
+            );
+          })}
         </div>
         <button
           type="button"
@@ -521,7 +530,7 @@ export function NewProjectPanel({
       <div className="newproj-body">
         <h3 className="newproj-title">
           <span className="newproj-title-text">{titleForTab(tab, t)}</span>
-          {tab === 'live-artifact' ? (
+          {capabilityForEntry(tab)?.beta ? (
             // "Beta" is an internationally adopted brand-style status marker;
             // intentionally not run through t() (consistent with short product
             // status pills that read the same across our supported locales).
@@ -1765,7 +1774,7 @@ function MediaProjectOptions(props:
       <div className="newproj-media-options">
         <MediaModelCards
           label={t('newproj.modelLabel')}
-          models={supportedModels('image', IMAGE_MODELS)}
+          models={supportedModels('gpt-image-2', IMAGE_MODELS)}
           mediaProviders={props.mediaProviders}
           value={props.imageModel}
           onChange={props.onImageModel}
@@ -1792,7 +1801,7 @@ function MediaProjectOptions(props:
       <div className="newproj-media-options">
         <MediaModelCards
           label={t('newproj.modelLabel')}
-          models={supportedModels('video', VIDEO_MODELS)}
+          models={supportedModels('video-beta', VIDEO_MODELS)}
           mediaProviders={props.mediaProviders}
           value={props.videoModel}
           onChange={props.onVideoModel}
@@ -1814,7 +1823,7 @@ function MediaProjectOptions(props:
     );
   }
 
-  const models = supportedModels('audio', AUDIO_MODELS_BY_KIND[props.audioKind]);
+  const models = supportedModels('ai-narration-beta', AUDIO_MODELS_BY_KIND.speech);
   return (
     <div className="newproj-media-options">
       <OptionCards
@@ -1854,15 +1863,10 @@ function MediaProjectOptions(props:
   );
 }
 
-export function supportedModels(surface: 'image' | 'video' | 'audio', models: MediaModel[]): MediaModel[] {
-  const supportedProviders: Record<'image' | 'video' | 'audio', Set<string>> = {
-    image: new Set(['openai', 'volcengine', 'grok', 'nanobanana']),
-    video: new Set(['volcengine', 'hyperframes', 'grok']),
-    audio: new Set(['minimax', 'fishaudio']),
-  };
-  return models.filter((model) => {
+export function supportedModels(capabilityId: string, models: MediaModel[]): MediaModel[] {
+  return modelsForCapability(capabilityId, models).filter((model) => {
     const provider = findProvider(model.provider);
-    return provider?.integrated === true && supportedProviders[surface].has(model.provider);
+    return provider?.integrated === true;
   });
 }
 
@@ -2063,7 +2067,8 @@ function buildMetadata(input: {
   inspirationIds: string[];
   promptTemplate: PromptTemplatePick | null;
 }): ProjectMetadata {
-  const kind: ProjectKind = input.tab === 'live-artifact' ? 'prototype' : input.tab;
+  const capability = capabilityForEntry(input.tab);
+  const kind: ProjectKind = capability?.projectKind ?? 'other';
   const inspirations = input.inspirationIds.length > 0
     ? { inspirationDesignSystemIds: input.inspirationIds }
     : {};
@@ -2071,7 +2076,7 @@ function buildMetadata(input: {
     return {
       kind,
       fidelity: input.fidelity,
-      ...(input.tab === 'live-artifact' ? { intent: 'live-artifact' as const } : {}),
+      ...(capability?.intent === 'live-artifact' ? { intent: 'live-artifact' as const } : {}),
       ...inspirations,
     };
   }
@@ -2157,27 +2162,10 @@ function buildPromptTemplateMetadata(
 }
 
 function titleForTab(tab: CreateTab, t: TranslateFn): string {
-  switch (tab) {
-    case 'prototype':
-      return t('newproj.titlePrototype');
-    case 'live-artifact':
-      return t('newproj.titleLiveArtifact');
-    case 'deck':
-      return t('newproj.titleDeck');
-    case 'template':
-      return t('newproj.titleTemplate');
-    case 'image':
-      return t('newproj.titleImage');
-    case 'video':
-      return t('newproj.titleVideo');
-    case 'audio':
-      return t('newproj.titleAudio');
-    case 'other':
-      return t('newproj.titleOther');
-  }
+  return t(capabilityForEntry(tab)?.titleKey ?? TAB_LABEL_KEYS[tab]);
 }
 
 function autoName(tab: CreateTab, t: TranslateFn): string {
   const stamp = new Date().toLocaleDateString();
-  return `${t(TAB_LABEL_KEYS[tab])} · ${stamp}`;
+  return `${t(capabilityForEntry(tab)?.labelKey ?? TAB_LABEL_KEYS[tab])} · ${stamp}`;
 }

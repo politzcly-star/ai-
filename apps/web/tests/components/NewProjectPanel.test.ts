@@ -4,9 +4,8 @@ import { supportedModels } from '../../src/components/NewProjectPanel';
 import { IMAGE_MODELS } from '../../src/media/models';
 
 describe('NewProjectPanel image provider visibility', () => {
-  it('shows Nano Banana in supported image models', () => {
-    const models = supportedModels('image', IMAGE_MODELS);
-    expect(models.some((model) => model.provider === 'nanobanana')).toBe(true);
-    expect(models.some((model) => model.id === 'gemini-3.1-flash-image-preview')).toBe(true);
+  it('shows only the formal GPT Image 2 model', () => {
+    const models = supportedModels('gpt-image-2', IMAGE_MODELS);
+    expect(models.map((model) => model.id)).toEqual(['gpt-image-2']);
   });
 });

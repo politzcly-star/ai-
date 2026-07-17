@@ -130,8 +130,8 @@ describe('NewProjectPanel design system defaults', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Wireframe' }));
     expect(screen.getByRole('button', { name: 'Wireframe' }).getAttribute('aria-pressed')).toBe('true');
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Slide deck' }));
-    fireEvent.click(screen.getByRole('tab', { name: 'Prototype' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'PPT' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Web / app prototype' }));
     expect(screen.getByRole('button', { name: 'Wireframe' }).getAttribute('aria-pressed')).toBe('true');
 
     fireEvent.click(screen.getByTestId('create-project'));
@@ -207,7 +207,7 @@ describe('NewProjectPanel design system defaults', () => {
 
     expect(onCreate).toHaveBeenCalledWith(
       expect.objectContaining({
-        name: expect.stringMatching(/^Prototype\b/),
+        name: expect.stringMatching(/^Web \/ app prototype\b/),
         metadata: expect.objectContaining({
           kind: 'prototype',
           fidelity: 'high-fidelity',
@@ -216,8 +216,7 @@ describe('NewProjectPanel design system defaults', () => {
     );
   });
 
-  it('saves live artifact creation with prototype kind, live-artifact intent, and fidelity metadata', () => {
-    const onCreate = vi.fn();
+  it('shows only the approved public entry labels and hides legacy freeform entries', () => {
     render(
       <NewProjectPanel
         skills={skills}
@@ -225,28 +224,20 @@ describe('NewProjectPanel design system defaults', () => {
         defaultDesignSystemId="clay"
         templates={[]}
         promptTemplates={[]}
-        onCreate={onCreate}
-        connectors={[]}
+        onCreate={vi.fn()}
       />,
     );
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Live artifact' }));
-    fireEvent.change(screen.getByTestId('new-project-name'), {
-      target: { value: 'Realtime artifact payload' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Wireframe' }));
-    fireEvent.click(screen.getByTestId('create-project'));
-
-    expect(onCreate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        name: 'Realtime artifact payload',
-        metadata: expect.objectContaining({
-          kind: 'prototype',
-          intent: 'live-artifact',
-          fidelity: 'wireframe',
-        }),
-      }),
-    );
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'Web / app prototype',
+      'PPT',
+      'GPT Image 2 image',
+      'From template',
+      'Video Beta',
+      'AI narration Beta',
+    ]);
+    expect(screen.queryByRole('tab', { name: /Live artifact/i })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Other' })).toBeNull();
   });
 
   it('saves deck creation with speaker notes metadata when the toggle is enabled', () => {
@@ -262,7 +253,7 @@ describe('NewProjectPanel design system defaults', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Slide deck' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'PPT' }));
     fireEvent.change(screen.getByTestId('new-project-name'), {
       target: { value: 'Deck speaker notes payload' },
     });
@@ -346,7 +337,7 @@ describe('NewProjectPanel design system defaults', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Image' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'GPT Image 2 image' }));
     fireEvent.change(screen.getByTestId('new-project-name'), {
       target: { value: 'Image payload metadata' },
     });
@@ -383,7 +374,7 @@ describe('NewProjectPanel design system defaults', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Video' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Video Beta' }));
     fireEvent.change(screen.getByTestId('new-project-name'), {
       target: { value: 'Video payload metadata' },
     });
@@ -420,7 +411,7 @@ describe('NewProjectPanel design system defaults', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Audio' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'AI narration Beta' }));
     fireEvent.change(screen.getByTestId('new-project-name'), {
       target: { value: 'Audio payload metadata' },
     });
