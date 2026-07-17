@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ConnectorDetail, ConnectorStatusResponse, ImportFolderResponse } from '@taolong/contracts';
 import { useT } from '../i18n';
 import {
@@ -207,6 +207,29 @@ export function sortConnectorsForSearch(
     .map((entry) => entry.connector);
 }
 
+export function MobileCreateTrigger({ onOpen }: { onOpen: () => void }) {
+  return (
+    <button type="button" className="entry-mobile-create" onClick={onOpen}>
+      <Icon name="plus" size={16} />
+      <span>新建</span>
+    </button>
+  );
+}
+
+export function MobileCreateSheet({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  return (
+    <div className="entry-mobile-create-dialog" role="dialog" aria-modal="true" aria-label="新建项目">
+      <div className="entry-mobile-create-sheet">
+        <div className="entry-mobile-create-head">
+          <strong>新建项目</strong>
+          <button type="button" onClick={onClose} aria-label="关闭新建项目">×</button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 function loadPetRailHidden(): boolean {
   if (typeof window === 'undefined') return false;
   try {
@@ -249,6 +272,7 @@ export function EntryView({
   const [previewPromptTemplate, setPreviewPromptTemplate] =
     useState<PromptTemplateSummary | null>(null);
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => loadSidebarWidth());
+  const [mobileCreateOpen, setMobileCreateOpen] = useState(false);
   const [resizing, setResizing] = useState(false);
   const [connectors, setConnectors] = useState<ConnectorDetail[]>([]);
   const [connectorsLoading, setConnectorsLoading] = useState(false);
@@ -588,6 +612,7 @@ export function EntryView({
       </aside>
       <main className="entry-main" id="main-content">
         <div className="entry-header">
+          <MobileCreateTrigger onOpen={() => setMobileCreateOpen(true)} />
           <div className="entry-tabs" role="tablist">
             <TopTabButton current={topTab} value="designs" label={t('entry.tabDesigns')} onClick={setTopTab} />
             <TopTabButton current={topTab} value="examples" label={t('entry.tabExamples')} onClick={setTopTab} />
@@ -681,6 +706,29 @@ export function EntryView({
             )
           ) : null}
         </div>
+        {mobileCreateOpen ? (
+          <MobileCreateSheet onClose={() => setMobileCreateOpen(false)}>
+            <NewProjectPanel
+              skills={skills}
+              designSystems={designSystems}
+              defaultDesignSystemId={defaultDesignSystemId}
+              templates={templates}
+              promptTemplates={promptTemplates}
+              onCreate={(input) => {
+                setMobileCreateOpen(false);
+                handleCreate(input);
+              }}
+              onImportClaudeDesign={onImportClaudeDesign}
+              onImportFolder={onImportFolder}
+              onImportFolderResponse={onImportFolderResponse}
+              mediaProviders={config.mediaProviders}
+              connectors={connectors}
+              connectorsLoading={connectorsLoading}
+              onOpenConnectorsTab={() => onOpenSettings('composio')}
+              loading={skillsLoading || designSystemsLoading}
+            />
+          </MobileCreateSheet>
+        ) : null}
       </main>
       {showPetRail ? (
         <PetRail

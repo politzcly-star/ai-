@@ -4188,6 +4188,8 @@ button.ghost.danger:hover:not(:disabled) {
   display: flex;
   flex-direction: column;
 }
+.entry-mobile-create,
+.entry-mobile-create-dialog { display: none; }
 
 .entry-brand {
   display: flex;
@@ -13148,6 +13150,60 @@ button.ghost.mcp-copy-btn:hover:not(:disabled) {
   .entry-side {
     display: none;
   }
+
+  .entry-mobile-create {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
+    margin-right: 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-panel);
+    color: var(--text-strong);
+    padding: 7px 10px;
+    font: inherit;
+    font-size: 13px;
+  }
+
+  .entry-mobile-create-dialog {
+    display: flex;
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    align-items: flex-end;
+    background: rgba(20, 28, 43, 0.45);
+  }
+
+  .entry-mobile-create-sheet {
+    width: 100%;
+    max-height: min(86dvh, 760px);
+    overflow: hidden;
+    border-radius: 18px 18px 0 0;
+    background: var(--bg-panel);
+    box-shadow: 0 -12px 36px rgba(0, 0, 0, 0.18);
+  }
+
+  .entry-mobile-create-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .entry-mobile-create-head button {
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--bg-subtle);
+    color: var(--text-strong);
+    font-size: 24px;
+    line-height: 1;
+  }
+
+  .entry-mobile-create-sheet .newproj { max-height: calc(min(86dvh, 760px) - 61px); }
 
   .entry-side-resizer {
     display: none;
