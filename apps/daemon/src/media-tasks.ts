@@ -34,7 +34,7 @@ export interface MediaTaskMetadata {
   billing?: {
     state: 'reserved' | 'charged' | 'refunded';
     points: number;
-    sizeTier: '1K' | '2K';
+    sizeTier: '1K' | '2K' | '4K';
     consumeTxId?: string;
     userId?: string;
   };

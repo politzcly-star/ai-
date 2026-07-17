@@ -44,7 +44,7 @@ import { expandHomePrefix } from './home-expansion.js';
 const PROVIDER_IDS = MEDIA_PROVIDERS.map((p) => p.id);
 type ProviderEntry = { apiKey?: string; baseUrl?: string; model?: string };
 type ProviderMap = Record<string, ProviderEntry>;
-export type MediaSizeTier = '1K' | '2K';
+export type MediaSizeTier = '1K' | '2K' | '4K';
 export type MediaPricing = Record<string, Record<string, Partial<Record<MediaSizeTier, number>>>>;
 type StoredMediaConfig = { providers: ProviderMap; pricing: MediaPricing };
 type JsonRecord = Record<string, unknown>;
@@ -394,7 +394,7 @@ function normalizePricing(value: unknown): MediaPricing {
     if (!isRecord(qualities)) continue;
     for (const [quality, tiers] of Object.entries(qualities)) {
       if (!isRecord(tiers)) continue;
-      for (const tier of ['1K', '2K'] as const) {
+      for (const tier of ['1K', '2K', '4K'] as const) {
         const points = tiers[tier];
         if (points === undefined || points === '') continue;
         if (!Number.isInteger(points) || Number(points) <= 0) {

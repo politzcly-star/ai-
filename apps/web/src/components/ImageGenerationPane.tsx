@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { MediaAspect, Project } from '@taolong/contracts';
+import type { ImageSizeTier, MediaAspect, Project } from '@taolong/contracts';
 import { cancelImageTask, generateImage, listImageTasks, waitImageTask, type ImageMediaTask } from '../api/media';
 import { useI18n } from '../i18n';
 import { patchProject } from '../state/projects';
 import { randomUUID } from '../utils/uuid';
 
 const ASPECTS: MediaAspect[] = ['1:1', '16:9', '9:16', '4:3', '3:4'];
+const SIZE_TIERS: ImageSizeTier[] = ['1K', '2K', '4K'];
 
 export function ImageGenerationPane({
   project,
@@ -20,6 +21,7 @@ export function ImageGenerationPane({
   const zh = locale.startsWith('zh');
   const [prompt, setPrompt] = useState(project.pendingPrompt ?? project.metadata?.promptTemplate?.prompt ?? '');
   const [aspect, setAspect] = useState<MediaAspect>(project.metadata?.imageAspect ?? '1:1');
+  const [sizeTier, setSizeTier] = useState<ImageSizeTier>(project.metadata?.imageSizeTier ?? '1K');
   const [task, setTask] = useState<ImageMediaTask | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -67,11 +69,11 @@ export function ImageGenerationPane({
   }, [acceptTask, task?.taskId, task?.status]);
 
   const persistDraft = useCallback(() => {
-    const metadata = { ...project.metadata, kind: 'image' as const, imageModel: 'gpt-image-2', imageAspect: aspect };
+    const metadata = { ...project.metadata, kind: 'image' as const, imageModel: 'gpt-image-2', imageAspect: aspect, imageSizeTier: sizeTier };
     const next = { ...project, pendingPrompt: prompt, metadata, updatedAt: Date.now() };
     onProjectChange(next);
     void patchProject(project.id, { pendingPrompt: prompt, metadata }).catch(() => undefined);
-  }, [aspect, onProjectChange, project, prompt]);
+  }, [aspect, onProjectChange, project, prompt, sizeTier]);
 
   const submit = async () => {
     if (!prompt.trim() || active) return;
@@ -80,7 +82,7 @@ export function ImageGenerationPane({
     persistDraft();
     try {
       acceptTask(await generateImage(project.id, {
-        prompt: prompt.trim(), aspect, clientRequestId: `image:${randomUUID()}`,
+        prompt: prompt.trim(), aspect, sizeTier, clientRequestId: `image:${randomUUID()}`,
       }));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -115,6 +117,11 @@ export function ImageGenerationPane({
         <label>{zh ? '画幅' : 'Aspect'}
           <select value={aspect} disabled={active} onChange={(event) => setAspect(event.target.value as MediaAspect)} onBlur={persistDraft}>
             {ASPECTS.map((value) => <option key={value}>{value}</option>)}
+          </select>
+        </label>
+        <label>{zh ? '清晰度' : 'Resolution'}
+          <select value={sizeTier} disabled={active} onChange={(event) => setSizeTier(event.target.value as ImageSizeTier)} onBlur={persistDraft}>
+            {SIZE_TIERS.map((value) => <option key={value}>{value}</option>)}
           </select>
         </label>
         {task?.billing ? (

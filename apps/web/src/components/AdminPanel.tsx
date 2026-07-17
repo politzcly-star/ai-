@@ -754,7 +754,7 @@ function TransactionsSection({ t }: { t: (key: keyof Dict, vars?: Record<string,
 
 function AdminMediaSection({ t }: { t: (key: keyof Dict, vars?: Record<string, string | number>) => string }) {
   const [providers, setProviders] = useState<Record<string, MediaProviderCredentials>>({});
-  const [imagePricing, setImagePricing] = useState<{ '1K': string; '2K': string }>({ '1K': '', '2K': '' });
+  const [imagePricing, setImagePricing] = useState<{ '1K': string; '2K': string; '4K': string }>({ '1K': '', '2K': '', '4K': '' });
   const [saving, setSaving] = useState(false);
   const [saveNotice, setSaveNotice] = useState<{ kind: 'success' | 'error'; msg: string } | null>(null);
   const [visibleKeys, setVisibleKeys] = useState<ReadonlySet<string>>(new Set());
@@ -764,7 +764,7 @@ function AdminMediaSection({ t }: { t: (key: keyof Dict, vars?: Record<string, s
       if (result.status === 'ok') {
         setProviders(result.providers ?? {});
         const configured = result.pricing?.['gpt-image-2']?.high ?? {};
-        setImagePricing({ '1K': configured['1K'] ? String(configured['1K']) : '', '2K': configured['2K'] ? String(configured['2K']) : '' });
+        setImagePricing({ '1K': configured['1K'] ? String(configured['1K']) : '', '2K': configured['2K'] ? String(configured['2K']) : '', '4K': configured['4K'] ? String(configured['4K']) : '' });
       }
     }).catch(() => {});
   }, []);
@@ -796,8 +796,8 @@ function AdminMediaSection({ t }: { t: (key: keyof Dict, vars?: Record<string, s
         daemonProviders: providers,
         throwOnError: true,
       });
-      const high: Partial<Record<'1K' | '2K', number>> = {};
-      for (const tier of ['1K', '2K'] as const) {
+      const high: Partial<Record<'1K' | '2K' | '4K', number>> = {};
+      for (const tier of ['1K', '2K', '4K'] as const) {
         if (imagePricing[tier].trim()) high[tier] = Number(imagePricing[tier]);
       }
       await saveMediaPricingToDaemon({ 'gpt-image-2': { high } }, getStoredAdminToken());
@@ -853,7 +853,7 @@ function AdminMediaSection({ t }: { t: (key: keyof Dict, vars?: Record<string, s
           </div>
         </div>
         <div className="admin-media-card-body">
-          {(['1K', '2K'] as const).map((tier) => (
+          {(['1K', '2K', '4K'] as const).map((tier) => (
             <div className="field" key={tier}>
               <label className="field-label">{tier} 积分</label>
               <input className="field-input" type="number" min={1} step={1} value={imagePricing[tier]} onChange={(event) => setImagePricing((current) => ({ ...current, [tier]: event.target.value }))} />

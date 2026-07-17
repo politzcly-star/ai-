@@ -10,6 +10,7 @@ export type ProjectKind =
   | 'audio';
 
 export type MediaAspect = '1:1' | '16:9' | '9:16' | '4:3' | '3:4';
+export type ImageSizeTier = '1K' | '2K' | '4K';
 
 export type AudioKind = 'music' | 'speech' | 'sfx';
 
@@ -84,6 +85,7 @@ export interface ProjectMetadata {
   fromTrustedPicker?: true;
   imageModel?: string;
   imageAspect?: MediaAspect;
+  imageSizeTier?: ImageSizeTier;
   imageStyle?: string;
   videoModel?: string;
   videoLength?: number;

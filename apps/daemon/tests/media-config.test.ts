@@ -272,17 +272,18 @@ describe('media-config OpenAI OAuth fallback', () => {
 
   it('stores model and size pricing without replacing provider credentials', async () => {
     await writeStoredMediaConfig({ providers: { openai: { apiKey: 'keep-me', baseUrl: 'https://media.example/v1' } } });
-    await writeConfig(projectRoot, { pricing: { 'gpt-image-2': { high: { '1K': 8, '2K': 13 } } } });
+    await writeConfig(projectRoot, { pricing: { 'gpt-image-2': { high: { '1K': 8, '2K': 13, '4K': 24 } } } });
 
     await expect(resolveProviderConfig(projectRoot, 'openai')).resolves.toMatchObject({ apiKey: 'keep-me' });
     await expect(readMaskedConfig(projectRoot)).resolves.toMatchObject({
-      pricing: { 'gpt-image-2': { high: { '1K': 8, '2K': 13 } } },
+      pricing: { 'gpt-image-2': { high: { '1K': 8, '2K': 13, '4K': 24 } } },
     });
   });
 
   it('rejects non-positive or fractional prices and has no implicit default', async () => {
     await expect(writeConfig(projectRoot, { pricing: { 'gpt-image-2': { high: { '1K': 0 } } } })).rejects.toThrow('invalid media price');
     await expect(writeConfig(projectRoot, { pricing: { 'gpt-image-2': { high: { '2K': 1.5 } } } })).rejects.toThrow('invalid media price');
+    await expect(writeConfig(projectRoot, { pricing: { 'gpt-image-2': { high: { '4K': -1 } } } })).rejects.toThrow('invalid media price');
     await expect(readMaskedConfig(projectRoot)).resolves.toMatchObject({ pricing: {} });
     await expect(resolveMediaPrice(projectRoot, 'gpt-image-2', 'high', '1K')).resolves.toBeNull();
   });

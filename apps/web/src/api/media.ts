@@ -1,4 +1,4 @@
-import type { MediaAspect } from '@taolong/contracts';
+import type { ImageSizeTier, MediaAspect } from '@taolong/contracts';
 import { authFetch } from './auth';
 
 export type ImageMediaTaskStatus = 'queued' | 'running' | 'done' | 'failed' | 'interrupted';
@@ -13,12 +13,13 @@ export interface ImageMediaTask {
   nextSince?: number;
   file?: { name: string; mime?: string; size?: number };
   error?: { message: string; code?: string; status?: number };
-  billing?: { state: 'reserved' | 'charged' | 'refunded'; points: number; sizeTier: '1K' | '2K' };
+  billing?: { state: 'reserved' | 'charged' | 'refunded'; points: number; sizeTier: ImageSizeTier };
 }
 
 export async function generateImage(projectId: string, input: {
   prompt: string;
   aspect: MediaAspect;
+  sizeTier: ImageSizeTier;
   clientRequestId: string;
   output?: string;
 }): Promise<ImageMediaTask> {

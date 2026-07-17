@@ -16,6 +16,7 @@ describe('image media API', () => {
     await generateImage('project / 1', {
       prompt: 'Blue geometric launch visual',
       aspect: '16:9',
+      sizeTier: '4K',
       clientRequestId: 'image:req-1',
     });
 
@@ -25,6 +26,7 @@ describe('image media API', () => {
       model: 'gpt-image-2',
       prompt: 'Blue geometric launch visual',
       aspect: '16:9',
+      sizeTier: '4K',
       clientRequestId: 'image:req-1',
     });
   });
@@ -47,7 +49,7 @@ describe('image media API', () => {
   it('preserves the protected server error message', async () => {
     mockedAuthFetch.mockResolvedValue(new Response(JSON.stringify({ error: { message: 'Image generation pricing is not configured.' } }), { status: 503 }));
 
-    await expect(generateImage('p1', { prompt: 'x', aspect: '1:1', clientRequestId: 'image:req-1' }))
+    await expect(generateImage('p1', { prompt: 'x', aspect: '1:1', sizeTier: '1K', clientRequestId: 'image:req-1' }))
       .rejects.toMatchObject({ message: 'Image generation pricing is not configured.', status: 503 });
   });
 });

@@ -110,3 +110,10 @@ S-level and route: S4; frozen Task Packet -> Terra milestone implementation -> n
 - Same concrete blocker after three focused repair attempts, unsafe production verification, or failed rollback rehearsal.
 
 Gate Report path: `audits/DESIGN-PRODUCTION-RELIABILITY-M8-gate-report.md`
+
+## Approved pricing addendum - 2026-07-17
+
+- Human approved GPT Image 2 production prices: 1K = 15 points, 2K = 22 points, 4K = 40 points.
+- Read-only upstream review confirmed the Jinsha OpenAI-compatible image gateway accepts and forwards `size` values for 1K, 2K and 4K and bills 4K as a distinct tier. This extends M8-B from the originally proven 1K/2K price shape to an explicit 1K/2K/4K user choice.
+- 4K must be end-to-end and fail closed: shared types, admin price configuration, image workspace selection, request validation, durable billing metadata and provider request size must agree. 1K remains the default for projects without stored size metadata.
+- The existing authorization still permits only one paid 1K production image smoke. 4K is verified through focused provider-seam tests and production configuration/UI black box; no paid 4K call is authorized or required for this Gate.

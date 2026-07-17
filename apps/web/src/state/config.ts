@@ -455,7 +455,7 @@ interface PublicMediaProviderConfigResponse {
   pricing?: MediaPricingConfig;
 }
 
-export type MediaPricingConfig = Record<string, Record<string, Partial<Record<'1K' | '2K', number>>>>;
+export type MediaPricingConfig = Record<string, Record<string, Partial<Record<'1K' | '2K' | '4K', number>>>>;
 
 export type DaemonMediaProvidersFetchResult =
   | {

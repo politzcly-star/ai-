@@ -78,7 +78,7 @@ import { loadCraftSections } from './craft.js';
 import { stageActiveSkill } from './cwd-aliases.js';
 import { buildDesktopPdfExportInput } from './pdf-export.js';
 import { captureScreenshot, closeBrowser, getOrCreateBrowser, type ImageScale } from './image-export.js';
-import { generateMedia, openAIImageSizeTier } from './media.js';
+import { generateMedia } from './media.js';
 import { searchResearch, ResearchError } from './research/index.js';
 import { renderResearchCommandContract } from './prompts/research-contract.js';
 import {
@@ -90,7 +90,7 @@ import {
   VIDEO_LENGTHS_SEC,
   VIDEO_MODELS,
 } from './media-models.js';
-import { readMaskedConfig, resolveMediaPrice, writeConfig } from './media-config.js';
+import { readMaskedConfig, resolveMediaPrice, writeConfig, type MediaSizeTier } from './media-config.js';
 import {
   deleteMediaTask,
   getMediaTask,
@@ -6419,6 +6419,7 @@ export async function startServer({
       const surface = req.body?.surface;
       const model = req.body?.model;
       const aspect = req.body?.aspect;
+      const requestedSizeTier = req.body?.sizeTier as unknown;
       const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
       const explicitImageRequest = project.metadata?.kind === 'image';
       const requestedOutput = typeof req.body?.output === 'string' && req.body.output.trim()
@@ -6434,6 +6435,7 @@ export async function startServer({
       if (explicitImageRequest) {
         if (surface !== 'image' || model !== 'gpt-image-2') return res.status(400).json({ error: { code: 'UNSUPPORTED_IMAGE_REQUEST', message: 'Only explicit gpt-image-2 image generation is supported.' } });
         if (!allowedAspects.has(aspect)) return res.status(400).json({ error: { code: 'INVALID_ASPECT', message: 'Unsupported image aspect.' } });
+        if (requestedSizeTier !== '1K' && requestedSizeTier !== '2K' && requestedSizeTier !== '4K') return res.status(400).json({ error: { code: 'INVALID_SIZE_TIER', message: 'Image size must be 1K, 2K, or 4K.' } });
         if (!prompt || prompt.length > 12_000) return res.status(400).json({ error: { code: 'INVALID_PROMPT', message: 'Prompt must contain 1-12000 characters.' } });
         if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.png$/i.test(output) || sanitizeName(output) !== output) return res.status(400).json({ error: { code: 'INVALID_OUTPUT', message: 'Output must be a safe PNG filename.' } });
         if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/.test(clientRequestId)) return res.status(400).json({ error: { code: 'INVALID_CLIENT_REQUEST_ID', message: 'A valid clientRequestId is required.' } });
@@ -6442,7 +6444,7 @@ export async function startServer({
         if (sameRequest) return res.status(202).json(mediaTaskSnapshot(getLiveMediaTask(db, sameRequest.id)));
         const activeTask = existingTasks.find((candidate) => candidate.status === 'queued' || candidate.status === 'running');
         if (activeTask) return res.status(409).json({ error: { code: 'MEDIA_TASK_ACTIVE', message: 'An image generation task is already active.' }, task: mediaTaskSnapshot(getLiveMediaTask(db, activeTask.id)) });
-        sizeTier = openAIImageSizeTier(model, aspect);
+        sizeTier = requestedSizeTier as MediaSizeTier;
         cost = await resolveMediaPrice(PROJECT_ROOT, model, 'high', sizeTier);
         if (cost === null) return res.status(503).json({ error: { code: 'MEDIA_PRICE_NOT_CONFIGURED', message: 'Image generation pricing is not configured.' } });
 
@@ -6528,6 +6530,7 @@ export async function startServer({
         prompt,
         output,
         aspect,
+        sizeTier: explicitImageRequest ? sizeTier : undefined,
         length:
           typeof req.body?.length === 'number' ? req.body.length : undefined,
         duration:

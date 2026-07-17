@@ -56,7 +56,7 @@ describe('gpt-image-2 route contract', () => {
   }
 
   async function configurePrice() {
-    await writeConfig(process.cwd(), { pricing: { 'gpt-image-2': { high: { '1K': 15, '2K': 22 } } } });
+    await writeConfig(process.cwd(), { pricing: { 'gpt-image-2': { high: { '1K': 15, '2K': 22, '4K': 40 } } } });
   }
 
   async function postGenerate(started: Started, seed: Seed, body: Record<string, unknown>) {
@@ -68,7 +68,7 @@ describe('gpt-image-2 route contract', () => {
   }
 
   function validBody(clientRequestId = 'image:req-0001') {
-    return { surface: 'image', model: 'gpt-image-2', aspect: '1:1', prompt: 'A precise blue geometric product illustration', clientRequestId };
+    return { surface: 'image', model: 'gpt-image-2', aspect: '1:1', sizeTier: '1K', prompt: 'A precise blue geometric product illustration', clientRequestId };
   }
 
   function balance(userId: string): number {
@@ -89,6 +89,10 @@ describe('gpt-image-2 route contract', () => {
     const started = await startServer({ port: 0, returnServer: true, mediaGenerator: generator }) as Started;
     server = started.server;
     const seed = seedImageProject();
+
+    const invalidSize = await postGenerate(started, seed, { ...validBody(), sizeTier: '8K' });
+    expect(invalidSize.status).toBe(400);
+    await expect(invalidSize.json()).resolves.toMatchObject({ error: { code: 'INVALID_SIZE_TIER' } });
 
     const response = await postGenerate(started, seed, { ...validBody(), clientRequestId: '' });
 
@@ -178,7 +182,7 @@ describe('gpt-image-2 route contract', () => {
     server = started.server;
     const seed = seedImageProject();
 
-    const response = await postGenerate(started, seed, { ...validBody('image:req-2k01'), aspect: '16:9' });
+    const response = await postGenerate(started, seed, { ...validBody('image:req-2k01'), aspect: '16:9', sizeTier: '2K' });
     const accepted = await response.json() as { taskId: string; billing?: { points?: number; sizeTier?: string } };
     expect(response.status).toBe(202);
     expect(accepted.billing).toMatchObject({ points: 22, sizeTier: '2K' });
@@ -202,6 +206,29 @@ describe('gpt-image-2 route contract', () => {
     expect(balance(seed.userId)).toBe(78);
     expect(transactionCount(seed.userId, 'consume')).toBe(1);
     expect(transactionCount(seed.userId, 'refund')).toBe(0);
+  });
+
+  it('reserves the configured 4K price and passes the explicit tier to the provider', async () => {
+    await configurePrice();
+    let resolveGeneration: ((value: unknown) => void) | undefined;
+    const generator = vi.fn((args: { output?: string; model: string; surface: string; sizeTier?: string }) => new Promise((resolve) => {
+      resolveGeneration = () => resolve({
+        name: args.output ?? 'unexpected.png', size: 4096, mtime: Date.now(), kind: 'file', mime: 'image/png',
+        model: args.model, surface: args.surface, providerNote: 'test provider result', providerId: 'openai',
+      });
+    })) as never;
+    const started = await startServer({ port: 0, returnServer: true, mediaGenerator: generator }) as Started;
+    server = started.server;
+    const seed = seedImageProject();
+
+    const response = await postGenerate(started, seed, { ...validBody('image:req-4k01'), aspect: '16:9', sizeTier: '4K' });
+    const accepted = await response.json() as { taskId: string; billing?: { points?: number; sizeTier?: string } };
+
+    expect(response.status).toBe(202);
+    expect(accepted.billing).toEqual({ state: 'reserved', points: 40, sizeTier: '4K' });
+    expect(generator).toHaveBeenCalledWith(expect.objectContaining({ aspect: '16:9', sizeTier: '4K' }));
+    expect(balance(seed.userId)).toBe(60);
+    resolveGeneration?.(undefined);
   });
 
   it('reconciles a reserved task after restart and never refunds it twice', async () => {

@@ -53,7 +53,7 @@ import {
   findProvider,
   modelsForSurface,
 } from './media-models.js';
-import { resolveProviderConfig } from './media-config.js';
+import { resolveProviderConfig, type MediaSizeTier } from './media-config.js';
 import {
   ensureProject,
   kindFor,
@@ -72,6 +72,7 @@ type MediaContext = {
   provider: MediaProvider | null;
   prompt: string;
   aspect: string | undefined;
+  sizeTier: MediaSizeTier | undefined;
   length: number | undefined;
   duration: number | undefined;
   voice: string;
@@ -253,7 +254,7 @@ function clampWithWarning(value: unknown, allowed: number[], flagName: string): 
  */
 export async function generateMedia(args: {
   projectRoot: string; projectsRoot: string; projectId: string; surface: MediaSurface; model: string;
-  prompt?: string; output?: string; aspect?: string; length?: number; duration?: number; voice?: string;
+  prompt?: string; output?: string; aspect?: string; sizeTier?: MediaSizeTier; length?: number; duration?: number; voice?: string;
   audioKind?: AudioKind; language?: string; compositionDir?: string; image?: string; onProgress?: ProgressFn; signal?: AbortSignal;
 }) {
   const {
@@ -265,6 +266,7 @@ export async function generateMedia(args: {
     prompt,
     output,
     aspect,
+    sizeTier,
     length,
     duration,
     voice,
@@ -349,6 +351,7 @@ export async function generateMedia(args: {
     provider: findProvider(def.provider),
     prompt: prompt || '',
     aspect: aspect || defaultAspectFor(surface),
+    sizeTier,
     length: clampedLength,
     duration: clampedDuration,
     voice: voice || '',
@@ -581,7 +584,7 @@ async function renderOpenAIImage(ctx: MediaContext, credentials: ProviderConfig)
   const body: Record<string, unknown> = {
     prompt: ctx.prompt || 'A high-quality reference image.',
     n: 1,
-    size: openaiSizeFor(ctx.model, ctx.aspect),
+    size: openaiSizeFor(ctx.model, ctx.aspect, ctx.sizeTier),
   };
   // For non-Azure calls, include `model` in the body. Azure infers it
   // from the deployment in the path so omitting it keeps payloads
@@ -693,11 +696,19 @@ function buildOpenAIImageUrl(baseUrl: string, isAzure: boolean): string {
   return parsed.toString();
 }
 
-export function openaiSizeFor(model: string, aspect?: string): string {
+export function openaiSizeFor(model: string, aspect?: string, sizeTier?: MediaSizeTier): string {
   // gpt-image-1.5 / gpt-image-2 accept arbitrary sizes up to 4096; we
   // pick concrete ones tuned to common aspects so the API never
   // negotiates them down silently.
   if (model.startsWith('gpt-image-')) {
+    if (sizeTier) {
+      const longEdge = sizeTier === '1K' ? 1024 : sizeTier === '2K' ? 2048 : 4096;
+      if (aspect === '16:9') return `${longEdge}x${Math.round(longEdge * 9 / 16)}`;
+      if (aspect === '9:16') return `${Math.round(longEdge * 9 / 16)}x${longEdge}`;
+      if (aspect === '4:3') return `${longEdge}x${Math.round(longEdge * 3 / 4)}`;
+      if (aspect === '3:4') return `${Math.round(longEdge * 3 / 4)}x${longEdge}`;
+      return `${longEdge}x${longEdge}`;
+    }
     if (aspect === '16:9') return '1792x1024';
     if (aspect === '9:16') return '1024x1792';
     if (aspect === '4:3') return '1408x1056';
