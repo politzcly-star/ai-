@@ -24,6 +24,7 @@ Decision: PENDING
 - Authorized real PPT run `dr_b9b094a64a6e4619a7ea` completed in production with 10 Clean Geometric slides. The upstream planner returned after `86256ms`, its output was safely rejected, and audit recorded `plannerOutcome=fallback` / `planner_output_rejected` rather than `provider_failed`. Artifact `ppt_cd2805e5ae0b4713` and revision `av_78f961ee-836` were persisted; PPTX is `250099` bytes (SHA-256 `9e535cbea1a1c4bc02d13be318f12aaf446583cffb67dca1c8536c65f66caf3d`) and preview is `40235` bytes (SHA-256 `1d5ce25c4db7c5cdb02faa16cff9697aed8c1f97ec7e6dc23a2311a30fcfe81e`). Exactly 1 configured PPT point was consumed.
 - A preceding smoke harness failed to stop after its initial HTTP 400 and polled an empty run id; no Design Run, provider call or point charge was created by that attempt. The corrected harness used fail-fast HTTP handling.
 - Real GPT Image 2 remains blocked by the deliberately absent production 1K/2K point prices. Overall decision remains `PENDING` until Human supplies pricing and the single authorized 1K smoke passes.
+- Read-only pricing evidence on 2026-07-17 established the upstream `gpt-image-2` cost: 1K high is `87100` Jinsha quota / approximately `CNY 1.177592`; 2K high is `130650` quota / approximately `CNY 1.766388`. Taolong production reports `pointsPerCny=10`, so rounded break-even is approximately 12/18 points. The recommended 15/22 points yields roughly 21.5%/19.7% gross margin, but remains unconfigured pending Human pricing authority.
 
 ## Checks run
 
