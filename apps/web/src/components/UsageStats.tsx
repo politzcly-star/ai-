@@ -1,9 +1,10 @@
 import { useCallback, useState } from 'react';
 import { useT } from '../i18n';
+import type { Dict } from '../i18n/types';
 import { useUsage } from '../state/usage';
 import { Icon } from './Icon';
 
-const ACTION_TYPE_LABELS: Record<string, string> = {
+const ACTION_TYPE_LABELS: Record<string, keyof Dict> = {
   images_generate: 'quota.action.images',
   videos_generate: 'quota.action.videos',
   exports_generate: 'quota.action.exports',
@@ -46,7 +47,7 @@ export function UsageStats({ onOpenRecharge }: UsageStatsProps) {
     return null;
   }
 
-  const thisMonthEntries = Object.entries(summary.thisMonth) as Array<
+  const thisMonthEntries = Object.entries(summary.thisMonth) as unknown as Array<
     [string, { used: number; total: number }]
   >;
   const actionEntries = Object.entries(summary.allTime.actionCounts);
@@ -145,7 +146,7 @@ export function UsageStats({ onOpenRecharge }: UsageStatsProps) {
                 actionEntries.map(([action, count]) => (
                   <li key={action} className="action-item">
                     <span className="action-label">
-                      {t(ACTION_TYPE_LABELS[action] ?? action)}
+                      {ACTION_TYPE_LABELS[action] ? t(ACTION_TYPE_LABELS[action]) : action}
                     </span>
                     <span className="action-count">{count}</span>
                   </li>

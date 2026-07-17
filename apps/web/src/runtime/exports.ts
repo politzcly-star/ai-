@@ -118,7 +118,7 @@ export async function exportProjectAsImage(opts: {
     const blob = await resp.blob();
     const contentDisposition = resp.headers.get('content-disposition') || '';
     const filenameMatch = /filename\*?=['"]?(?:UTF-8'')?([^;\n"']+)/i.exec(contentDisposition);
-    const filename = filenameMatch ? filenameMatch[1] : `artifact_${opts.scale}x.${opts.format}`;
+    const filename = filenameMatch?.[1] ?? `artifact_${opts.scale}x.${opts.format}`;
 
     triggerDownload(blob, decodeURIComponent(filename));
     return 'success';

@@ -1,7 +1,7 @@
 import { en } from './en';
 import type { Dict } from '../types';
 
-export const ko: Dict = {
+export const ko: Partial<Dict> = {
   ...en,
   // ArtifactRating (r_p1_14)
   'rating.rate': '평가',

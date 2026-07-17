@@ -232,7 +232,7 @@ describe('Design Run v1 PPT route', () => {
         decision: 'rejected',
         metadata: expect.objectContaining({ reason }),
       })]);
-      if (rawPrompt.trim()) expect(JSON.stringify(audit)).not.toContain(rawPrompt);
+      if (typeof rawPrompt === 'string' && rawPrompt.trim()) expect(JSON.stringify(audit)).not.toContain(rawPrompt);
     }
     expect(pptAgentMock.createPptAgentDelivery).not.toHaveBeenCalled();
     expect(revisionCount(ctx.projectId)).toBe(0);

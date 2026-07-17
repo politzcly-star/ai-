@@ -219,7 +219,7 @@ export default function ShowcasePage() {
             <div className={styles.lightboxBackdrop} />
             <div className={styles.lightboxContent} onClick={e => e.stopPropagation()}>
               <img 
-                src={lightboxImage.imageUrl} 
+                src={lightboxImage.imageUrl ?? ''}
                 alt={lightboxImage.title}
                 className={styles.lightboxImage}
               />

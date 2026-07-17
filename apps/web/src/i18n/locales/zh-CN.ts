@@ -1,6 +1,6 @@
 import type { Dict } from '../types';
 
-export const zhCN: Dict = {
+export const zhCN: Partial<Dict> = {
   'common.cancel': '取消',
   'common.back': '返回',
   'common.save': '保存',

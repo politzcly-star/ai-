@@ -49,8 +49,8 @@ describe('i18n locales', () => {
 
       for (const key of englishKeys) {
         const dictKey = key as keyof Dict;
-        expect(placeholders(dict[dictKey]), `${locale}.${key}`).toEqual(
-          placeholders(en[dictKey]),
+        expect(placeholders(dict[dictKey]!), `${locale}.${key}`).toEqual(
+          placeholders(en[dictKey]!),
         );
       }
     }

@@ -91,7 +91,7 @@ function pickFeaturedOrFallback(items: SkillSummary[]): SkillSummary[] {
 }
 
 function imageForSkill(skill: SkillSummary, index: number): string {
-  return skill.thumbnailUrl || skill.imageUrl || FALLBACK_IMAGES[index % FALLBACK_IMAGES.length];
+  return skill.thumbnailUrl || skill.imageUrl || FALLBACK_IMAGES[index % FALLBACK_IMAGES.length] || FALLBACK_SKILLS[0]!.imageUrl;
 }
 
 export function SkillsPreview({ className }: Props) {
@@ -147,7 +147,7 @@ export function SkillsPreview({ className }: Props) {
                   alt={skill.name}
                   loading="lazy"
                   onError={(event) => {
-                    event.currentTarget.src = FALLBACK_IMAGES[index % FALLBACK_IMAGES.length];
+                    event.currentTarget.src = FALLBACK_IMAGES[index % FALLBACK_IMAGES.length] || FALLBACK_SKILLS[0]!.imageUrl;
                   }}
                 />
               </div>

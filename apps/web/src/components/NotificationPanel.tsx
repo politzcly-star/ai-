@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useT } from '../i18n';
+import type { Dict } from '../i18n/types';
 import { Icon } from './Icon';
 import {
   getNotifications,
@@ -10,7 +11,9 @@ import {
   type NotificationType,
 } from '../api/notifications';
 
-function formatRelativeTime(timestamp: number, t: (key: string, opts?: Record<string, unknown>) => string): string {
+type Translator = ReturnType<typeof useT>;
+
+function formatRelativeTime(timestamp: number, t: Translator): string {
   const now = Date.now();
   const diff = now - timestamp;
   const minutes = Math.floor(diff / 60000);
@@ -37,7 +40,7 @@ function getNotificationIcon(type: NotificationType): string {
   }
 }
 
-function getNotificationTypeLabel(type: NotificationType, t: (key: string) => string): string {
+function getNotificationTypeLabel(type: NotificationType, t: Translator): string {
   switch (type) {
     case 'render_complete':
       return t('notifications.renderComplete');
@@ -51,7 +54,7 @@ function getNotificationTypeLabel(type: NotificationType, t: (key: string) => st
   }
 }
 
-const NOTIFICATION_TYPES: Array<{ value: NotificationType | ''; label: string }> = [
+const NOTIFICATION_TYPES: Array<{ value: NotificationType | ''; label: keyof Dict }> = [
   { value: '', label: 'notifications.all' },
   { value: 'render_complete', label: 'notifications.renderComplete' },
   { value: 'render_failed', label: 'notifications.renderFailed' },
@@ -63,7 +66,7 @@ interface NotificationItemProps {
   notification: Notification;
   onMarkRead: (id: string) => void;
   onDelete: (id: string) => void;
-  t: (key: string) => string;
+  t: Translator;
 }
 
 function NotificationItem({ notification, onMarkRead, onDelete, t }: NotificationItemProps) {

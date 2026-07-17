@@ -20,7 +20,7 @@ export interface WorkflowEvent {
   payload?: WorkflowEventPayload;
 }
 
-export type WorkflowEventSink = (event: WorkflowEvent) => void | Promise<void>;
+export type WorkflowEventSink = (event: WorkflowEvent) => unknown | Promise<unknown>;
 
 export function isTerminalWorkflowEvent(event: WorkflowEvent): boolean {
   return event.stage === 'completed' || event.stage === 'failed' || event.stage === 'cancelled';

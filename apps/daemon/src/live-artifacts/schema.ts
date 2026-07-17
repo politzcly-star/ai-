@@ -143,7 +143,7 @@ export interface LiveArtifactValidationIssue {
 }
 
 export type LiveArtifactValidationResult<T> =
-  | { ok: true; value: T }
+  | { ok: true; value: T; issues?: never }
   | { ok: false; error: string; issues: LiveArtifactValidationIssue[] };
 
 const MAX_ID_LENGTH = 128;

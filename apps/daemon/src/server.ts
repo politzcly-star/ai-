@@ -426,7 +426,7 @@ export function signDesktopImportToken(
 }
 
 type DesktopImportTokenVerification =
-  | { ok: true; nonce: string; exp: number }
+  | { ok: true; nonce: string; exp: number; reason?: never }
   | { ok: false; reason: string };
 
 /**
@@ -1270,7 +1270,7 @@ export function normalizeProjectDisplayStatus(status) {
 export function composeProjectDisplayStatus(
   baseStatus,
   awaitingInputProjects,
-  projectId,
+  projectId = '',
 ) {
   if (
     baseStatus.value === 'succeeded' &&

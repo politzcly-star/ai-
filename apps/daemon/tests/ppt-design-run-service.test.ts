@@ -53,7 +53,7 @@ describe('PPT Design Run total deadline boundaries', () => {
     });
 
     try {
-      await expect(service.generate(input(controller.signal, 100))).rejects.toMatchObject<PptDesignRunError>({
+      await expect(service.generate(input(controller.signal, 100))).rejects.toMatchObject({
         code: 'PROVIDER_TIMEOUT',
       });
       expect(controller.signal.aborted).toBe(false);
@@ -68,7 +68,7 @@ describe('PPT Design Run total deadline boundaries', () => {
 
   it('records an explicit successful fallback outcome for rejected planner output', async () => {
     const controller = new AbortController();
-    const fallbackDelivery = { ...delivery(), plannerFallback: { phase: 'model_output', reason: 'planner_output_rejected' } } as never;
+    const fallbackDelivery = { ...(delivery() as object), plannerFallback: { phase: 'model_output', reason: 'planner_output_rejected' } } as never;
     const workflowRun = vi.fn(async () => fallbackDelivery);
     const audit = vi.fn();
     const service = createPptDesignRunService({
@@ -157,7 +157,7 @@ describe('PPT Design Run total deadline boundaries', () => {
       billing: billing as never,
     });
 
-    await expect(service.generate(input(controller.signal))).rejects.toMatchObject<PptDesignRunError>({
+    await expect(service.generate(input(controller.signal))).rejects.toMatchObject({
       code: 'PROVIDER_TIMEOUT',
     });
     expect(artifacts.cleanup).toHaveBeenCalledWith(expect.objectContaining({
@@ -201,7 +201,7 @@ describe('PPT Design Run total deadline boundaries', () => {
     });
 
     try {
-      await expect(service.generate(input(controller.signal, 100))).rejects.toMatchObject<PptDesignRunError>({
+      await expect(service.generate(input(controller.signal, 100))).rejects.toMatchObject({
         code: 'PROVIDER_TIMEOUT',
       });
       expect(billing.refundConsumed).toHaveBeenCalledOnce();

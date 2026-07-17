@@ -11,6 +11,7 @@ export interface ShowcaseSubmission {
   title: string;
   description: string;
   imageUrl: string | null;
+  category?: string | null;
   status?: 'pending' | 'approved' | 'rejected';
   submittedAt?: number;
   reviewedAt?: number | null;

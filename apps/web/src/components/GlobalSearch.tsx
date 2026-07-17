@@ -263,7 +263,7 @@ export function GlobalSearch({ projects, templates, skills, onClose, onOpenSetti
   const getGlobalIndex = useCallback((sectionIdx: number, itemIdx: number): number => {
     let idx = 0;
     for (let i = 0; i < sectionIdx; i++) {
-      idx += sections[i].results.length;
+      idx += sections[i]?.results.length ?? 0;
     }
     return idx + itemIdx;
   }, [sections]);

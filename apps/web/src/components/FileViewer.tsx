@@ -303,6 +303,7 @@ function setSlideStateCached(key: string, state: SlideState) {
 interface Props {
   projectId: string;
   file: ProjectFile;
+  artifactId?: string;
   liveHtml?: string;
   isDeck?: boolean;
   onExportAsPptx?: ((fileName: string) => void) | undefined;
@@ -312,6 +313,11 @@ interface Props {
   onRemovePreviewComment?: (commentId: string) => Promise<void>;
   onSendBoardCommentAttachments?: (attachments: ChatCommentAttachment[]) => Promise<void> | void;
   onFileSaved?: () => Promise<void> | void;
+}
+
+function artifactIdFromFile(file: ProjectFile): string | undefined {
+  const artifactId = file.artifactManifest?.metadata?.artifactId;
+  return typeof artifactId === 'string' && artifactId.trim() ? artifactId : undefined;
 }
 
 /**
@@ -332,6 +338,7 @@ export function notifyIframeOfManualEditSelection(
 export function FileViewer({
   projectId,
   file,
+  artifactId: explicitArtifactId,
   liveHtml,
   isDeck,
   onExportAsPptx,
@@ -342,6 +349,7 @@ export function FileViewer({
   onSendBoardCommentAttachments,
   onFileSaved,
 }: Props) {
+  const artifactId = explicitArtifactId ?? artifactIdFromFile(file);
   const rendererMatch = artifactRendererRegistry.resolve({
     file,
     isDeckHint: Boolean(isDeck),
@@ -352,6 +360,7 @@ export function FileViewer({
       <HtmlViewer
         projectId={projectId}
         file={file}
+        artifactId={artifactId}
         liveHtml={liveHtml}
         isDeck={rendererMatch.renderer.id === 'deck-html'}
         onExportAsPptx={onExportAsPptx}
@@ -1011,6 +1020,16 @@ export function LiveArtifactViewer({
           >
             <Icon name="star" size={13} />
             <span>{t('rating.rate')}</span>
+          </button>
+          <button
+            type="button"
+            className={`viewer-action ${qualityPanelOpen ? 'active' : ''}`}
+            onClick={() => setQualityPanelOpen((v) => !v)}
+            title={t('quality.title')}
+            aria-pressed={qualityPanelOpen}
+          >
+            <Icon name="sparkles" size={13} />
+            <span>{t('quality.title')}</span>
           </button>
           <button
             type="button"
@@ -3822,6 +3841,7 @@ function DocumentPreviewViewer({
 function HtmlViewer({
   projectId,
   file,
+  artifactId,
   liveHtml,
   isDeck,
   onExportAsPptx,
@@ -3834,6 +3854,7 @@ function HtmlViewer({
 }: {
   projectId: string;
   file: ProjectFile;
+  artifactId?: string;
   liveHtml?: string;
   isDeck: boolean;
   onExportAsPptx?: ((fileName: string) => void) | undefined;
@@ -3890,6 +3911,7 @@ function HtmlViewer({
   // for hint managing hint box state
   const [openHintBox, setOpenHintBox] = useState(true);
   const [manualEditMode, setManualEditMode] = useState(false);
+  const [qualityPanelOpen, setQualityPanelOpen] = useState(false);
   const [manualEditTargets, setManualEditTargets] = useState<ManualEditTarget[]>([]);
   const [selectedManualEditTarget, setSelectedManualEditTarget] = useState<ManualEditTarget | null>(null);
   const [manualEditDraft, setManualEditDraft] = useState<ManualEditDraft>(() => emptyManualEditDraft());
@@ -5355,24 +5377,27 @@ function HtmlViewer({
             <Icon name="edit" size={13} />
             <span>{t('fileViewer.edit')}</span>
           </button>
-          <button
-            type="button"
-            className="viewer-action"
-            onClick={() => {
-              if (qualityPanelOpen) {
-                setQualityPanelOpen(false);
-              } else {
-                setInspectMode(false);
-                setManualEditMode(false);
-                setBoardMode(false);
-                setQualityPanelOpen(true);
-              }
-            }}
-            title={t('quality.analysis')}
-          >
-            <Icon name="chart-radar" size={13} />
-            <span>{t('quality.analysis')}</span>
-          </button>
+          {artifactId ? (
+            <button
+              type="button"
+              className={`viewer-action${qualityPanelOpen ? ' active' : ''}`}
+              onClick={() => {
+                if (qualityPanelOpen) {
+                  setQualityPanelOpen(false);
+                } else {
+                  setInspectMode(false);
+                  setManualEditMode(false);
+                  setBoardMode(false);
+                  setQualityPanelOpen(true);
+                }
+              }}
+              title={t('quality.analysis')}
+              aria-pressed={qualityPanelOpen}
+            >
+              <Icon name="chart-radar" size={13} />
+              <span>{t('quality.analysis')}</span>
+            </button>
+          ) : null}
           <span className="viewer-divider" aria-hidden />
           <button
             type="button"
@@ -5623,6 +5648,11 @@ function HtmlViewer({
           ) : null}
         </>)}
       <div className="viewer-body" ref={previewBodyRef}>
+        {qualityPanelOpen && artifactId ? (
+          <div className="artifact-quality-panel-container">
+            <ArtifactQualityPanel artifactId={artifactId} onClose={() => setQualityPanelOpen(false)} />
+          </div>
+        ) : null}
         {source === null ? (
           <div className="viewer-empty">{t('fileViewer.loading')}</div>
         ) : mode === 'preview' ? (

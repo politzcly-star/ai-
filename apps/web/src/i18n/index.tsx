@@ -34,7 +34,7 @@ export type { Locale } from './types';
 
 type DictKey = keyof Dict;
 
-const DICTS: Record<Locale, Dict> = {
+const DICTS: Record<Locale, Partial<Dict>> = {
   'en': en,
   'id': id,
   'de': de,

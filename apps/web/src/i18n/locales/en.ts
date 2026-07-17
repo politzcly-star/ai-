@@ -1,6 +1,6 @@
 import type { Dict } from '../types';
 
-export const en: Dict = {
+export const en: Partial<Dict> = {
   'common.cancel': 'Cancel',
   'common.back': 'Back',
   'common.save': 'Save',

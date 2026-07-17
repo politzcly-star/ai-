@@ -732,12 +732,12 @@ describe('SettingsDialog execution settings Local CLI interactions', () => {
       'https://github.com/google-gemini/gemini-cli',
     );
     expect(
-      screen.getByText(en['settings.agentInstall.stepAuth']),
+      screen.getByText(en['settings.agentInstall.stepAuth']!),
     ).toBeTruthy();
     expect(
-      screen.getByText(en['settings.agentInstall.stepSelect']),
+      screen.getByText(en['settings.agentInstall.stepSelect']!),
     ).toBeTruthy();
-    expect(screen.getByText(en['settings.agentInstall.pathHint'])).toBeTruthy();
+    expect(screen.getByText(en['settings.agentInstall.pathHint']!)).toBeTruthy();
 
     fireEvent.click(codexCard);
     await waitForPersist(

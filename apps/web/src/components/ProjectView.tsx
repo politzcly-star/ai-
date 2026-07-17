@@ -1255,7 +1255,7 @@ export function ProjectView({
             )
           : usesSharedProxy
             ? '共享 AI'
-          : apiProtocolModelLabel(config.apiProtocol, config.model);
+          : apiProtocolModelLabel(config.apiProtocol ?? 'anthropic', config.model);
       const assistantId = randomUUID();
       const pptTicketId = `ppt_${assistantId}`;
       const assistantMsg: ChatMessage = {
@@ -1265,7 +1265,7 @@ export function ProjectView({
         // Persist the dedicated marker before the create response returns.
         // A refresh in that window can then recover by ppt-ticket without
         // the generic chat reattach path claiming this message.
-        ...resolveAssistantAgentIdentity(pptRequest, assistantAgentId, assistantAgentName),
+        ...resolveAssistantAgentIdentity(pptRequest, assistantAgentId, assistantAgentName ?? ''),
         events: [],
         createdAt: startedAt,
         runStatus: pptRequest || usesDaemonRun ? 'running' : undefined,
@@ -2187,7 +2187,7 @@ export function ProjectView({
   // r_p1_07: Extract the latest AI assistant message text for parameter suggestions
   const aiLatestText = useMemo(() => {
     const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant');
-    return lastAssistant?.text ?? null;
+    return lastAssistant?.content ?? null;
   }, [messages]);
 
   // ⌘+Shift+K (mac) / Ctrl+Shift+K (others) → Continue in CLI. Mirrors

@@ -24,7 +24,7 @@ export interface ReviewPanelProps {
   onClose: () => void;
 }
 
-function formatTimestamp(timestamp: number): string {
+function formatTimestamp(timestamp: number, t: ReturnType<typeof useT>): string {
   const date = new Date(timestamp);
   const now = new Date();
   const diffMs = now.getTime() - date.getTime();
@@ -339,7 +339,7 @@ export function ReviewPanel({ projectId, isOpen, onClose }: ReviewPanelProps) {
                       <div key={comment.id} className="review-comment-item">
                         <div className="review-comment-header">
                           <span className="review-comment-time">
-                            {formatTimestamp(comment.createdAt)}
+                            {formatTimestamp(comment.createdAt, t)}
                           </span>
                           <button
                             type="button"

@@ -17,6 +17,7 @@ import {
 import { composeProjectDisplayStatus } from '../src/server.js';
 
 const tempDirs: string[] = [];
+const TEST_USER_ID = 'user-1';
 
 afterEach(() => {
   closeDatabase();
@@ -31,9 +32,15 @@ function createDb(): Database.Database {
   return openDatabase(dir, { dataDir: path.join(dir, '.od') });
 }
 
-function seedProject(db: Database.Database, projectId: string, runStatus = 'succeeded') {
+function seedProject(
+  db: Database.Database,
+  projectId: string,
+  runStatus = 'succeeded',
+  userId = TEST_USER_ID,
+) {
   insertProject(db, {
     id: projectId,
+    userId,
     name: projectId,
     createdAt: 1,
     updatedAt: 1,
@@ -72,7 +79,30 @@ test('unanswered structured question marks project as awaiting input', () => {
 
   addMessage(db, conversationId, 'assistant-question', 'assistant', 'Need one choice\n<question-form id="q1">');
 
-  assert.deepEqual([...listProjectsAwaitingInput(db)], ['project-a']);
+  assert.deepEqual([...listProjectsAwaitingInput(db, TEST_USER_ID)], ['project-a']);
+});
+
+test('project status queries do not expose another user\'s runs or awaiting input', () => {
+  const db = createDb();
+  const userAConversation = seedProject(db, 'project-user-a', 'running', 'user-a');
+  const userBConversation = seedProject(db, 'project-user-b', 'failed', 'user-b');
+
+  addMessage(db, userAConversation, 'user-a-question', 'assistant', '<question-form id="user-a">');
+  addMessage(db, userBConversation, 'user-b-question', 'assistant', '<question-form id="user-b">');
+
+  const userAAwaiting = listProjectsAwaitingInput(db, 'user-a');
+  const userARuns = listLatestProjectRunStatuses(db, 'user-a');
+  const userBAwaiting = listProjectsAwaitingInput(db, 'user-b');
+  const userBRuns = listLatestProjectRunStatuses(db, 'user-b');
+
+  assert.deepEqual([...userAAwaiting], ['project-user-a']);
+  assert.deepEqual([...userBAwaiting], ['project-user-b']);
+  assert.equal(userARuns.get('project-user-a')?.value, 'running');
+  assert.equal(userBRuns.get('project-user-b')?.value, 'failed');
+  assert.equal(userAAwaiting.has('project-user-b'), false);
+  assert.equal(userARuns.has('project-user-b'), false);
+  assert.equal(userBAwaiting.has('project-user-a'), false);
+  assert.equal(userBRuns.has('project-user-a'), false);
 });
 
 test('user reply after structured question clears awaiting input', () => {
@@ -82,7 +112,7 @@ test('user reply after structured question clears awaiting input', () => {
   addMessage(db, conversationId, 'assistant-question', 'assistant', '<question-form id="q1">');
   addMessage(db, conversationId, 'user-answer', 'user', 'Here is my answer');
 
-  assert.equal(listProjectsAwaitingInput(db).has('project-b'), false);
+  assert.equal(listProjectsAwaitingInput(db, TEST_USER_ID).has('project-b'), false);
 });
 
 test('latest structured question form wins across assistant turns', () => {
@@ -93,7 +123,7 @@ test('latest structured question form wins across assistant turns', () => {
   addMessage(db, conversationId, 'user-answer', 'user', 'answered');
   addMessage(db, conversationId, 'assistant-question-2', 'assistant', '<question-form id="q2">');
 
-  assert.equal(listProjectsAwaitingInput(db).has('project-c'), true);
+  assert.equal(listProjectsAwaitingInput(db, TEST_USER_ID).has('project-c'), true);
 });
 
 test('plain text question does not mark awaiting input', () => {
@@ -102,7 +132,7 @@ test('plain text question does not mark awaiting input', () => {
 
   addMessage(db, conversationId, 'assistant-question', 'assistant', 'Can you clarify the color palette?');
 
-  assert.equal(listProjectsAwaitingInput(db).has('project-d'), false);
+  assert.equal(listProjectsAwaitingInput(db, TEST_USER_ID).has('project-d'), false);
 });
 
 test('only succeeded statuses are overridden by awaiting input', () => {
@@ -115,8 +145,8 @@ test('only succeeded statuses are overridden by awaiting input', () => {
   addMessage(db, canceledConversationId, 'canceled-question', 'assistant', '<question-form id="canceled">');
   addMessage(db, runningConversationId, 'running-question', 'assistant', '<question-form id="running">');
 
-  const awaiting = listProjectsAwaitingInput(db);
-  const runStatuses = listLatestProjectRunStatuses(db);
+  const awaiting = listProjectsAwaitingInput(db, TEST_USER_ID);
+  const runStatuses = listLatestProjectRunStatuses(db, TEST_USER_ID);
 
   assert.equal(awaiting.has('project-failed'), true);
   assert.equal(awaiting.has('project-canceled'), true);
@@ -148,7 +178,7 @@ test('queued db-latest run status surfaces as running in project projection', ()
   const db = createDb();
   seedProject(db, 'project-queued-db', 'queued');
 
-  const runStatuses = listLatestProjectRunStatuses(db);
+  const runStatuses = listLatestProjectRunStatuses(db, TEST_USER_ID);
   const status = composeProjectDisplayStatus(
     runStatuses.get('project-queued-db') ?? { value: 'not_started' },
     new Set(),

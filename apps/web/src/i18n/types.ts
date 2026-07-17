@@ -28,7 +28,87 @@ export const LOCALE_LABEL: Record<Locale, string> = {
 // Translation dictionary shape — flat keys, dot-namespaced. We keep it
 // flat (not deeply nested) so missing-key TS errors point straight at the
 // offending string instead of a generic object mismatch.
+type TranslationExtensionNamespace =
+  | 'a11y'
+  | 'admin'
+  | 'agentPicker'
+  | 'app'
+  | 'artifact'
+  | 'assistant'
+  | 'auth'
+  | 'avatar'
+  | 'backup'
+  | 'chat'
+  | 'comment'
+  | 'common'
+  | 'connectors'
+  | 'conv'
+  | 'designFiles'
+  | 'designs'
+  | 'diff'
+  | 'ds'
+  | 'emailVerification'
+  | 'embed'
+  | 'entry'
+  | 'errors'
+  | 'examples'
+  | 'export'
+  | 'faq'
+  | 'fileViewer'
+  | 'finalize'
+  | 'firstRechargeGuide'
+  | 'globalSearch'
+  | 'help'
+  | 'liveArtifact'
+  | 'lowPoints'
+  | 'manualEdit'
+  | 'mcp'
+  | 'media'
+  | 'misc'
+  | 'mobileNav'
+  | 'newproj'
+  | 'notifications'
+  | 'notify'
+  | 'onboarding'
+  | 'params'
+  | 'pasteDialog'
+  | 'pc'
+  | 'pet'
+  | 'points'
+  | 'preview'
+  | 'project'
+  | 'projectOrganizer'
+  | 'promptTemplates'
+  | 'pwa'
+  | 'qf'
+  | 'quality'
+  | 'questionForm'
+  | 'quickSwitcher'
+  | 'quota'
+  | 'rating'
+  | 'recharge'
+  | 'recommendations'
+  | 'review'
+  | 'routines'
+  | 'search'
+  | 'share'
+  | 'showcase'
+  | 'settings'
+  | 'shared'
+  | 'sketch'
+  | 'skill'
+  | 'skillWizard'
+  | 'template'
+  | 'testimonial'
+  | 'toast'
+  | 'tool'
+  | 'tutorials'
+  | 'usage'
+  | 'version'
+  | 'workspace';
+
 export interface Dict {
+  [key: `${TranslationExtensionNamespace}.${string}`]: string;
   // Common
   'common.cancel': string;
   'common.save': string;
@@ -2319,7 +2399,3 @@ export interface Dict {
   'search.keyboardHint': string;
   'search.searchPageTitle': string;
 }
-
-// TEMPORARY PLACEHOLDER - delete this line when all Dict entries are in place
-// This allows checking that all keys exist in Dict type before committing
-const __DICT_PLACEHOLDER: Partial<Dict> = {};

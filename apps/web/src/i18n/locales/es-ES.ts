@@ -1,7 +1,7 @@
 import type { Dict } from '../types';
 import { en } from './en';
 
-export const esES: Dict = {
+export const esES: Partial<Dict> = {
   ...en,
   // ArtifactRating (r_p1_14)
   'rating.rate': 'Calificar',

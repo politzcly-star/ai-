@@ -49,6 +49,7 @@ type IconName =
   | 'chart-bar'
   | 'chart-radar'
   | 'credit-card'
+  | 'database'
   | 'sparkles'
   | 'trending-up'
   | 'trending-down'
@@ -65,7 +66,13 @@ type IconName =
   | 'maximize'
   | 'x'
   | 'alert-triangle'
-  | 'chevron-up';
+  | 'archive'
+  | 'chevron-up'
+  | 'folder-open'
+  | 'heart'
+  | 'heart-filled'
+  | 'mail'
+  | 'rotate-ccw';
 
 interface Props extends Omit<SVGProps<SVGSVGElement>, 'name'> {
   name: IconName;
@@ -431,6 +438,23 @@ export function Icon({ name, size = 14, strokeWidth = 1.6, ...rest }: Props) {
           <path d="M1 10h22" />
         </svg>
       );
+    case 'database':
+      return (
+        <svg {...common}>
+          <ellipse cx={12} cy={5} rx={8} ry={3} />
+          <path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5" />
+          <path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3" />
+        </svg>
+      );
+    case 'archive':
+    case 'folder-open':
+    case 'rotate-ccw':
+      return <svg {...common}><path d="M3 7h18v13H3z" /><path d="M3 7l3-3h5l2 3" /></svg>;
+    case 'heart':
+    case 'heart-filled':
+      return <svg {...common} fill={name === 'heart-filled' ? 'currentColor' : 'none'}><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.9-8.6a5.5 5.5 0 0 0-.1-7.8Z" /></svg>;
+    case 'mail':
+      return <svg {...common}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></svg>;
     case 'sparkles':
       return (
         <svg {...common}>

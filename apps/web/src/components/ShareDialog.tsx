@@ -192,7 +192,7 @@ export function ShareDialog({ open, projectId, onClose }: Props) {
 
   if (!open) return null;
 
-  const showForm = state.kind === 'idle' || state.kind === 'error';
+  const showForm = state.kind !== 'created' && !(state.kind === 'idle' && state.hasExisting);
   const showCreated = state.kind === 'created' || (state.kind === 'idle' && state.hasExisting);
 
   return (

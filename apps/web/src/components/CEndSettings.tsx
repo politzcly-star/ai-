@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useT, useI18n, LOCALE_LABEL, LOCALES, type Locale } from '../i18n';
+import type { Dict } from '../i18n/types';
 import { useAuth } from '../state/auth';
 import { usePoints } from '../state/points';
 import { useUsage } from '../state/usage';
@@ -1159,8 +1160,9 @@ function BackupSection({ open }: BackupSectionProps) {
       setBackups(backupsData.backups);
       setStorageUsed(backupsData.storageUsed);
       setProjects(projectsData);
-      if (projectsData.length > 0 && !selectedProjectId) {
-        setSelectedProjectId(projectsData[0].id);
+      const firstProject = projectsData[0];
+      if (firstProject && !selectedProjectId) {
+        setSelectedProjectId(firstProject.id);
       }
     } catch (err) {
       console.error('[BackupSection] Failed to load data:', err);
@@ -1292,7 +1294,7 @@ function BackupSection({ open }: BackupSectionProps) {
               aria-pressed={schedule?.scheduleType === value}
               onClick={() => handleScheduleChange(value)}
             >
-              <span>{t(labelKey)}</span>
+              <span>{t(labelKey as keyof Dict)}</span>
             </button>
           ))}
         </div>

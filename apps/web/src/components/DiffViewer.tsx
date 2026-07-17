@@ -33,9 +33,9 @@ function computeTextDiff(oldText: string, newText: string): DiffLine[] {
   for (let i = 1; i <= m; i++) {
     for (let j = 1; j <= n; j++) {
       if (oldLines[i - 1] === newLines[j - 1]) {
-        dp[i][j] = dp[i - 1][j - 1] + 1;
+        dp[i]![j] = (dp[i - 1]![j - 1] ?? 0) + 1;
       } else {
-        dp[i][j] = Math.max(dp[i - 1][j], dp[i][j - 1]);
+        dp[i]![j] = Math.max(dp[i - 1]![j] ?? 0, dp[i]![j - 1] ?? 0);
       }
     }
   }
@@ -49,23 +49,23 @@ function computeTextDiff(oldText: string, newText: string): DiffLine[] {
         type: 'unchanged',
         leftLineNum: i,
         rightLineNum: j,
-        leftContent: oldLines[i - 1],
-        rightContent: newLines[j - 1],
+        leftContent: oldLines[i - 1] ?? '',
+        rightContent: newLines[j - 1] ?? '',
       });
       i--;
       j--;
-    } else if (j > 0 && (i === 0 || dp[i][j - 1] >= dp[i - 1][j])) {
+    } else if (j > 0 && (i === 0 || (dp[i]![j - 1] ?? 0) >= (dp[i - 1]![j] ?? 0))) {
       diff.unshift({
         type: 'added',
         rightLineNum: j,
-        rightContent: newLines[j - 1],
+        rightContent: newLines[j - 1] ?? '',
       });
       j--;
     } else {
       diff.unshift({
         type: 'removed',
         leftLineNum: i,
-        leftContent: oldLines[i - 1],
+        leftContent: oldLines[i - 1] ?? '',
       });
       i--;
     }
@@ -75,14 +75,15 @@ function computeTextDiff(oldText: string, newText: string): DiffLine[] {
   const merged: DiffLine[] = [];
   let k = 0;
   while (k < diff.length) {
-    const curr = diff[k];
-    if (curr.type === 'removed' && k + 1 < diff.length && diff[k + 1].type === 'added') {
+    const curr = diff[k]!;
+    const next = diff[k + 1];
+    if (curr.type === 'removed' && next?.type === 'added') {
       merged.push({
         type: 'modified',
         leftLineNum: curr.leftLineNum,
-        rightLineNum: diff[k + 1].rightLineNum,
+        rightLineNum: next.rightLineNum,
         leftContent: curr.leftContent,
-        rightContent: diff[k + 1].rightContent,
+        rightContent: next.rightContent,
       });
       k += 2;
     } else {

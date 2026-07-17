@@ -20,7 +20,7 @@ interface FilteredFAQItem {
 }
 
 export function HelpCenter({ isOpen, onClose }: HelpCenterProps) {
-  const t = useT('help' as keyof Dict);
+  const t = useT();
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);

@@ -27,7 +27,9 @@ export type R11NewLedger = Readonly<{
   items: readonly R11Item[]; charts?: Readonly<Record<string, R11Chart>>; readingPath: readonly string[];
   allowedIntersections?: readonly (readonly [string, string])[];
 }>;
-export type R11Ledger = R10Ledger | R11NewLedger;
+export type R11Ledger = (R10Ledger | R11NewLedger) & {
+  charts?: Readonly<Record<string, R11Chart>>;
+};
 
 type Binding = Readonly<{
   id: string; slot: string; primitive: R11Primitive; text?: string; fontPt?: number; textRole?: R11TextRole;

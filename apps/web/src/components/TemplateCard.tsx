@@ -2,13 +2,14 @@
 
 import { useState, useCallback } from 'react';
 import { useT } from '../i18n';
+import type { Dict } from '../i18n/types';
 
 export interface Template {
   id: string;
   name: string;
   thumbnail: string;
   category: string;
-  categoryKey?: string;
+  categoryKey?: keyof Dict;
 }
 
 interface TemplateCardProps {

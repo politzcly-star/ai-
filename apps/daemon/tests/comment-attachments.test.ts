@@ -111,7 +111,7 @@ describe('preview comment persistence', () => {
       target: target({ elementId: 'chart' }),
       note: 'Fix chart',
     });
-    deleteProject(db, 'project-1');
+    deleteProject(db, 'project-1', 'user-1');
     expect(listPreviewComments(db, 'project-1', 'conversation-2')).toEqual([]);
   });
 

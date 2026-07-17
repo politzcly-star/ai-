@@ -145,6 +145,37 @@ describe('FileViewer SVG artifacts', () => {
     expect(markup).not.toContain('data-od-render-mode="srcdoc"');
   });
 
+  it('keeps the HTML quality-analysis entry and opens the existing artifact panel', () => {
+    const file = baseFile({
+      name: 'quality.html',
+      path: 'quality.html',
+      mime: 'text/html',
+      kind: 'html',
+      artifactManifest: {
+        version: 1,
+        kind: 'html',
+        title: 'Quality page',
+        entry: 'quality.html',
+        renderer: 'html',
+        exports: ['html'],
+      },
+    });
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
+
+    render(
+      <FileViewer
+        projectId="project-1"
+        file={file}
+        artifactId="artifact-quality-1"
+        liveHtml="<html><body>quality</body></html>"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Quality Analysis' }));
+
+    expect(screen.getByText('Analyzing...')).toBeTruthy();
+  });
+
   it('keeps decks on the srcDoc path so the deck postMessage bridge can run', () => {
     const file = baseFile({
       name: 'deck.html',

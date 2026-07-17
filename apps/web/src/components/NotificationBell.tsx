@@ -12,7 +12,9 @@ import {
 } from '../api/notifications';
 import { navigate } from '../router';
 
-function formatRelativeTime(timestamp: number, t: (key: string, opts?: Record<string, unknown>) => string): string {
+type Translator = ReturnType<typeof useT>;
+
+function formatRelativeTime(timestamp: number, t: Translator): string {
   const now = Date.now();
   const diff = now - timestamp;
   const minutes = Math.floor(diff / 60000);
@@ -39,7 +41,7 @@ function getNotificationIcon(type: NotificationType): string {
   }
 }
 
-function getNotificationTypeLabel(type: NotificationType, t: (key: string) => string): string {
+function getNotificationTypeLabel(type: NotificationType, t: Translator): string {
   switch (type) {
     case 'render_complete':
       return t('notifications.renderComplete');
@@ -57,7 +59,7 @@ interface NotificationItemProps {
   notification: Notification;
   onMarkRead: (id: string) => void;
   onDelete: (id: string) => void;
-  t: (key: string) => string;
+  t: Translator;
 }
 
 function NotificationItem({ notification, onMarkRead, onDelete, t }: NotificationItemProps) {

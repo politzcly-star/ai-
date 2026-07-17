@@ -53,7 +53,22 @@ export const CritiqueConfigSchema = z.object({
   { message: 'scoreThreshold must be <= scoreScale' },
 );
 
-export type CritiqueConfig = z.infer<typeof CritiqueConfigSchema>;
+/** Runtime schema is authoritative; keep the public TypeScript shape explicit
+ * so consumers do not inherit Zod-version-dependent optional properties. */
+export interface CritiqueConfig {
+  enabled: boolean;
+  cast: PanelistRole[];
+  maxRounds: number;
+  scoreScale: number;
+  scoreThreshold: number;
+  weights: RoleWeights;
+  perRoundTimeoutMs: number;
+  totalTimeoutMs: number;
+  parserMaxBlockBytes: number;
+  fallbackPolicy: FallbackPolicy;
+  protocolVersion: number;
+  maxConcurrentRuns: number;
+}
 
 export function defaultCritiqueConfig(): CritiqueConfig {
   return {

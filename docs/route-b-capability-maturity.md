@@ -36,6 +36,24 @@ Playful Consumer is deferred until real traffic demonstrates consumer,
 activity, or education demand. The listed order is a launch precondition, not
 authorization to start those implementations in M9.
 
+## Frozen product contracts for later module threads
+
+- The prototype capability promises an interactive front-end prototype only;
+  it does not include deployment.
+- The web MVP creates previewable files only and does not provide a public
+  access link.
+- The first Dashboard version uses simulated data only and does not connect
+  enterprise data sources.
+- The video Beta will retain exactly one pre-existing real model only after a
+  dedicated future thread verifies the actual integration and the then-current
+  official price. The model must not be guessed from a catalog or directory;
+  a one-off authorized acceptance uses that verified model's official price.
+- The first Word version is HTML preview plus DOCX download only. It excludes
+  PDF, automatic tables of contents, and complex layout.
+- Route B is one module per thread. After M9, planning and implementation for
+  Dashboard, Word, video, and audio must start in separate authorized module
+  threads; this control document grants no implementation authority.
+
 ## Module boundary
 
 The application remains a modular monolith. No microservices, queue, Redis,
@@ -53,4 +71,3 @@ are PPT, image, document, dashboard, video, and audio. Shared layers retain
 only auth, project, task, provider, artifact, billing, and audit concerns.
 Existing PPT and image paths remain behavior-compatible while this boundary is
 introduced.
-

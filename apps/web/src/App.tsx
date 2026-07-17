@@ -53,6 +53,7 @@ import { useI18n } from './i18n';
 import type {
   AgentInfo,
   AppConfig,
+  AppVersionInfo,
   DesignSystemSummary,
   Project,
   ProjectTemplate,
@@ -80,6 +81,34 @@ function shouldReplayRedirectIntent(intentPathname: string, currentPathname: str
   return !(currentIsProjectDeepLink && intentRoute.kind === 'projects');
 }
 
+export function buildPersistedConfig(draft: AppConfig, persisted: AppConfig): AppConfig {
+  return { ...draft, onboardingCompleted: draft.onboardingCompleted || persisted.onboardingCompleted };
+}
+
+export function resolveSettingsCloseConfig(draft: AppConfig, persisted: AppConfig): AppConfig {
+  return { ...persisted, ...draft, onboardingCompleted: true };
+}
+
+export function shouldSyncMediaProvidersOnSave(
+  providers: AppConfig['mediaProviders'],
+  options?: { force?: boolean },
+): boolean {
+  return options?.force === true || Object.keys(providers ?? {}).length > 0;
+}
+
+export async function persistComposioConfigChange(
+  config: AppConfig,
+  composio: NonNullable<AppConfig['composio']>,
+  persist: (value: NonNullable<AppConfig['composio']>) => Promise<boolean>,
+): Promise<AppConfig> {
+  if (!(await persist(composio))) throw new Error('Composio config save failed');
+  const apiKey = composio.apiKey ?? '';
+  return {
+    ...config,
+    composio: { ...composio, apiKey: '', apiKeyConfigured: true, apiKeyTail: apiKey.slice(-4) },
+  };
+}
+
 function cEndConfig(config: AppConfig, useCEndConfig: boolean): AppConfig {
   return useCEndConfig ? { ...config, agentId: null } : config;
 }
@@ -89,7 +118,7 @@ function syncPersistedConfig(config: AppConfig): void {
   syncUserPetConfigToDaemon(config.pet);
 }
 
-export default function App() {
+export function App() {
   const { t } = useI18n();
 
   // ---------- route --------------------------------------------------
@@ -205,7 +234,7 @@ export default function App() {
       const [ver, agts, ds, tmpl, sklls, composio] = results;
 
       if (cancelled) return;
-      if (ver) setAppVersion(ver);
+      if (ver) setAppVersion(ver as AppVersionInfo);
       setAgents(agts);
       setDesignSystems(ds);
       setPromptTemplates(tmpl);
@@ -249,7 +278,7 @@ export default function App() {
     if (config) {
       applyAppearanceToDocument(config);
     }
-  }, [config?.appearance, config?.accentColor]);
+  }, [config?.theme, config?.accentColor]);
 
   // ------------------------------------------------------------------------
   // Load projects and templates when on the projects/project route
@@ -434,13 +463,8 @@ export default function App() {
   // ------------------------------------------------------------------------
   const renderView = () => {
     if (route.kind === 'admin') {
-      const sec = 'section' in route ? route.section : undefined;
       return (
-        <AdminPanel
-          section={sec}
-          onClose={() => navigate({ kind: 'home' })}
-          onSwitchSection={(s) => navigate({ kind: 'admin', section: s })}
-        />
+        <AdminPanel />
       );
     }
 
@@ -614,14 +638,8 @@ export default function App() {
         <div className="od-app-shell">
           {showChrome && (
             <PointsHeader
-              user={user}
-              config={currentConfig}
-              onOpenSettings={() => {
-                openCEndSettings();
-              }}
-              onOpenPersonalCenter={() => setPersonalCenterOpen(true)}
-              onOpenNotifications={() => navigate({ kind: 'notifications' })}
-              onOpenAdmin={() => navigate({ kind: 'admin' })}
+              onOpenRecharge={() => setRechargeOpen(true)}
+              onOpenAccountSettings={() => setPersonalCenterOpen(true)}
             />
           )}
 
@@ -666,25 +684,7 @@ export default function App() {
           )}
 
           {personalCenterOpen && (
-            <PersonalCenter
-              open
-              onClose={() => setPersonalCenterOpen(false)}
-              config={currentConfig}
-              onConfigChange={(next) => {
-                const safeNext = cEndConfig(next, useCEndConfig);
-                setConfig(safeNext);
-                saveConfig(safeNext);
-                syncPersistedConfig(safeNext);
-              }}
-              onOpenRecharge={() => {
-                setPersonalCenterOpen(false);
-                setRechargeOpen(true);
-              }}
-              onOpenSettings={() => {
-                setPersonalCenterOpen(false);
-                openCEndSettings();
-              }}
-            />
+            <PersonalCenter onClose={() => setPersonalCenterOpen(false)} />
           )}
 
           {cEndSettingsOpen && (
@@ -710,3 +710,5 @@ export default function App() {
     </>
   );
 }
+
+export default App;

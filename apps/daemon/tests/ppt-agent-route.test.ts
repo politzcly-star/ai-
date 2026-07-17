@@ -21,7 +21,15 @@ const pptAgentMock = vi.hoisted(() => ({
   createPptAgentDelivery: vi.fn(),
   createPptAgentRevisionDelivery: vi.fn(),
 }));
-const textProviderMock = vi.hoisted(() => ({ generateAiText: vi.fn() }));
+const textProviderMock = vi.hoisted(() => ({
+  generateAiText: vi.fn(),
+  AiTextError: class AiTextError extends Error {
+    constructor(message: string, public status = 500, public retryable = false) {
+      super(message);
+      this.name = 'AiTextError';
+    }
+  },
+}));
 
 vi.mock('../src/ppt-agent.js', () => pptAgentMock);
 vi.mock('../src/ai/providers/text-provider.js', () => textProviderMock);
@@ -256,6 +264,7 @@ describe('POST /api/projects/:id/ppt-agent route guards', () => {
       ok?: boolean;
       files?: { pptx?: { name?: string }; preview?: { name?: string } };
       slideCount?: number;
+      artifact?: { id?: string; revisionId?: string };
     };
 
     expect(response.status).toBe(200);
@@ -487,7 +496,7 @@ describe('POST /api/projects/:id/ppt-agent route guards', () => {
     seedAiConfig(7);
 
     const response = await postPptAgent(baseUrl, ctx);
-    const body = (await response.json()) as { error?: { code?: string } };
+    const body = (await response.json()) as { error?: { code?: string; message?: string } };
 
     expect(response.status).toBe(402);
     expect(body.error?.code).toBe('INSUFFICIENT_POINTS');
@@ -503,7 +512,7 @@ describe('POST /api/projects/:id/ppt-agent route guards', () => {
     pptAgentMock.createPptAgentDelivery.mockRejectedValueOnce(new Error('planner exploded'));
 
     const response = await postPptAgent(baseUrl, ctx);
-    const body = (await response.json()) as { error?: { code?: string } };
+    const body = (await response.json()) as { error?: { code?: string; message?: string } };
 
     expect(response.status).toBe(500);
     expect(body.error?.code).toBe('PPT_GENERATION_FAILED');
@@ -522,7 +531,7 @@ describe('POST /api/projects/:id/ppt-agent route guards', () => {
     });
 
     const response = await postPptAgent(baseUrl, ctx);
-    const body = (await response.json()) as { error?: { code?: string } };
+    const body = (await response.json()) as { error?: { code?: string; message?: string } };
 
     expect(response.status).toBe(402);
     expect(body.error?.code).toBe('INSUFFICIENT_POINTS');
@@ -543,7 +552,7 @@ describe('POST /api/projects/:id/ppt-agent route guards', () => {
     });
 
     const response = await postPptAgent(baseUrl, ctx);
-    const body = (await response.json()) as { error?: { code?: string } };
+    const body = (await response.json()) as { error?: { code?: string; message?: string } };
 
     expect(response.status).toBe(503);
     expect(body.error?.code).toBe('SERVICE_UNAVAILABLE');
@@ -562,7 +571,7 @@ describe('POST /api/projects/:id/ppt-agent route guards', () => {
     await expect(missingPrompt.json()).resolves.toEqual({ error: { code: 'BAD_REQUEST', message: '请输入要生成 PPT 的需求' } });
 
     seedAiConfig(7);
-    pptAgentMock.createPptAgentDelivery.mockRejectedValueOnce(new Error('This request is not a PPT generation task.'));
+    pptAgentMock.createPptAgentDelivery.mockRejectedValueOnce(new textProviderMock.AiTextError('This request is not a PPT generation task.', 400));
     const invalidIntent = await postPptAgent(baseUrl, ctx);
     await expect(invalidIntent.json()).resolves.toEqual({ error: { code: 'BAD_REQUEST', message: '请描述要生成的 PPT 主题、页数和风格' } });
   });

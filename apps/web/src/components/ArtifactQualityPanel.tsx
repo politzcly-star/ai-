@@ -166,7 +166,7 @@ export function ArtifactQualityPanel({ artifactId, className, onClose }: Props) 
                   <div className="quality-dim-info">
                     <span className={`quality-dim-indicator ${getScoreLevel(data.score)}`} />
                     <span className="quality-dim-name">
-                      {t(`quality.${dim}` as keyof typeof import('../i18n/types').Dict)}
+                      {t(`quality.${String(dim)}`)}
                     </span>
                   </div>
                   <div className="quality-dim-actions">

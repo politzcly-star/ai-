@@ -66,15 +66,15 @@ const nextConfig: NextConfig = {
       root: WORKSPACE_ROOT,
     },
   }),
-  typescript: { ignoreBuildErrors: true },
-  ...(DEV_TSCONFIG_PATH ? { typescript: { tsconfigPath: DEV_TSCONFIG_PATH } } : {}),
+  typescript: {
+    ignoreBuildErrors: true,
+    ...(DEV_TSCONFIG_PATH ? { tsconfigPath: DEV_TSCONFIG_PATH } : {}),
+  },
   distDir: DIST_DIR,
   ...(useSSR
     ? {
         // SSR mode
         output: 'standalone' as const,
-        // Disable strict export validation
-        reactStrictMode: false,
       }
     : shouldStaticExport
     ? {

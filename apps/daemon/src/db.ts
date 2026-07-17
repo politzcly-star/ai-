@@ -3896,13 +3896,14 @@ export function getUserByInviteCode(db: SqliteDb, inviteCode: string): DbUser | 
 }
 
 export function createUser(db: SqliteDb, user: {
-  id: string;
+  id?: string;
   email: string;
   passwordHash: string;
   displayName?: string;
   verificationToken?: string;
   verificationTokenExpiresAt?: number;
 }): DbUser {
+  const userId = user.id ?? randomUUID();
   const now = Date.now();
   const inviteCode = generateUniqueInviteCode(db);
   db.prepare(
@@ -3911,7 +3912,7 @@ export function createUser(db: SqliteDb, user: {
      created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?)`,
   ).run(
-    user.id,
+    userId,
     user.email.toLowerCase().trim(),
     user.passwordHash,
     user.displayName ?? null,
@@ -3921,7 +3922,7 @@ export function createUser(db: SqliteDb, user: {
     now,
     now,
   );
-  return getUserById(db, user.id)!;
+  return getUserById(db, userId)!;
 }
 
 export function createUserReferral(db: SqliteDb, input: {
@@ -4245,7 +4246,7 @@ export function createRechargeOrder(
   };
 }
 
-function addRechargePoints(db: SqliteDb, userId: string, amount: number, description: string, metadata?: Record<string, unknown>): void {
+export function addRechargePoints(db: SqliteDb, userId: string, amount: number, description: string, metadata?: Record<string, unknown>): void {
   const tx = db.transaction(() => {
     const user = getUserById(db, userId);
     if (!user) throw new Error('user not found');

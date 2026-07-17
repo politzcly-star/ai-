@@ -56,7 +56,7 @@ function formatTimestamp(timestamp: number): string {
   });
 }
 
-function getSourceLabel(source: string, t: (key: string) => string): string {
+function getSourceLabel(source: string, t: ReturnType<typeof useT>): string {
   switch (source) {
     case 'comment-edit':
       return t('version.sourceCommentEdit');

@@ -2,7 +2,14 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": true,
-    "rootDir": "."
+    "rootDir": ".",
+    "baseUrl": ".",
+    "paths": {
+      "@open-design/contracts": ["../../packages/contracts/dist/index.d.ts"],
+      "@open-design/contracts/critique": ["../../packages/contracts/dist/critique.d.ts"],
+      "@open-design/sidecar": ["../../packages/sidecar/dist/index.d.ts"],
+      "@open-design/sidecar-proto": ["../../packages/sidecar-proto/dist/index.d.ts"]
+    }
   },
   "include": [
     "tests/**/*.ts",

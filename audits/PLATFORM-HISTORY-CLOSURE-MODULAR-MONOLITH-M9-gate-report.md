@@ -1,11 +1,44 @@
 # Gate Report: Platform history closure and modular-monolith foundation (M9)
 
+Decision: **PASS**. Final independent Luna review found no P0/P1 after the
+M9-PASS narrow repairs. The independent `tsc` typechecks in
+this report, not Next.js's baseline `ignoreBuildErrors` behavior, are the
+authoritative web type evidence for this closure.
+
+## Historical pre-repair record
+
 Task: `PLATFORM-HISTORY-CLOSURE-MODULAR-MONOLITH-M9`  
 Decision: CONDITIONAL GO — implementation evidence is sufficient for the
 frozen M9 scope; full typecheck and one daemon PPT regression remain blocked
 by recorded pre-existing failures. Luna final independent read-only conclusion:
 CONDITIONAL GO; the reason is the recorded existing full-typecheck/daemon-mock
 blockers, not a new M9 issue.
+
+## M9-PASS Addendum closure (2026-07-17)
+
+Decision update: **PASS**. The former Conditional GO blockers are repaired,
+every required local check below passes, and Luna's final independent
+read-only review found no P0/P1.
+
+- Packet: [M9 PASS Closure Addendum](../tasks/PLATFORM-HISTORY-CLOSURE-MODULAR-MONOLITH-M9-PASS.md)
+- Corepack pnpm `10.33.2` was verified. The daemon `typecheck` script now
+  invokes Corepack internally instead of the incompatible global pnpm 11.
+- Contracts runtime tests and daemon test declarations now map the obsolete
+  `@open-design` test-only package references to the current `@taolong`
+  declarations. `CritiqueConfig` is explicit at the public contract boundary,
+  avoiding Zod-version-dependent optional fields in consumers.
+- The PPT route mock exports `AiTextError`; the legacy invalid-intent fixture
+  rejects with that class and status 400. The full relevant route suite passes
+  18/18 without altering production generation behavior.
+- Minimal fixture/type repairs cover stale response shapes, user-id inputs,
+  discriminated validation/token outcomes, workflow sink returns,
+  project-status compatibility, R11 charts, and web component/i18n contracts.
+- Route B control documentation now freezes: prototype without deployment;
+  web preview files without public links; simulated Dashboard data; future
+  dedicated verification of one existing video model and its then-current
+  official price; Word HTML preview plus DOCX only; and one module per
+  authorized Route B thread. Dashboard, Word, video, and audio remain
+  unimplemented.
 
 ## Baseline and scope
 
@@ -109,13 +142,65 @@ blockers, not a new M9 issue.
 
 ## Known limits and residual risk
 
+### PASS Addendum verification
+
+| Command | Exit | Result |
+| --- | ---: | --- |
+| `corepack pnpm --filter @taolong/contracts build` | 0 | Contracts build passed. |
+| `corepack pnpm --filter @taolong/contracts typecheck` | 0 | Source and test declarations passed. |
+| `corepack pnpm --filter @taolong/daemon typecheck` | 0 | Source and full daemon test TypeScript checks passed. |
+| `corepack pnpm --filter @taolong/daemon build` | 0 | Daemon build passed. |
+| `corepack pnpm --filter @taolong/web typecheck` | 0 | Web typecheck passed. |
+| `$env:NEXT_DISABLE_TURBOPACK='1'; corepack pnpm exec next build` (from `apps/web`) | 0 | Web production build passed. |
+| Web capability/entry Vitest command | 0 | 4 files, 16 tests passed. |
+| Web PPT/image Vitest command | 0 | 2 files, 6 tests passed. |
+| Daemon image/PPT-route Vitest command | 0 | 2 files, 20 tests passed; PPT route is 18/18. |
+| `corepack pnpm exec vitest run -c vitest.config.ts tests/design-run-route.test.ts tests/ppt-design-run-service.test.ts` (from `apps/daemon`) | 0 | 2 files, 17 tests passed: Design Run PPT route and service regression. |
+
+### Luna P1 narrow-repair evidence
+
+- Restored `apps/web/tsconfig.json` `noUncheckedIndexedAccess: true`. The
+  remaining indexed-value call sites now guard their values instead of
+  weakening compiler settings.
+- Restored a strict, bounded i18n `Dict`: explicit core keys plus the
+  finite `TranslationExtensionNamespace` prefixes. Locale dictionaries are
+  `Partial<Dict>` because runtime falls back to English; this deliberately
+  does not reintroduce `Record<string, string>` as the public dictionary
+  contract.
+- Restored `userId: string` and unconditional `p.user_id = ?` predicates for
+  `listLatestProjectRunStatuses` and `listProjectsAwaitingInput`. The project
+  status fixture now creates projects for and queries with an explicit test
+  user; there is no null-user path that can return another user's rows.
+- Restored the HtmlViewer quality-analysis compatibility entry. `FileViewer`
+  accepts an explicit artifact ID or reads the existing manifest metadata ID,
+  then HtmlViewer opens/closes the existing `ArtifactQualityPanel`; legacy
+  files without an artifact ID do not claim a score they cannot load. The
+  existing LiveArtifactViewer entry remains reachable as well.
+- Added an A/B-user project-status regression proving both status queries
+  return only the caller's runs and unanswered-form projects.
+- Re-ran contracts, daemon, and web typechecks successfully after the repair.
+  The full PPT route/service regression passed (2 files, 17 tests); the
+  focused project-status and HtmlViewer regressions also passed.
+
+`corepack pnpm --filter @taolong/web build` is not a valid Windows execution
+form because the script uses POSIX inline environment-variable syntax. The
+equivalent PowerShell command above is the successful project-native build.
+
+- The registry still provides a code-level public boundary only; it does not
+  prove credentials, network reachability, paid provider success, production
+  media quality, or a production deployment.
+- Dashboard, Word, video, and audio remain unimplemented. No new route,
+  provider, paid call, deployment, database action, or production action was
+  performed in this closure.
+
 - The registry's renderer/TTS model list is a static code-level boundary. It
   does not prove provider credentials, network reachability, paid-call success,
   or production media quality.
-- Existing broad web/contracts/daemon typecheck failures prevent a clean
-  full-repository typecheck claim and need a separately authorized cleanup.
-- One existing daemon PPT route mock regression remains; M9 did not modify the
-  route, mock, or PPT execution path.
+- The daemon Design Run/PPT tests pass but log an existing test-teardown
+  `backup` scheduler stderr (`The database connection is not open`) after
+  temporary test databases close. It did not change test exits or assertions;
+  this closure records it as a residual harness-cleanup risk rather than a
+  production claim.
 - Future document/dashboard entries are intentionally hidden declarations,
   not implementations. Their workflow/prompt/renderer/routes/tests/evals
   modules remain future Route B work.

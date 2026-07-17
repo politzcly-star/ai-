@@ -38,8 +38,9 @@ export function QuestionFormView({ form, interactive, submittedAnswers, onSubmit
         const validPrefs: Record<string, string | string[]> = {};
         let hasValid = false;
         for (const q of form.questions) {
-          if (prefs[q.id] !== undefined) {
-            validPrefs[q.id] = prefs[q.id];
+          const preference = prefs[q.id];
+          if (preference !== undefined) {
+            validPrefs[q.id] = preference;
             hasValid = true;
           }
         }
