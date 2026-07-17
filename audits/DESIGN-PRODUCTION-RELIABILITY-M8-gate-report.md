@@ -1,7 +1,7 @@
 # DESIGN-PRODUCTION-RELIABILITY-M8 Gate Report
 
 Task: DESIGN-PRODUCTION-RELIABILITY-M8
-Decision: PENDING
+Decision: PASS
 
 ## Baseline and scope
 
@@ -23,8 +23,13 @@ Decision: PENDING
 - Post-deploy production state: container `running/healthy`, restart count `0`, public homepage `200` / `31941` bytes, unauthenticated admin route `401`. The website static tree remained exactly 99 files with the same pre/post hash `89f0e5ae8ce6bd1d49754285b2cf45ebfe8300e7dc4edbfbcb87ba797e20ca98`, preserving the separately deployed website/Hover work.
 - Authorized real PPT run `dr_b9b094a64a6e4619a7ea` completed in production with 10 Clean Geometric slides. The upstream planner returned after `86256ms`, its output was safely rejected, and audit recorded `plannerOutcome=fallback` / `planner_output_rejected` rather than `provider_failed`. Artifact `ppt_cd2805e5ae0b4713` and revision `av_78f961ee-836` were persisted; PPTX is `250099` bytes (SHA-256 `9e535cbea1a1c4bc02d13be318f12aaf446583cffb67dca1c8536c65f66caf3d`) and preview is `40235` bytes (SHA-256 `1d5ce25c4db7c5cdb02faa16cff9697aed8c1f97ec7e6dc23a2311a30fcfe81e`). Exactly 1 configured PPT point was consumed.
 - A preceding smoke harness failed to stop after its initial HTTP 400 and polled an empty run id; no Design Run, provider call or point charge was created by that attempt. The corrected harness used fail-fast HTTP handling.
-- Real GPT Image 2 remains blocked by the deliberately absent production 1K/2K point prices. Overall decision remains `PENDING` until Human supplies pricing and the single authorized 1K smoke passes.
-- Read-only pricing evidence on 2026-07-17 established the upstream `gpt-image-2` cost: 1K high is `87100` Jinsha quota / approximately `CNY 1.177592`; 2K high is `130650` quota / approximately `CNY 1.766388`. Taolong production reports `pointsPerCny=10`, so rounded break-even is approximately 12/18 points. The recommended 15/22 points yields roughly 21.5%/19.7% gross margin, but remains unconfigured pending Human pricing authority.
+- Read-only pricing evidence on 2026-07-17 established the upstream `gpt-image-2` cost: 1K high is `87100` Jinsha quota / approximately `CNY 1.177592`; 2K high is `130650` quota / approximately `CNY 1.766388`. Taolong production reports `pointsPerCny=10`, so rounded break-even is approximately 12/18 points. Human approved production prices of 15/22/40 points for 1K/2K/4K.
+- Authorized real GPT Image 2 task `fe375a5f-0907-46c3-a2d9-37be1d995ef1` completed in project `m8-image-bb1e7f1b884c470ba6e352b02459096e`. Billing moved to `charged` exactly once at 15 points (balance 29 -> 14), the owned PNG is `902408` bytes, has a valid PNG signature, reports `1254x1254` actual upstream dimensions, and has SHA-256 `4c651b5c433270a7d1ba72438f6d8e0b58c42c647574bfcf2fba5ead9893f6db`. Provider duration was approximately 107 seconds. The actual returned dimensions are recorded rather than being represented as literal 1024 pixels.
+- The first production image harness attempt omitted the required same-origin header and was rejected before task creation, provider invocation or point consumption. The corrected same-origin request produced the successful task above.
+- Pricing addendum implementation `b5015b4` extends the explicit image contract to 1K/2K/4K without changing legacy media routing: shared types, image workspace resolution selector, admin pricing, pre-billing validation, durable billing metadata and OpenAI-compatible `size` all carry the same tier. 1K remains the old-project default; invalid or missing tiers fail with 400 before task creation and a missing configured price fails with 503.
+- Jinsha read-only review confirmed its `gpt-image-2` gateway accepts both literal 1K/2K/4K and concrete pixel `size` values, forwards them unchanged, and bills long edges above 2048 as 4K. The implementation preserves aspect with concrete long-edge mappings, for example 4K 16:9 -> `4096x2304`; no paid 4K call was made or claimed.
+- Production configuration now reads back `gpt-image-2/high` prices 15/22/40. The media provider remains configured and its Base URL remains present after a pricing-only write, proving the protected credential-preservation path did not clear provider state.
+- `vanjayak/taolong:m8-b5015b4` was built from the clean scoped worktree and deployed by changing only the taolong image tag. Rollback bundle: `/www/wwwroot/ai.taolong.com/backups/m8-4k-20260717-102744`. Final production state is `running`, restart count `0`, public health/home `200`, unauthenticated admin `401`. The website static tree remained 99 files with the same immediate pre/post hash `2452f0526d6769b84926662e596a808f33814b2f5f8953dfcb718cbc0572ad9e`; the real image artifact retained the same size and SHA-256 after the container replacement.
 
 ## Checks run
 
@@ -41,11 +46,13 @@ Decision: PENDING
 - Post-Luna repair regression passed: daemon 7 files / 78 tests and the related Web suites, including absolute total-deadline checks after planner return, during persistence and across billing; media-key preserve/explicit-clear API behavior; Design Run routes; legacy PPT workflow; Settings payloads and the truthful PPT workspace. Root also reran a broader daemon 6 files / 60 tests and Web 3 files / 90 tests successfully.
 - Planner recovery repair passed daemon 8 files / 65 tests, followed by a final focused 6 files / 63 tests after Luna findings; daemon `tsc --noEmit`, Next.js 18-page production build and `git diff --check` passed. The suite proves rejected output fallback, provider failures do not fallback, cancellation audit is `cancelled`, renderer failures are not guessed from message text, and `fallbackReason` is safe-code validated.
 - Docker image `vanjayak/taolong:m8-ce1b86d` built successfully; isolated smoke passed health, homepage 200 and unauthenticated admin 401 before deployment.
+- 4K addendum focused checks passed: daemon 3 files / 26 tests, Web API 1 file / 3 tests, contracts build, daemon `tsc --noEmit`, Next.js 18-page production build and `git diff --check`. A final route-only rerun passed 6/6 after adding the invalid-8K pre-billing assertion. Luna independently reran four files / 29 tests with an isolated data directory.
+- Docker image `vanjayak/taolong:m8-b5015b4` built successfully. Its isolated container returned health 200, homepage 200 / 31941 bytes and unauthenticated admin 401 with restart count 0. The first isolated start used an unwritable `/data/.od` without a volume and exited fail-closed with EACCES; rerunning against the image-owned writable `/app/.od` passed.
+- Image tar transfer matched SHA-256 `dc43c8b189c46c844c79f887eabdf256f0f167369640567c4d15d49dedb13a6f` locally and remotely. The server lacked the Docker Compose v2 plugin, so the first rollout command restored its compose backup and left the old container/tag intact; the verified `docker-compose` 2.27.1 path then deployed successfully. Local/remote tar and the exact local smoke container were removed afterward.
 
 ## Checks skipped
 
-- Real GPT Image 2 call is deferred to the single authorized production 1K smoke after Docker verification and pricing configuration.
-- The production black box and authorized real PPT run are complete. The authorized 1K image run is deferred because Human has not yet supplied the production 1K/2K point prices; the backend correctly fails closed when pricing is absent.
+- No paid 4K production image was run: the frozen authorization covered one paid 1K smoke only. 4K request acceptance/forwarding is supported by Jinsha code review plus provider-seam and route tests; actual upstream 4K pixel output remains a declared residual.
 - Existing `App.mediaProviders` test file was not used as M8-B evidence because its pre-existing harness imports `App` as an undefined named export and omits `AuthProvider`; focused config and API tests cover the changed contract.
 
 ## Focused repair loops
@@ -63,6 +70,7 @@ Decision: PENDING
 - Initial Luna review: FAIL with no P0 and three P1 findings (total-deadline enforcement, media explicit-clear semantics, two red Web assertions). Two P2 residuals were also recorded: terminal media-task status is retained for ten minutes, and Design Run preflight failures currently collapse to the safe but generic `RENDER_FAILED` state.
 - Second Luna read-only pass: PASS with no P0/P1. It independently reran 7 daemon files / 78 tests, daemon TypeScript and `git diff --check`, and confirmed all three original P1 findings plus the strict post-billing deadline edge are closed.
 - Planner-recovery Luna pass initially found three P1 and two P2 issues in cancellation/phase audit semantics, compatibility wording, metadata validation, public type synchronization and missing tests. After repair, its second read-only pass returned `PASS` with no remaining finding.
+- 4K addendum Luna review: `PASS`, no P0/P1. It confirmed the tier is carried end-to-end, 15/22/40 is fail-closed, invalid/missing tiers reject before billing, cancellation/refund/restart/idempotency do not regress, legacy non-explicit paths remain compatible, and concrete 4K aspect mappings match the Jinsha gateway contract. It recorded three P2 residuals: the route test should self-isolate its data directory, draft preference persistence currently swallows patch failures, and the final HTTP request body is covered by mapping/route seams rather than a direct fetch-body assertion.
 
 ## Safety boundaries
 
@@ -78,12 +86,14 @@ Decision: PENDING
 
 ## Known limits and residual risk
 
-- Production pricing values are intentionally not compiled as defaults. Missing prices fail closed; the production 1K/2K values must be explicitly configured before the paid smoke.
+- Production pricing values are intentionally not compiled as defaults. Missing prices fail closed; production now explicitly stores 15/22/40 for 1K/2K/4K.
 - Billing metadata is stored in a backward-compatible envelope inside the existing media task `file_json`; this avoids a production migration but requires preserving the envelope compatibility tests.
-- GPT Image 2 compatibility through the configured OpenAI-compatible upstream is not proven until the authorized real smoke.
-- Real upstream PPT smoke and production deployment evidence are complete. Real image smoke alone remains pending on Human pricing authority.
+- GPT Image 2 compatibility through the configured OpenAI-compatible upstream is proven for the authorized 1K smoke. Actual paid 4K pixel output is not proven; only gateway acceptance/forwarding/charging contract and local request mapping are proven.
+- Real upstream PPT and 1K image smokes plus production deployment evidence are complete.
 - Terminal failed/refunded media-task rows are retained for ten minutes; project artifacts and billing records remain durable, but late UI status reconstruction is limited.
 - Design Run preflight failures fail closed without charge but currently use the generic `RENDER_FAILED` workspace code.
 - Deadline-triggered point compensation is idempotent by consume transaction id, but an unrecoverable database error during the refund has no automatic retry/outbox; the run still fails closed and removes artifacts.
 - The current cleanup audit uses the generic `billing_not_consumed` wording even after a deadline refund; ledger behavior is correct, but this audit label is imprecise.
 - A stale pre-M8 browser page that expresses key deletion as a blank value will now preserve the key; refreshing loads the explicit-clear protocol.
+- The image workspace persists prompt/aspect/size draft metadata with a best-effort patch whose error is currently swallowed; a failed draft save can make a refreshed old project fall back to 1K, but the submitted task and charged tier remain durable and truthful.
+- `media-image-route.test.ts` relies on the caller to isolate `OD_DATA_DIR`; Luna's isolated run passed 29/29, but an unisolated dirty test data directory can cause false failures.
