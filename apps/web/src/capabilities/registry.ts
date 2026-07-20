@@ -15,6 +15,7 @@ export type CapabilityEntry =
   | 'video'
   | 'audio'
   | 'dashboard'
+  | 'word'
   | 'other'
   | null;
 
@@ -122,13 +123,13 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     modelIds: ['gpt-4o-mini-tts', 'minimax-tts', 'fish-speech-2'],
   },
   {
-    id: 'document',
-    entry: null,
-    projectKind: null,
-    executionCarrier: 'unimplemented',
+    id: 'word',
+    entry: 'word',
+    projectKind: 'word',
+    executionCarrier: 'agent-workflow',
     artifactType: 'document',
-    state: 'planned',
-    public: false,
+    state: 'available',
+    public: true,
     beta: false,
     labelKey: 'newproj.tabOther',
     titleKey: 'newproj.titleOther',

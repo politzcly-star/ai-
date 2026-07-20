@@ -55,6 +55,7 @@ import { randomUUID } from '../utils/uuid';
 import { DEFAULT_NOTIFICATIONS } from '../state/config';
 import { notifyLowPoints } from '../state/lowPointsBus';
 import { DashboardProjectPane } from '../modules/dashboard/DashboardProjectPane';
+import { WordProjectPane } from '../modules/word/WordProjectPane';
 import type { TodoItem } from '../runtime/todos';
 import { appendErrorStatusEvent } from '../runtime/chat-events';
 import { isLiveArtifactTabId, liveArtifactTabId } from '../types';
@@ -2320,6 +2321,12 @@ export function ProjectView({
         <div className="split-chat-slot" hidden={workspaceFocused}>
           {project.metadata?.kind === 'dashboard' ? (
             <DashboardProjectPane
+              project={project}
+              onProjectChange={onProjectChange}
+              onOpenArtifact={requestOpenFile}
+            />
+          ) : project.metadata?.kind === 'word' ? (
+            <WordProjectPane
               project={project}
               onProjectChange={onProjectChange}
               onOpenArtifact={requestOpenFile}

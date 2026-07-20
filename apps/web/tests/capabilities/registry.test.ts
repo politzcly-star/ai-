@@ -16,12 +16,13 @@ describe('public capability registry', () => {
       'template-snapshot',
       'video-beta',
       'ai-narration-beta',
+      'word',
       'dashboard',
     ]);
     expect(CAPABILITY_REGISTRY.find((capability) => capability.id === 'dashboard'))
       .toMatchObject({ entry: 'dashboard', projectKind: 'dashboard', public: true, state: 'beta' });
-    expect(CAPABILITY_REGISTRY.find((capability) => capability.id === 'document'))
-      .toMatchObject({ entry: null, public: false, state: 'planned' });
+    expect(CAPABILITY_REGISTRY.find((capability) => capability.id === 'word'))
+      .toMatchObject({ entry: 'word', projectKind: 'word', public: true, state: 'available' });
   });
 
   it('filters Beta media to backend renderer and TTS model IDs only', () => {

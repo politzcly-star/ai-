@@ -8,7 +8,8 @@ export type ProjectKind =
   | 'image'
   | 'video'
   | 'audio'
-  | 'dashboard';
+  | 'dashboard'
+  | 'word';
 
 export type MediaAspect = '1:1' | '16:9' | '9:16' | '4:3' | '3:4';
 export type ImageSizeTier = '1K' | '2K' | '4K';
@@ -62,6 +63,14 @@ export interface ProjectMetadata {
   dashboardGeneration?: {
     status: 'succeeded' | 'failed';
     artifact?: string;
+    error?: string;
+  };
+  /** Word MVP: user-authored requirement used for the local document fixture. */
+  wordRequirement?: string;
+  wordGeneration?: {
+    status: 'succeeded' | 'failed';
+    preview?: string;
+    document?: string;
     error?: string;
   };
   intent?: 'live-artifact';

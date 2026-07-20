@@ -235,6 +235,7 @@ describe('NewProjectPanel design system defaults', () => {
       'From template',
       'Video Beta',
       'AI narration Beta',
+      'Word 文档',
       '仪表盘 Beta',
     ]);
     expect(screen.queryByRole('tab', { name: /Live artifact/i })).toBeNull();
@@ -294,6 +295,29 @@ describe('NewProjectPanel design system defaults', () => {
       skillId: null,
       designSystemId: null,
       metadata: { kind: 'dashboard', dashboardBrief: '展示销售趋势和渠道占比' },
+    }));
+  });
+
+  it('requires a Word requirement and creates a Word project payload', () => {
+    const onCreate = vi.fn();
+    render(
+      <NewProjectPanel
+        skills={skills}
+        designSystems={designSystems}
+        defaultDesignSystemId="clay"
+        templates={[]}
+        promptTemplates={[]}
+        onCreate={onCreate}
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Word 文档' }));
+    expect((screen.getByTestId('create-project') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByTestId('new-project-name'), { target: { value: 'Launch brief' } });
+    fireEvent.change(screen.getByTestId('word-requirement'), { target: { value: 'Explain the launch and next actions.' } });
+    fireEvent.click(screen.getByTestId('create-project'));
+    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'Launch brief', skillId: null, designSystemId: null,
+      metadata: { kind: 'word', wordRequirement: 'Explain the launch and next actions.' },
     }));
   });
 

@@ -75,6 +75,8 @@ import { registerPptAgentRoute } from './ai/routes/ppt-agent-route.js';
 import { createPptDesignRunService } from './ai/services/ppt-design-run-service.js';
 import { registerDashboardRoutes } from './modules/dashboard/routes.js';
 import { generateDashboardArtifact } from './modules/dashboard/workflow.js';
+import { registerWordRoutes } from './modules/word/routes.js';
+import { generateWordArtifacts } from './modules/word/workflow.js';
 import { lintArtifact, renderFindingsForAgent } from './lint-artifact.js';
 import { loadCraftSections } from './craft.js';
 import { stageActiveSkill } from './cwd-aliases.js';
@@ -2496,6 +2498,7 @@ export async function startServer({
   app.use('/api', buildArtifactRouter(db));
   app.use('/api', buildBranchRouter(db));
   registerDashboardRoutes(app, { db, projectsRoot: PROJECTS_DIR });
+  registerWordRoutes(app, { db, projectsRoot: PROJECTS_DIR });
   configureSearchRouter({
     skillsDir: SKILLS_DIR,
     userSkillsDir: USER_SKILLS_DIR,
@@ -3107,6 +3110,41 @@ export async function startServer({
             metadata: {
               ...(project?.metadata ?? metadata),
               dashboardGeneration: { status: 'failed', error: message },
+            },
+          });
+        }
+      }
+
+      // Word MVP follows the same local-only, explicit-success contract as
+      // Dashboard: both files must be generated before project metadata says
+      // the document is available.
+      if (metadata && typeof metadata === 'object' && metadata.kind === 'word') {
+        try {
+          const artifacts = await generateWordArtifacts({
+            projectsRoot: PROJECTS_DIR,
+            projectId: id,
+            projectName: name.trim(),
+            requirement: typeof metadata.wordRequirement === 'string' ? metadata.wordRequirement : '',
+            metadata: project?.metadata ?? metadata,
+          });
+          project = updateProject(db, id, user.userId, {
+            metadata: {
+              ...(project?.metadata ?? metadata),
+              wordGeneration: {
+                status: 'succeeded',
+                preview: artifacts.preview.name,
+                document: artifacts.document.name,
+              },
+            },
+          });
+        } catch (wordError) {
+          const message = wordError instanceof Error
+            ? wordError.message
+            : 'Word generation failed. Please retry.';
+          project = updateProject(db, id, user.userId, {
+            metadata: {
+              ...(project?.metadata ?? metadata),
+              wordGeneration: { status: 'failed', error: message },
             },
           });
         }

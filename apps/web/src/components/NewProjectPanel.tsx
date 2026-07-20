@@ -52,6 +52,13 @@ import {
   DASHBOARD_TITLE,
   dashboardMetadata,
 } from '../modules/dashboard/definition';
+import {
+  WORD_LABEL,
+  WORD_REQUIREMENT_LABEL,
+  WORD_REQUIREMENT_PLACEHOLDER,
+  WORD_TITLE,
+  wordMetadata,
+} from '../modules/word/definition';
 
 /**
  * Best-effort flattening of the `details` field that the
@@ -139,6 +146,7 @@ const TAB_LABEL_KEYS: Record<CreateTab, keyof Dict> = {
   video: 'newproj.surfaceVideo',
   audio: 'newproj.surfaceAudio',
   dashboard: 'newproj.tabOther',
+  word: 'newproj.tabOther',
   other: 'newproj.tabOther',
 };
 
@@ -198,6 +206,7 @@ export function NewProjectPanel({
   const [tabScroll, setTabScroll] = useState({ left: false, right: false });
   const [name, setName] = useState('');
   const [dashboardBrief, setDashboardBrief] = useState('');
+  const [wordRequirement, setWordRequirement] = useState('');
   // Design-system selection is now an *array* internally so the same
   // component can drive both single-select and multi-select modes without
   // duplicating state. Single-select coerces to length 0/1.
@@ -339,7 +348,10 @@ export function NewProjectPanel({
   }, [tab, skills]);
 
   const canCreate =
-    !loading && (tab !== 'template' || templateId != null) && (tab !== 'dashboard' || dashboardBrief.trim().length > 0);
+    !loading &&
+    (tab !== 'template' || templateId != null) &&
+    (tab !== 'dashboard' || dashboardBrief.trim().length > 0) &&
+    (tab !== 'word' || wordRequirement.trim().length > 0);
 
   function updateTabScrollState() {
     const el = tabsRef.current;
@@ -400,7 +412,11 @@ export function NewProjectPanel({
         : tab === 'video'
           ? videoPromptTemplate
           : null;
-    const metadata = tab === 'dashboard' ? dashboardMetadata(dashboardBrief) : buildMetadata({
+    const metadata = tab === 'dashboard'
+      ? dashboardMetadata(dashboardBrief)
+      : tab === 'word'
+        ? wordMetadata(wordRequirement)
+        : buildMetadata({
       tab,
       fidelity,
       speakerNotes,
@@ -521,7 +537,7 @@ export function NewProjectPanel({
               className={`newproj-tab ${tab === entry ? 'active' : ''}`}
               onClick={() => setTab(entry)}
             >
-              {entry === 'dashboard' ? DASHBOARD_LABEL : t(capability.labelKey)}
+              {entry === 'dashboard' ? DASHBOARD_LABEL : entry === 'word' ? WORD_LABEL : t(capability.labelKey)}
             </button>
             );
           })}
@@ -538,7 +554,7 @@ export function NewProjectPanel({
       </div>
       <div className="newproj-body">
         <h3 className="newproj-title">
-          <span className="newproj-title-text">{tab === 'dashboard' ? DASHBOARD_TITLE : titleForTab(tab, t)}</span>
+          <span className="newproj-title-text">{tab === 'dashboard' ? DASHBOARD_TITLE : tab === 'word' ? WORD_TITLE : titleForTab(tab, t)}</span>
           {capabilityForEntry(tab)?.beta ? (
             // "Beta" is an internationally adopted brand-style status marker;
             // intentionally not run through t() (consistent with short product
@@ -568,6 +584,21 @@ export function NewProjectPanel({
               rows={4}
             />
             <span className="newproj-label-hint">使用模拟数据生成可交互仪表盘；不连接数据源。</span>
+          </div>
+        ) : null}
+
+        {tab === 'word' ? (
+          <div className="newproj-section" data-testid="word-requirement-field">
+            <label className="newproj-label" htmlFor="word-requirement">{WORD_REQUIREMENT_LABEL}</label>
+            <textarea
+              id="word-requirement"
+              className="newproj-name"
+              data-testid="word-requirement"
+              placeholder={WORD_REQUIREMENT_PLACEHOLDER}
+              value={wordRequirement}
+              onChange={(e) => setWordRequirement(e.target.value)}
+              rows={4}
+            />
           </div>
         ) : null}
 
@@ -2157,6 +2188,7 @@ function buildMetadata(input: {
       ...inspirations,
     };
   }
+  if (input.tab === 'word') return { kind, wordRequirement: '' };
   return { kind: 'other', ...inspirations };
 }
 
@@ -2195,6 +2227,7 @@ function titleForTab(tab: CreateTab, t: TranslateFn): string {
 }
 
 function autoName(tab: CreateTab, t: TranslateFn): string {
+  if (tab === 'word') return `${WORD_LABEL} 路 ${new Date().toLocaleDateString()}`;
   const stamp = new Date().toLocaleDateString();
   return `${t(capabilityForEntry(tab)?.labelKey ?? TAB_LABEL_KEYS[tab])} · ${stamp}`;
 }

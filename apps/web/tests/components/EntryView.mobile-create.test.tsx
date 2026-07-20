@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MobileCreateSheet, MobileCreateTrigger } from '../../src/components/EntryView';
 import { NewProjectPanel } from '../../src/components/NewProjectPanel';
+import { WORD_LABEL } from '../../src/modules/word/definition';
 import type { DesignSystemSummary, SkillSummary } from '../../src/types';
 
 const skills: SkillSummary[] = [];
@@ -63,6 +64,24 @@ describe('mobile project creation entry', () => {
     expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({
       name: '移动端仪表盘',
       metadata: { kind: 'dashboard', dashboardBrief: '查看销售趋势和渠道占比' },
+    }));
+  });
+
+  it('opens the Word form from the mobile new-project control and submits it', () => {
+    const onCreate = vi.fn();
+    render(<MobileCreateHarness onCreate={onCreate} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '\u65b0\u5efa' }));
+    const form = within(screen.getByRole('dialog', { name: '\u65b0\u5efa\u9879\u76ee' }));
+    fireEvent.click(form.getByRole('tab', { name: WORD_LABEL }));
+    expect(form.getByTestId('word-requirement-field')).toBeTruthy();
+    fireEvent.change(form.getByTestId('new-project-name'), { target: { value: 'Mobile Word brief' } });
+    fireEvent.change(form.getByTestId('word-requirement'), { target: { value: 'Explain the mobile release actions.' } });
+    fireEvent.click(form.getByTestId('create-project'));
+
+    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'Mobile Word brief',
+      metadata: { kind: 'word', wordRequirement: 'Explain the mobile release actions.' },
     }));
   });
 });
