@@ -1,7 +1,7 @@
 # Task Packet: Dashboard MVP Production Deployment
 
 Task ID: DASHBOARD-MVP-PRODUCTION-DEPLOYMENT
-Status: FROZEN - delegated Human GO received 2026-07-17; amended Human GO received 2026-07-18 for the minimal production Nginx redirect-loop repair, validation, and the previously authorized release flow.
+Status: COMPLETE / PASS - delegated Human GO received 2026-07-17; amended Human GO received 2026-07-18 for the minimal production Nginx redirect-loop repair, validation, and the previously authorized release flow; final Human waiver/disposition received 2026-07-20.
 
 Goal: Deploy only the Dashboard MVP cumulative source at `2f71fc3` (`0e17084` included) to the existing Taolong production application, verify it through the normal product surface, and roll back immediately if any stated production safety condition is met.
 
@@ -49,6 +49,12 @@ Contracts/daemon/web typecheck and production builds; Dashboard tests/eval; mobi
 ## Independent review requirement
 
 Luna performs a read-only review of source/digest identity, actual running image, retained Nginx hotfix, production smoke evidence, rollback readiness/outcome, and facts versus inference.
+
+## Final Human waiver and disposition (2026-07-20)
+
+Human directly accepted the authenticated browser evidence—successful PNG load/decode, `image/png`, and 3,407,785 bytes—together with the separately verified unauthenticated 401 boundary as sufficient equivalent media-availability/authentication evidence. Human explicitly waived the otherwise required captured numeric authenticated HTTP 200 status. No session/cookie/token access, permission expansion, or further network-observation attempt is authorized or required for this Packet.
+
+Human also directed that both the desktop and 390x844 mobile Dashboard acceptance projects remain in production as acceptance evidence. They are not to be deleted. This disposition supersedes the earlier one-project wording only for these two named production-evidence projects.
 
 ## Stop and automatic rollback conditions
 
