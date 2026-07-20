@@ -2423,7 +2423,10 @@ export async function startServer({
     console.log(`[od] SSR mode enabled, proxying web requests to port ${NEXTJS_PORT}`);
   } else if (fs.existsSync(STATIC_DIR)) {
     // Static export mode (original behavior)
-    app.use(express.static(STATIC_DIR));
+    // Do not let Express canonicalize static-export directories such as
+    // `/projects` to `/projects/`: production Nginx intentionally proxies the
+    // exact no-slash route, and the SPA fallback below owns that route.
+    app.use(express.static(STATIC_DIR, { redirect: false }));
     // SPA fallback: only serve index.html for paths that Next.js SPA can handle
     // (dynamic routes via client-side routing). Static export pages that exist
     // as directories (e.g. /faq, /showcase, /search) are already served by
