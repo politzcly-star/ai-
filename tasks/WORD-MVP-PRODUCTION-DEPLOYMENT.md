@@ -38,7 +38,7 @@ Human authorizes one unique image build, approved existing registry or credentia
 - Read non-secret source, task/audit history, Docker/production runtime, public endpoints, existing logged-in browser state, and non-secret release tooling.
 - Add this Packet and the Gate Report only; optional docs/evidence-only local commit, never amend/push.
 - Build/tag/save/transfer/load the new image; service-only `taolong` switch or authorized service-only rollback; create the single stated Word project through UI.
-- Narrowly change the daemon static-export routing needed to prevent the observed candidate-only `/projects` 301, then rebuild/revalidate/redeploy under the same safety and acceptance gates.
+- Correct the release build selection to the established SSR `deploy/Dockerfile` path, then rebuild/revalidate/redeploy under the same safety and acceptance gates. No Word or daemon business source change is required.
 
 ## Forbidden actions
 
