@@ -27,7 +27,7 @@ Reuse shared project/task/artifact/storage/FileViewer and, where applicable, exi
 
 ## Authorization boundary
 
-Local source, focused tests, local non-secret evidence, documentation, one local commit, and independent read-only review in `D:\taolong-ai-worktrees\ppt-clean-geometric`. No production actions, remote writes, secrets, destructive cleanup, database migration/mutation, or paid invocation.
+Local source, focused tests, local non-secret evidence, documentation, one focused local commit chain, and independent read-only review in `D:\taolong-ai-worktrees\ppt-clean-geometric`. No production actions, remote writes, secrets, destructive cleanup, database migration/mutation, or paid invocation.
 
 ## Assumptions and dirty baseline
 

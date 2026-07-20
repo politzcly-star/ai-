@@ -1,13 +1,14 @@
 # Gate Report: Word MVP
 
 Task: `WORD-MVP`
-Decision: **PASS** — all frozen acceptance evidence is present and the final independent read-only review found no P0/P1. This is a development gate only; it authorizes no deployment or production operation.
+Decision: **PASS** - all frozen acceptance evidence is present and the final independent read-only review found no P0/P1. This is a development gate only; it authorizes no deployment or production operation.
 
 ## Baseline and scope
 
 - Packet: [Word MVP](../tasks/WORD-MVP.md)
 - Baseline at freeze: `feature/ppt-clean-geometric`, `e131f2f` (`docs(audit): close dashboard production gate`), clean worktree.
 - Scope: Word-owned daemon/web modules, minimal project creation/registry/project-pane/server/contract wiring, focused tests, the local evidence validator, Packet, and this report. No package dependency, schema migration, or unrelated Dashboard change was made.
+- Local delivery commit chain: `2ac1ea1` contains the Word implementation; `0d68dc2` and `99ad84b` are docs-only closure commits for the same Word delivery.
 - Fact: no provider, paid call, secret read/output, remote write, push, PR, production database action, deployment, or production restart occurred.
 
 ## Acceptance evidence
