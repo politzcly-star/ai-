@@ -1,0 +1,76 @@
+# Gate Report: Dashboard MVP Production Deployment
+
+Task: `DASHBOARD-MVP-PRODUCTION-DEPLOYMENT`
+Decision: **PENDING — production runtime is deployed and public smoke is green; authenticated Dashboard/mobile/legacy UI acceptance and final Luna release review remain required before PASS.**
+
+## Baseline and scope
+
+Frozen Packet: [Dashboard MVP Production Deployment](../tasks/DASHBOARD-MVP-PRODUCTION-DEPLOYMENT.md). Implementation source is `feature/ppt-clean-geometric` at `2f71fc315dc13fafd54ffdc087e1fe1d24132464`, including `0e17084`. Its only worktree changes are this Packet and Report. Dashboard development Gate is PASS; its final Luna review is GO with no P0/P1.
+
+Production preflight observed the running service as `vanjayak/taolong:m8-b5015b4`, image ID `sha256:9aa24c51b8e6e153983c3e1ac0b5e78e2e35ab69bf70e8c4bfd8b305f22a9cc7`, `running/healthy`, restart count 0. Docker Compose 2.27.1 and x86_64 production runtime were observed. This remained unchanged throughout this attempt.
+
+## Acceptance evidence
+
+- Local Docker candidate: immutable tag `vanjayak/taolong:dashboard-2f71fc3-20260717-090000`, image ID `sha256:bd90634523425c63807983d32b89134b6f8aac384729d881a154db72eda48a02`. Local and production architectures are x86_64.
+- Isolated local smoke passed: `/api/health` 200, `/` 200, unauthenticated `/api/admin/me` 401. A never-started candidate-container exact-path scan found no `.env` or SQLite path at the known application locations. A running smoke container initializes its own writable `/app/.od/app.sqlite`; that runtime artifact is not treated as image content.
+- The pre-existing production `/projects` P0 was independently reproduced as a loop: Nginx returned `301 /projects -> /projects/`, while the application returned `308 /projects/ -> /projects`.
+- Under the Human's 2026-07-18 explicit authorization, only `/www/server/panel/vhost/nginx/ai.taolong.com.conf` was backed up to `ai.taolong.com.conf.dashboard-release-20260718-125630.bak` and amended with an exact `location = /projects` block equivalent to the existing `/projects/` proxy block. `nginx -t` passed and a graceful reload completed. External verification then returned `/projects` 200 with zero redirects and `/api/health` 200. Existing `^~ /api/` and `^~ /projects/` precedence blocks remain present. The old application image stayed `running/healthy/0`.
+- Browser automation observed the affected user tab's title recover from the browser error to `淘龙 · 一句话，专业出图` at `https://taolong.com/projects`; two later page-read attempts timed out in the automation bridge, so this is supporting evidence only, not a replacement for the HTTP proof.
+
+## Checks run (command, exit, result)
+
+- `contracts` build/typecheck, daemon typecheck/build, web typecheck and Windows-compatible production web build: exit 0 (independent preflight worker).
+- Dashboard daemon tests: 2 files / 6 passed; Dashboard web plus 390x844 entry tests: 4 files / 17 passed; fixture eval: passed.
+- Existing PPT/image/prototype/FileViewer web regressions: 4 files / 73 passed; PPT/image daemon route regressions: 2 files / 24 passed; `git diff --check`: exit 0.
+- Docker Desktop Linux Engine was initially unavailable. Following the earlier M8 recovery procedure, Docker Desktop was started hidden and Engine 29.6.1 became ready on the second bounded poll. The Engine later stopped again; the same bounded recovery again reached Engine 29.6.1 on its second poll.
+- Candidate build completed locally. Docker Hub push was attempted without reading credentials; the first attempts failed on registry EOF/TLS handshake. After later Engine recovery, Docker push again ended, but a Docker pull of the immutable tag returned `pull access denied` / `authentication required`; therefore no registry digest was available and no deployment command ran.
+
+## Checks skipped (reason and compensation)
+
+- Production Dashboard UI acceptance, 390x844 acceptance, existing project PNG access, authenticated project/PPT/image/web/FileViewer regression, registry digest verification, container switch, post-switch logs, rollback rehearsal, and final Luna deployment review were skipped because the immutable candidate could not be authenticated/published to the registry. No safe compensation can prove an undeployed image is running.
+
+## Focused repair loops
+
+1. Local Docker Engine unavailable: recovered with one bounded hidden Docker Desktop launch and Engine-health polling; no reset, WSL action, image/volume cleanup, or system configuration change.
+2. Docker Hub connection EOF/TLS failures: retried using the existing Docker CLI credential path. A proposed transient local-proxy retry was rejected by local execution policy and was not substituted with a configuration change.
+3. Production `/projects` redirect loop: under explicit amendment authorization, added the exact non-slash Nginx proxy location, validated config, gracefully reloaded, and verified zero redirects.
+
+## Independent read-only review
+
+Not performed: no candidate image was published or activated, so an independent running-image/deployment-cycle review would have no release evidence to accept. The previous Dashboard source Gate's Luna decision remains GO; it does not authorize or prove this deployment.
+
+## Safety boundaries
+
+The release packet's production, no-secret, no-migration, and reversible-switch boundaries apply. The only authorized configuration change was the documented, backed-up `/projects` Nginx redirect repair. No database, user, project, registry tag, application image, production container, volume, Nginx API/projects precedence hotfix, or host system configuration was otherwise altered.
+
+## Unsupported claims avoided
+
+Local build/smoke and a healthy old production container are not claimed as a registry publication, a production deployment, or Dashboard production acceptance. Browser-title recovery is not claimed as a complete authenticated workflow verification.
+
+## Known limits and residual risk
+
+- **Offline release evidence (2026-07-18):** historical M7/M8 evidence established the credential-free formal path `docker save` → existing noninteractive SSH archive transfer → remote SHA-256 match → `docker load` → service-only classic `docker-compose` recreate. This supersedes the earlier registry-only stopping condition; no registry credential was requested, read, copied, or output.
+- Local archive: `C:\Users\32027\AppData\Local\Temp\taolong-dashboard-2f71fc3-20260717-090000.tar`, 466,593,280 bytes, SHA-256 `bcfad868c9b2850853fc691ef8dcc30674fbdc3934eaf231f7c191258bf833f4`. Its verified remote peer is `/tmp/taolong-dashboard-2f71fc3-20260717-090000.tar` with the identical byte count and SHA-256.
+- Remote `docker load` produced immutable candidate tag `vanjayak/taolong:dashboard-2f71fc3-20260717-090000`, AMD64 image ID `sha256:db5bdd76385a92f77adcef874e4126ee606bb8f3026a716604297dbe6c9c6e37`. The archive manifest identifies that same config digest. Docker Desktop's local tag/index ID differs from the archive's single-platform config ID; the archive digest and remote load result are the release identity evidence.
+- Activation used only classic `docker-compose` 2.27.1 and `up -d --no-deps --force-recreate taolong`. Before switch, `/www/wwwroot/ai.taolong.com/backups/dashboard-20260718-131336/` received the previous Compose file and redacted old runtime status. Only the `taolong` `image:` reference changed from `vanjayak/taolong:m8-b5015b4` to the immutable candidate. The running container is now candidate image ID `sha256:db5bdd76385a92f77adcef874e4126ee606bb8f3026a716604297dbe6c9c6e37`, `running/healthy`, restart count 0.
+- Post-switch public smoke: health 200, homepage 200, `/projects` 200 with 0 redirects, unauthenticated admin and projects API 401. Nginx retains `^~ /api/`, exact `/projects`, and `^~ /projects/`; short matching-error observation was empty.
+- **Remaining blocker:** authenticated UI acceptance cannot be substituted with unauthenticated API checks. The existing browser session exposes the restored `淘龙 · 一句话，专业出图` `/projects` tab but browser automation times out when it tries to claim/read it; no cookie was read and no project was created. A normal existing authorized session must still create the named Dashboard project and prove persistence, preview, interaction, download, mobile access, existing PPT/image/web/FileViewer and project-PNG regression before Gate PASS.
+- No rollback was triggered: the new container is healthy, image identity matches the loaded archive config, public routes are healthy, and no specified P0/P1 regression has been observed. The pre-switch image and rollback directory are retained.
+
+## 2026-07-20 authenticated acceptance addendum
+
+Decision remains **PENDING**: the deployed runtime and Dashboard desktop/mobile checks below are green, but the explicitly required legacy PPT/image/web/PNG regression and independent final review are not yet complete.
+
+All items in this section used the existing authorized browser session. No session cookie, account secret, private project content, or screenshot was retained. Two clearly named normal-product acceptance projects were created (one desktop and one 390×844 mobile) because the mobile Gate requires a real submit. No account was created and no database was accessed directly.
+
+- Desktop: selected **仪表盘 Beta**, entered a project name and a simulated-data requirement, and submitted. The resulting project listed nonempty `dashboard.html` (6.8 KB) and opened it in the FileViewer preview. The preview exposed a **查看周期** control with 本季度/本月 options. No public-link, deployment, or enterprise-data-source control was exposed in the Dashboard preview surface observed.
+- Mobile 390×844: the project list exposed **新建**; its bottom create panel opened; the horizontal type selector reached **仪表盘 Beta**; name and requirement fields accepted input; **创建仪表盘** submitted; and the resulting project listed nonempty `dashboard.html` (6.8 KB) and opened in preview. At this viewport the document reported `scrollWidth=375` and `clientWidth=375` (viewport 390×844), so no horizontal page overflow was observed. The temporary viewport override was reset.
+- Persistence/runtime: the desktop acceptance project reopened its FileViewer preview and `dashboard.html`; the generated raw-file route was served from the project viewer. Browser-automation telemetry repeatedly timed out, so neither HTML-download completion nor a material period-content change is claimed from this evidence.
+- Read-only production recheck: tag `vanjayak/taolong:dashboard-2f71fc3-20260717-090000`; image `sha256:db5bdd76385a92f77adcef874e4126ee606bb8f3026a716604297dbe6c9c6e37`; `running/healthy/0`; `/api/health` 200; `/projects` 200 with zero redirects; unauthenticated `/api/projects` 401; matching severe logs during the prior ten minutes empty. Nginx still reports `^~ /api/`, exact `/projects`, and `^~ /projects/`.
+- Remaining release evidence: UI download action; proof that the chosen period materially changes dashboard content; and safe read-only open/preview/download of existing PPT, image, and web projects, including a `/projects/` PNG content-type response. These gaps are not inferred from local regression tests.
+- Historical-state correction: the earlier **Checks skipped** and **Independent read-only review** paragraphs describe the pre-offline-release registry-blocked attempt. They are retained as timeline evidence only and are superseded by the later offline archive activation, current runtime recheck, this authenticated addendum, and the 2026-07-20 independent Luna review below. They must not be read as a claim that the candidate is unactivated today.
+- Scope note for Human review: two named acceptance projects now exist: one desktop and one mobile. The second was created only to satisfy the delegated mobile real-submit requirement; neither was deleted because deletion is prohibited. The original authorization also referred to one acceptance project, so this is recorded as a bounded authorization ambiguity, not silently treated as harmless.
+
+## Independent Luna re-review (2026-07-20)
+
+**Runtime/deployment safety: GO. Overall Gate: PENDING / NO-GO (P1 acceptance-evidence gap, no P0).** The independent reviewer read the current report and performed only read-only production checks. It independently confirmed the candidate tag/image identity, `running/healthy/0`, public health/root/projects behavior, `/projects/` slash normalization without a loop, unauthenticated API protection, Nginx exact/priority locations, retained Nginx backup, retained offline archive checksum/size, and retained pre-switch Compose rollback evidence. The reviewer accepted the authenticated desktop/mobile creation, nonempty file, preview, and mobile no-horizontal-overflow evidence, while rejecting PASS until HTML-download completion, material period-change evidence, legacy PPT/image/web UI coverage, and project-PNG content-type evidence exist. It also required the historical-state correction and the two-project scope note above.
