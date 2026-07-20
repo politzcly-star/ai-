@@ -116,3 +116,11 @@ Decision remains **PENDING / NO-GO (P1, P0=0)**.  The two named acceptance proje
 ## Independent Luna PNG evidence re-review (2026-07-20)
 
 **GO for evidence integrity; overall Gate remains PENDING / NO-GO (P1, P0=0).**  The reviewer independently checked the new documentation-only evidence commit.  It agreed that the no-Cookie/no-auth PNG GET conclusively records authenticated-media protection (401 JSON, 69 bytes, zero redirects), but cannot prove the required logged-in `200 image/png` nonzero response.  It confirmed `/api/projects` 401 is a separate API control rather than a claimed PNG success, found no unsupported PASS claim or scope drift, and accepted retaining the two acceptance projects pending explicit Human disposition.
+
+## 2026-07-20 logged-in browser fetch attempt
+
+The already-open, logged-in same-origin PNG page was claimed through the approved browser controller.  A page-script attempt used exactly `fetch(location.href, { credentials: "same-origin", redirect: "follow" })` and would have returned only `status`, final URL, redirect flag, `content-type`, `content-length`, and `blob.size`/`blob.type`; it did not read document cookies, storage, credentials, request headers, or response body.  The browser controller’s documented read-only evaluation sandbox rejected the operation before a request could be made: `TypeError: fetch is not a function`.
+
+The controller exposes only page evaluation and `pageAssets` for this tab; its available documented surfaces do not provide a normal-page JavaScript context, response-header/status capture, or a safe authenticated request facility.  No DevTools export, cookie/token/header copy, database access, or alternate credentialed client was attempted.  Thus this attempt adds a precise tool-capability blocker but no new HTTP claim.
+
+Decision remains **PENDING / NO-GO (technical P1, P0=0)**: authenticated browser rendering/MIME/nonzero evidence exists, while a capture of that same request’s numeric 200 status remains unavailable under the safe approved controls.  The two acceptance projects remain untouched pending Human governance disposition.  No deployment occurred; implementation/runtime identities remain unchanged.
