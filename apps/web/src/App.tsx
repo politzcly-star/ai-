@@ -191,7 +191,7 @@ export function App() {
   useEffect(() => {
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker
-        .register('/sw.js')
+        .register('/sw.js', { updateViaCache: 'none' })
         .catch(() => { /* SW registration failure is non-fatal */ });
     }
   }, []);

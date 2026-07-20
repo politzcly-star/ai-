@@ -1,5 +1,6 @@
 // PWA Service Worker for 淘龙
-const CACHE_NAME = 'taolong-v3';
+const CACHE_NAME = 'taolong-v4';
+const CACHE_PREFIX = 'taolong-';
 const OFFLINE_URL = '/offline.html';
 
 // Resources to cache immediately on install
@@ -24,13 +25,14 @@ self.addEventListener('install', (event) => {
   );
 });
 
-// Activate event - clean up old caches
+// Activate event - clean up only prior application caches. Other service
+// workers (including notifications) may own caches in this origin.
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((cacheNames) => {
       return Promise.all(
         cacheNames
-          .filter((name) => name !== CACHE_NAME)
+          .filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME)
           .map((name) => caches.delete(name))
       );
     }).then(() => {
@@ -39,7 +41,35 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Fetch event - implement caching strategies
+function cacheSuccessfulResponse(request, response) {
+  if (response.ok) {
+    const responseForCache = response.clone();
+    // A cache write is an offline optimization, not part of serving a fresh
+    // response. A quota/storage failure must not turn into a stale fallback.
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.put(request, responseForCache))
+      .catch(() => { /* cache failures are non-fatal */ });
+  }
+  return response;
+}
+
+function networkFirst(request, fallback) {
+  return fetch(request)
+    .then((response) => cacheSuccessfulResponse(request, response))
+    .catch(() => {
+      return caches.open(CACHE_NAME).then((cache) => cache.match(request)).then((cached) => {
+        return cached || fallback();
+      });
+    });
+}
+
+function isStaticAsset(url) {
+  return url.pathname.startsWith('/_next/') ||
+    /\.(?:js|css|png|jpg|jpeg|gif|svg|ico|woff2?|ttf|eot|webp)$/.test(url.pathname);
+}
+
+// Fetch event - always prefer the current network response for app pages and
+// bundles. Cached application resources are offline fallbacks only.
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
@@ -49,105 +79,21 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Skip chrome-extension and other non-http(s) requests
-  if (!url.protocol.startsWith('http')) {
+  // Only own same-origin requests. Do not cache authenticated API responses.
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) {
     return;
   }
 
-  // Network-first strategy for API calls
-  if (url.pathname.startsWith('/api/')) {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          // Clone and cache successful API responses
-          if (response.ok) {
-            const clonedResponse = response.clone();
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put(request, clonedResponse);
-            });
-          }
-          return response;
-        })
-        .catch(() => {
-          // Fallback to cache for API calls
-          return caches.match(request).then((cached) => {
-            if (cached) {
-              return cached;
-            }
-            // Return offline response for API calls
-            return new Response(
-              JSON.stringify({ error: 'offline', message: 'You are offline' }),
-              {
-                status: 503,
-                headers: { 'Content-Type': 'application/json' },
-              }
-            );
-          });
-        })
-    );
+  if (request.mode === 'navigate') {
+    event.respondWith(networkFirst(request, () => {
+      return caches.open(CACHE_NAME).then((cache) => cache.match(OFFLINE_URL));
+    }));
     return;
   }
 
-  // Cache-first strategy for static assets (JS, CSS, images)
-  if (
-    url.pathname.match(/\.(js|css|png|jpg|jpeg|gif|svg|ico|woff|woff2|ttf|eot|webp)$/) ||
-    url.pathname.startsWith('/_next/') ||
-    url.pathname.match(/\.(js|css)$/)
-  ) {
-    event.respondWith(
-      caches.match(request).then((cached) => {
-        if (cached) {
-          // Return cached version and update in background
-          fetch(request).then((response) => {
-            if (response.ok) {
-              caches.open(CACHE_NAME).then((cache) => {
-                cache.put(request, response);
-              });
-            }
-          });
-          return cached;
-        }
-
-        // Not in cache, fetch from network
-        return fetch(request).then((response) => {
-          if (response.ok) {
-            const clonedResponse = response.clone();
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put(request, clonedResponse);
-            });
-          }
-          return response;
-        }).catch(() => {
-          // Fallback for images
-          if (request.destination === 'image') {
-            return caches.match('/icon-192.svg');
-          }
-          throw new Error('Network error');
-        });
-      })
-    );
-    return;
+  if (isStaticAsset(url)) {
+    event.respondWith(networkFirst(request, () => Promise.reject(new Error('Network error'))));
   }
-
-  // Network-first for HTML pages (always serve fresh content, cache as fallback)
-  event.respondWith(
-    fetch(request).then((response) => {
-      if (response.ok) {
-        const clonedResponse = response.clone();
-        caches.open(CACHE_NAME).then((cache) => {
-          cache.put(request, clonedResponse);
-        });
-      }
-      return response;
-    }).catch(() => {
-      if (request.mode === 'navigate') {
-        return caches.match(request).then((cached) => {
-          return cached || caches.match(OFFLINE_URL);
-        });
-      }
-      throw new Error('Network error');
-    })
-  );
 });
 
 // Listen for messages from the main app

@@ -1,6 +1,6 @@
 # Gate Report: Word MVP-B Content and Layout Quality
 
-Task: `WORD-MVP-B-QUALITY`  
+Task: `WORD-MVP-B-QUALITY`
 Decision: **TECHNICAL READY FOR PRODUCTION ACCEPTANCE**
 
 ## Scope and baseline

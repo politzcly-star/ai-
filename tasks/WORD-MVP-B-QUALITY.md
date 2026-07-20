@@ -1,6 +1,6 @@
 # Task Packet: Word MVP-B Content and Layout Quality
 
-Task ID: `WORD-MVP-B-QUALITY`  
+Task ID: `WORD-MVP-B-QUALITY`
 Status: **FROZEN — Human GO received 2026-07-20; technical-production route authorized**
 
 ## Goal
