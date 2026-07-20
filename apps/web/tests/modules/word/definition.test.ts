@@ -6,6 +6,7 @@ describe('Word project definition', () => {
     expect(wordMetadata('  Prepare a launch brief  ')).toEqual({
       kind: 'word',
       wordRequirement: 'Prepare a launch brief',
+      wordStyleId: 'business-brief',
     });
   });
 });

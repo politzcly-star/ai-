@@ -1,10 +1,14 @@
 import { deleteProjectFile, readProjectFile, writeProjectFile } from '../../projects.js';
-import { WORD_DOCUMENT_ARTIFACT_NAME, WORD_PREVIEW_ARTIFACT_NAME, type WordArtifacts, type WordRequest } from './definition.js';
+import { WORD_DOCUMENT_ARTIFACT_NAME, WORD_PREVIEW_ARTIFACT_NAME, type ReportPlanComposer, type WordArtifacts, type WordRequest } from './definition.js';
 import { renderWordArtifacts } from './renderer.js';
 import { validateWordArtifacts } from './validator.js';
+import { createWordReportPlanComposer } from './report-plan.js';
 
-export async function generateWordArtifacts(input: WordRequest & { projectsRoot: string; metadata?: unknown }): Promise<WordArtifacts> {
-  const artifacts = await renderWordArtifacts(input);
+export async function generateWordArtifacts(input: WordRequest & { projectsRoot: string; metadata?: unknown; composer?: ReportPlanComposer }): Promise<WordArtifacts> {
+  // There is intentionally no deterministic content fallback: a successful
+  // artifact means the approved text-provider boundary produced a ReportPlan.
+  const plan = await (input.composer ?? createWordReportPlanComposer(null)).compose(input);
+  const artifacts = await renderWordArtifacts(plan);
   const validation = await validateWordArtifacts(artifacts);
   if (validation.ok === false) throw new Error(`Word artifact validation failed: ${validation.reason}`);
   const previewContent = artifacts.preview.content;
@@ -13,8 +17,8 @@ export async function generateWordArtifacts(input: WordRequest & { projectsRoot:
     throw new Error('Word artifact renderer returned invalid content types');
   }
   const previous = await Promise.all([
-    readProjectFile(input.projectsRoot, input.projectId, WORD_PREVIEW_ARTIFACT_NAME, input.metadata).catch(() => null),
-    readProjectFile(input.projectsRoot, input.projectId, WORD_DOCUMENT_ARTIFACT_NAME, input.metadata).catch(() => null),
+    readExistingArtifact(input, WORD_PREVIEW_ARTIFACT_NAME),
+    readExistingArtifact(input, WORD_DOCUMENT_ARTIFACT_NAME),
   ]);
   try {
     await writeProjectFile(input.projectsRoot, input.projectId, artifacts.preview.name, Buffer.from(previewContent, 'utf8'), { overwrite: true }, input.metadata);
@@ -30,6 +34,19 @@ export async function generateWordArtifacts(input: WordRequest & { projectsRoot:
     throw cause;
   }
   return artifacts;
+}
+
+async function readExistingArtifact(
+  input: WordRequest & { projectsRoot: string; metadata?: unknown },
+  name: string,
+) {
+  try {
+    return await readProjectFile(input.projectsRoot, input.projectId, name, input.metadata);
+  } catch (cause) {
+    const code = (cause as { code?: unknown })?.code;
+    if (code === 'ENOENT') return null;
+    throw cause;
+  }
 }
 
 async function restoreArtifact(

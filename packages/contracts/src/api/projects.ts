@@ -67,6 +67,8 @@ export interface ProjectMetadata {
   };
   /** Word MVP: user-authored requirement used for the local document fixture. */
   wordRequirement?: string;
+  /** Word MVP-B: deterministic report rendering style selected at creation. */
+  wordStyleId?: 'business-brief' | 'formal-report';
   wordGeneration?: {
     status: 'succeeded' | 'failed';
     preview?: string;

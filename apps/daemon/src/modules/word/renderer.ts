@@ -1,79 +1,46 @@
 import JSZip from 'jszip';
-import {
-  WORD_DOCUMENT_ARTIFACT_NAME,
-  WORD_PREVIEW_ARTIFACT_NAME,
-  type WordArtifacts,
-  type WordRequest,
-} from './definition.js';
+import { WORD_DOCUMENT_ARTIFACT_NAME, WORD_PREVIEW_ARTIFACT_NAME, type ReportPlan, type WordArtifacts } from './definition.js';
 
-type WordContent = {
-  title: string;
-  summary: string;
-  sections: Array<{ title: string; body: string }>;
-};
+const FONT = 'Microsoft YaHei';
+const esc = (s: string) => Array.from(s).filter((c) => {
+  const n = c.codePointAt(0)!;
+  return n === 9 || n === 10 || n === 13 || (n >= 32 && n <= 0xD7FF) || (n >= 0xE000 && n <= 0x10FFFF);
+}).join('').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c]!);
+const run = (s: string, bold = false) => `<w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="${FONT}"/>${bold ? '<w:b/>' : ''}</w:rPr><w:t xml:space="preserve">${esc(s)}</w:t></w:r>`;
+const p = (s: string, style = 'Normal') => `<w:p><w:pPr><w:pStyle w:val="${style}"/></w:pPr>${run(s)}</w:p>`;
+const list = (s: string, id: number = 1) => `<w:p><w:pPr><w:pStyle w:val="${id === 1 ? 'ListNumber' : 'ListBullet'}"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="${id}"/></w:numPr></w:pPr>${run(s)}</w:p>`;
+const callout = (title: string, text: string) => `<w:p><w:pPr><w:shd w:fill="F4F6F9"/><w:spacing w:before="80" w:after="160"/></w:pPr>${run(`${title}: `, true)}${run(text)}</w:p>`;
 
-function escapeXml(value: string): string {
-  // XML 1.0 prohibits control characters and lone UTF-16 surrogates. Strip
-  // them before escaping so a hostile requirement cannot become a fake-valid
-  // DOCX ZIP with malformed document.xml.
-  const xmlSafe = Array.from(value).filter((character) => {
-    const codePoint = character.codePointAt(0)!;
-    return codePoint === 0x9 || codePoint === 0xA || codePoint === 0xD
-      || (codePoint >= 0x20 && codePoint <= 0xD7FF)
-      || (codePoint >= 0xE000 && codePoint <= 0xFFFD)
-      || (codePoint >= 0x10000 && codePoint <= 0x10FFFF);
-  }).join('');
-  return xmlSafe.replace(/[&<>'"]/g, (character) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&apos;', '"': '&quot;',
-  })[character] ?? character);
+function table(headers: string[], rows: string[][]) {
+  const base = Math.floor(9360 / headers.length);
+  const widths = headers.map((_, i) => i === headers.length - 1 ? 9360 - base * (headers.length - 1) : base);
+  const cell = (v: string, index: number, fill = '') => `<w:tc><w:tcPr><w:tcW w:w="${widths[index]}" w:type="dxa"/>${fill ? `<w:shd w:fill="${fill}"/>` : ''}<w:tcMar><w:top w:w="80" w:type="dxa"/><w:bottom w:w="80" w:type="dxa"/><w:start w:w="120" w:type="dxa"/><w:end w:w="120" w:type="dxa"/></w:tcMar></w:tcPr>${p(v)}</w:tc>`;
+  return `<w:tbl><w:tblPr><w:tblW w:w="9360" w:type="dxa"/><w:tblInd w:w="120" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${widths.map((width) => `<w:gridCol w:w="${width}"/>`).join('')}</w:tblGrid><w:tr>${headers.map((x, i) => cell(x, i, 'F2F4F7')).join('')}</w:tr>${rows.map((r) => `<w:tr>${r.map((x, i) => cell(x, i)).join('')}</w:tr>`).join('')}</w:tbl>`;
 }
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>'"]/g, (character) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;',
-  })[character] ?? character);
+function docBlocks(section: ReportPlan['sections'][number]) {
+  return section.blocks.map((b) => b.type === 'paragraph' ? p(b.text) : b.type === 'bullets' ? b.items.map((x) => list(x, 2)).join('') : b.type === 'numberedSteps' ? b.items.map((x) => list(x)).join('') : b.type === 'callout' ? callout(b.title, b.text) : table(b.table.headers, b.table.rows)).join('');
 }
-
-function makeContent(request: WordRequest): WordContent {
-  const title = request.projectName.trim() || 'Untitled document';
-  const summary = request.requirement.trim() || 'A concise document prepared from the project requirement.';
-  return {
-    title,
-    summary,
-    sections: [
-      { title: 'Overview', body: summary },
-      { title: 'Key points', body: 'Clarify the intended audience, the expected outcome, and the next action.' },
-    ],
-  };
+function htmlBlocks(section: ReportPlan['sections'][number]) {
+  return section.blocks.map((b) => b.type === 'paragraph' ? `<p>${esc(b.text)}</p>` : b.type === 'bullets' ? `<ul>${b.items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : b.type === 'numberedSteps' ? `<ol>${b.items.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : b.type === 'callout' ? `<aside><strong>${esc(b.title)}</strong><p>${esc(b.text)}</p></aside>` : `<table><thead><tr>${b.table.headers.map((x) => `<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${b.table.rows.map((r) => `<tr>${r.map((x) => `<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table>`).join('');
 }
+const styles = `<?xml version="1.0"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="${FONT}"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:spacing w:after="120" w:line="264"/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Title"><w:rPr><w:b/><w:sz w:val="42"/><w:color w:val="0B2545"/></w:rPr><w:pPr><w:spacing w:after="160"/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Subtitle"><w:rPr><w:sz w:val="24"/><w:color w:val="52606D"/></w:rPr><w:pPr><w:spacing w:after="240"/></w:pPr></w:style>${[['Heading1','32','2E74B5','320','160','0'],['Heading2','26','2E74B5','240','120','1'],['Heading3','24','1F4D78','160','80','2']].map(([id,size,color,before,after,level]) => `<w:style w:type="paragraph" w:styleId="${id}"><w:rPr><w:b/><w:sz w:val="${size}"/><w:color w:val="${color}"/></w:rPr><w:pPr><w:spacing w:before="${before}" w:after="${after}"/><w:outlineLvl w:val="${level}"/></w:pPr></w:style>`).join('')}<w:style w:type="paragraph" w:styleId="ListNumber"><w:pPr><w:spacing w:after="160" w:line="280"/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="ListBullet"><w:pPr><w:spacing w:after="160" w:line="280"/></w:pPr></w:style></w:styles>`;
 
-function paragraph(text: string, style?: string): string {
-  const styleXml = style ? `<w:pPr><w:pStyle w:val="${style}"/></w:pPr>` : '';
-  return `<w:p>${styleXml}<w:r><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>`;
-}
-
-export async function renderWordArtifacts(request: WordRequest): Promise<WordArtifacts> {
-  const content = makeContent(request);
-  const body = [
-    paragraph(content.title, 'Title'),
-    paragraph(`Summary: ${content.summary}`),
-    ...content.sections.flatMap((section) => [paragraph(section.title, 'Heading1'), paragraph(section.body)]),
-  ].join('');
+export async function renderWordArtifacts(plan: ReportPlan): Promise<WordArtifacts> {
+  const meta = Object.entries(plan.metadata ?? {}).map(([k, v]) => `${k}: ${v}`).join(' / ') || 'status: pending';
+  const briefCover = `${p('BUSINESS BRIEF', 'Subtitle')}${p(plan.title, 'Title')}${p(plan.subtitle, 'Subtitle')}${p(meta)}`;
+  const formalCover = `${p('FORMAL REPORT', 'Subtitle')}${p(' ', 'Normal')}${p(' ', 'Normal')}${p(plan.title, 'Title')}${p(plan.subtitle, 'Subtitle')}${p(`${plan.documentType} / ${plan.audience}`, 'Subtitle')}<w:p><w:r><w:br w:type="page"/></w:r></w:p>`;
+  const body = `${plan.styleId === 'formal-report' ? formalCover : briefCover}${p('EXECUTIVE SUMMARY', 'Heading1')}${callout('Summary', plan.executiveSummary)}${plan.sections.map((s) => `${p(s.heading, 'Heading1')}${docBlocks(s)}`).join('')}${p('CONCLUSION', 'Heading1')}${p(plan.conclusion)}${p('NEXT ACTIONS', 'Heading1')}${plan.nextActions.map((x) => list(x)).join('')}`;
   const zip = new JSZip();
-  zip.file('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`);
-  zip.file('_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`);
-  zip.file('docProps/core.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${escapeXml(content.title)}</dc:title><dc:creator>Taolong AI</dc:creator></cp:coreProperties>`);
-  zip.file('word/_rels/document.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>`);
-  zip.file('word/document.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>`);
+  zip.file('[Content_Types].xml', '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>');
+  zip.file('_rels/.rels', '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>');
+  zip.file('docProps/core.xml', `<?xml version="1.0"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${esc(plan.title)}</dc:title><dc:creator>Taolong AI</dc:creator></cp:coreProperties>`);
+  zip.file('word/styles.xml', styles); zip.file('word/numbering.xml', '<?xml version="1.0"?><w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum><w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="•"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num></w:numbering>');
+  zip.file('word/header1.xml', `<?xml version="1.0"?><w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p>${run('Taolong Word / Structured Report')}</w:p></w:hdr>`);
+  zip.file('word/footer1.xml', `<?xml version="1.0"?><w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:jc w:val="right"/></w:pPr>${run('Page ')}<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>PAGE</w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:ftr>`);
+  zip.file('word/_rels/document.xml.rels', '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/><Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/></Relationships>');
+  zip.file('word/document.xml', `<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:headerReference w:type="default" r:id="rId4" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/><w:footerReference w:type="default" r:id="rId3" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="709" w:footer="709"/></w:sectPr></w:body></w:document>`);
   const document = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
-  const preview = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(content.title)}</title><style>body{margin:0;background:#f5f6f8;color:#1d2433;font:16px/1.65 Inter,system-ui,sans-serif}.page{box-sizing:border-box;max-width:820px;min-height:100vh;margin:auto;padding:72px 64px;background:#fff;box-shadow:0 1px 10px #18233b12}h1{font-size:32px;line-height:1.25;margin:0 0 24px}h2{font-size:20px;margin:34px 0 8px}.summary{padding:16px 18px;background:#f1f5ff;border-left:4px solid #4f6ff0;border-radius:4px}p{margin:0 0 14px}@media(max-width:500px){.page{padding:34px 22px}h1{font-size:27px}}</style></head><body><main class="page" data-word-preview><h1>${escapeHtml(content.title)}</h1><p class="summary"><strong>Summary.</strong> ${escapeHtml(content.summary)}</p>${content.sections.map((section) => `<section><h2>${escapeHtml(section.title)}</h2><p>${escapeHtml(section.body)}</p></section>`).join('')}</main></body></html>`;
-  return {
-    document: { name: WORD_DOCUMENT_ARTIFACT_NAME, content: document },
-    preview: { name: WORD_PREVIEW_ARTIFACT_NAME, content: preview },
-  };
+  const klass = plan.styleId === 'formal-report' ? 'formal' : 'brief';
+  const preview = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(plan.title)}</title><style>:root{--ink:#172534;--blue:#245e93;--paper:#fffdf9;--line:#dbe2e9}*{box-sizing:border-box}body{margin:0;background:#eef1f3;color:var(--ink);font:16px/1.72 "Microsoft YaHei","Noto Sans CJK SC","PingFang SC",Calibri,sans-serif}.report{max-width:820px;margin:32px auto;padding:62px 72px;background:var(--paper)}.formal{padding-top:150px;text-align:center}.formal section,.formal .summary{text-align:left}.brief .mast{border-bottom:2px solid var(--blue);padding-bottom:16px}.kicker{color:var(--blue);font-size:.78rem;font-weight:700;letter-spacing:.12em}h1{font-size:2.35rem;line-height:1.2;margin:.5rem 0}h2{font-size:1.2rem;color:var(--blue);border-top:1px solid var(--line);padding-top:1rem;margin:2.4rem 0 .7rem}p{margin:.35rem 0 .9rem}.summary,aside{background:#f1f5f8;border-left:4px solid var(--blue);padding:1rem 1.2rem;margin:1.4rem 0;text-align:left}table{width:100%;border-collapse:collapse;margin:1rem 0;text-align:left}th,td{border:1px solid var(--line);padding:.6rem .7rem;vertical-align:top}th{background:#f2f4f7}@media(max-width:500px){body{background:var(--paper)}.report{margin:0;padding:32px 22px}.formal{padding-top:84px}h1{font-size:1.85rem}}</style></head><body><main class="report ${klass}" data-word-preview><header class="mast"><div class="kicker">${plan.styleId === 'formal-report' ? 'FORMAL REPORT' : 'BUSINESS BRIEF'}</div><h1>${esc(plan.title)}</h1><p>${esc(plan.subtitle)}</p><small>${esc(meta)}</small></header><div class="summary"><strong>EXECUTIVE SUMMARY</strong><p>${esc(plan.executiveSummary)}</p></div>${plan.sections.map((s) => `<section><h2>${esc(s.heading)}</h2>${htmlBlocks(s)}</section>`).join('')}<section><h2>CONCLUSION</h2><p>${esc(plan.conclusion)}</p></section><section><h2>NEXT ACTIONS</h2><ol>${plan.nextActions.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></section></main></body></html>`;
+  return { document: { name: WORD_DOCUMENT_ARTIFACT_NAME, content: document }, preview: { name: WORD_PREVIEW_ARTIFACT_NAME, content: preview } };
 }

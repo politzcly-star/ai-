@@ -3,6 +3,9 @@ import type { SqliteDb } from '../../db.js';
 import { getProject, updateProject } from '../../db.js';
 import { getAuthContext } from '../../auth-routes.js';
 import { generateWordArtifacts } from './workflow.js';
+import { getAiConfig } from '../../db.js';
+import { createWordReportPlanComposer } from './report-plan.js';
+import { createAiTextProvider } from '../../ai/providers/text-provider.js';
 
 export function registerWordRoutes(app: Express, options: { db: SqliteDb; projectsRoot: string }): void {
   app.post('/api/projects/:id/word/generate', async (req, res) => {
@@ -17,6 +20,13 @@ export function registerWordRoutes(app: Express, options: { db: SqliteDb; projec
         projectId: project.id,
         projectName: project.name,
         requirement: project.metadata.wordRequirement ?? '',
+        styleId: project.metadata.wordStyleId === 'formal-report' ? 'formal-report' : 'business-brief',
+        composer: (() => {
+          const cfg = getAiConfig(options.db);
+          return createWordReportPlanComposer(cfg?.enabled && cfg.apiKey && cfg.baseUrl && cfg.model
+            ? createAiTextProvider({ provider: cfg.provider, apiKey: cfg.apiKey, baseUrl: cfg.baseUrl, model: cfg.model })
+            : null);
+        })(),
         metadata: project.metadata,
       });
       const metadata = {

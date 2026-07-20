@@ -81,7 +81,7 @@ describe('mobile project creation entry', () => {
 
     expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({
       name: 'Mobile Word brief',
-      metadata: { kind: 'word', wordRequirement: 'Explain the mobile release actions.' },
+      metadata: { kind: 'word', wordRequirement: 'Explain the mobile release actions.', wordStyleId: 'business-brief' },
     }));
   });
 });

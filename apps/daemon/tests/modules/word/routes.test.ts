@@ -31,7 +31,7 @@ describe('Word MVP project route', () => {
     closeDatabase();
   });
 
-  it('creates a preview and a structurally valid downloadable DOCX', async () => {
+  it('fails explicitly without an approved configured text provider and never writes a fake artifact', async () => {
     const id = `word-route-${Date.now()}`;
     const create = await fetch(`${baseUrl}/api/projects`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', ...authorization },
@@ -40,19 +40,14 @@ describe('Word MVP project route', () => {
       } }),
     });
     expect(create.status).toBe(200);
-    expect(await create.json()).toMatchObject({ project: { metadata: { wordGeneration: {
-      status: 'succeeded', preview: 'document.html', document: 'document.docx',
-    } } } });
+    expect(await create.json()).toMatchObject({ project: { metadata: { wordGeneration: { status: 'failed' } } } });
 
     const [preview, docx] = await Promise.all([
       fetch(`${baseUrl}/api/projects/${id}/raw/document.html`, { headers: authorization }),
       fetch(`${baseUrl}/api/projects/${id}/raw/document.docx`, { headers: authorization }),
     ]);
-    expect(preview.status).toBe(200);
-    expect(await preview.text()).toContain('data-word-preview');
-    expect(docx.headers.get('content-type')).toContain('application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-    const zip = await JSZip.loadAsync(Buffer.from(await docx.arrayBuffer()));
-    expect(await zip.file('word/document.xml')!.async('string')).toContain('Launch brief');
+    expect(preview.status).toBe(404);
+    expect(docx.status).toBe(404);
   });
 
   it('marks generation failed and returns no fake success when artifact storage is invalid', async () => {

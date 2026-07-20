@@ -56,6 +56,7 @@ import {
   WORD_LABEL,
   WORD_REQUIREMENT_LABEL,
   WORD_REQUIREMENT_PLACEHOLDER,
+  WORD_STYLE_LABEL,
   WORD_TITLE,
   wordMetadata,
 } from '../modules/word/definition';
@@ -207,6 +208,7 @@ export function NewProjectPanel({
   const [name, setName] = useState('');
   const [dashboardBrief, setDashboardBrief] = useState('');
   const [wordRequirement, setWordRequirement] = useState('');
+  const [wordStyleId, setWordStyleId] = useState<'business-brief' | 'formal-report'>('business-brief');
   // Design-system selection is now an *array* internally so the same
   // component can drive both single-select and multi-select modes without
   // duplicating state. Single-select coerces to length 0/1.
@@ -415,7 +417,7 @@ export function NewProjectPanel({
     const metadata = tab === 'dashboard'
       ? dashboardMetadata(dashboardBrief)
       : tab === 'word'
-        ? wordMetadata(wordRequirement)
+        ? wordMetadata(wordRequirement, wordStyleId)
         : buildMetadata({
       tab,
       fidelity,
@@ -589,6 +591,11 @@ export function NewProjectPanel({
 
         {tab === 'word' ? (
           <div className="newproj-section" data-testid="word-requirement-field">
+            <label className="newproj-label" htmlFor="word-style">{WORD_STYLE_LABEL}</label>
+            <select id="word-style" className="newproj-name" data-testid="word-style" value={wordStyleId} onChange={(e) => setWordStyleId(e.target.value === 'formal-report' ? 'formal-report' : 'business-brief')}>
+              <option value="business-brief">{'\u5546\u52a1\u7b80\u62a5\uff08\u5185\u90e8\u51b3\u7b56 / \u9a8c\u6536 / \u5468\u62a5\uff09'}</option>
+              <option value="formal-report">{'\u6b63\u5f0f\u62a5\u544a\uff08\u9879\u76ee / \u5e02\u573a / \u7814\u7a76\uff09'}</option>
+            </select>
             <label className="newproj-label" htmlFor="word-requirement">{WORD_REQUIREMENT_LABEL}</label>
             <textarea
               id="word-requirement"

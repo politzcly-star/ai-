@@ -77,6 +77,8 @@ import { registerDashboardRoutes } from './modules/dashboard/routes.js';
 import { generateDashboardArtifact } from './modules/dashboard/workflow.js';
 import { registerWordRoutes } from './modules/word/routes.js';
 import { generateWordArtifacts } from './modules/word/workflow.js';
+import { createWordReportPlanComposer } from './modules/word/report-plan.js';
+import { createAiTextProvider } from './ai/providers/text-provider.js';
 import { lintArtifact, renderFindingsForAgent } from './lint-artifact.js';
 import { loadCraftSections } from './craft.js';
 import { stageActiveSkill } from './cwd-aliases.js';
@@ -3125,6 +3127,13 @@ export async function startServer({
             projectId: id,
             projectName: name.trim(),
             requirement: typeof metadata.wordRequirement === 'string' ? metadata.wordRequirement : '',
+            styleId: metadata.wordStyleId === 'formal-report' ? 'formal-report' : 'business-brief',
+            composer: (() => {
+              const cfg = getAiConfig(db);
+              return createWordReportPlanComposer(cfg?.enabled && cfg.apiKey && cfg.baseUrl && cfg.model
+                ? createAiTextProvider({ provider: cfg.provider, apiKey: cfg.apiKey, baseUrl: cfg.baseUrl, model: cfg.model })
+                : null);
+            })(),
             metadata: project?.metadata ?? metadata,
           });
           project = updateProject(db, id, user.userId, {

@@ -317,7 +317,7 @@ describe('NewProjectPanel design system defaults', () => {
     fireEvent.click(screen.getByTestId('create-project'));
     expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({
       name: 'Launch brief', skillId: null, designSystemId: null,
-      metadata: { kind: 'word', wordRequirement: 'Explain the launch and next actions.' },
+      metadata: { kind: 'word', wordRequirement: 'Explain the launch and next actions.', wordStyleId: 'business-brief' },
     }));
   });
 
