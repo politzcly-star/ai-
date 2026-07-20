@@ -112,3 +112,7 @@ At the delegated follow-up, a read-only **GET** (no Cookie and no authorization 
 As a separate control, unauthenticated `GET /api/projects` returned **HTTP 401**, `Content-Type: application/json; charset=utf-8`.  This preserves the distinction between API protection and the PNG media route; neither 401 is treated as a successful PNG Gate result.
 
 Decision remains **PENDING / NO-GO (P1, P0=0)**.  The two named acceptance projects remain untouched, awaiting explicit Human disposition.  This is evidence only: the deployed Dashboard source/image remain `2f71fc315dc13fafd54ffdc087e1fe1d24132464` / `dashboard-2f71fc3-20260717-090000`; no deployment occurred.
+
+## Independent Luna PNG evidence re-review (2026-07-20)
+
+**GO for evidence integrity; overall Gate remains PENDING / NO-GO (P1, P0=0).**  The reviewer independently checked the new documentation-only evidence commit.  It agreed that the no-Cookie/no-auth PNG GET conclusively records authenticated-media protection (401 JSON, 69 bytes, zero redirects), but cannot prove the required logged-in `200 image/png` nonzero response.  It confirmed `/api/projects` 401 is a separate API control rather than a claimed PNG success, found no unsupported PASS claim or scope drift, and accepted retaining the two acceptance projects pending explicit Human disposition.
