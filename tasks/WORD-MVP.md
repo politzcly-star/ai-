@@ -1,7 +1,7 @@
 # Task Packet: Word MVP
 
-Task ID: WORD-MVP  
-Status: FROZEN - delegated Human GO received 2026-07-20  
+Task ID: WORD-MVP
+Status: FROZEN - delegated Human GO received 2026-07-20
 Goal: Add a modular-monolith Word project type that creates a minimal usable document as both an in-platform HTML preview and a valid downloadable DOCX.
 
 ## S-level and route

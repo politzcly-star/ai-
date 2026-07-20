@@ -1,6 +1,6 @@
 # Gate Report: Word MVP
 
-Task: `WORD-MVP`  
+Task: `WORD-MVP`
 Decision: **PASS** — all frozen acceptance evidence is present and the final independent read-only review found no P0/P1. This is a development gate only; it authorizes no deployment or production operation.
 
 ## Baseline and scope
