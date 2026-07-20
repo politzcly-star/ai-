@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 
 import { useState } from 'react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -83,5 +85,36 @@ describe('mobile project creation entry', () => {
       name: 'Mobile Word brief',
       metadata: { kind: 'word', wordRequirement: 'Explain the mobile release actions.', wordStyleId: 'business-brief' },
     }));
+  });
+
+  it('keeps the 390px creation sheet page-contained while tabs scroll internally', () => {
+    render(<MobileCreateHarness />);
+
+    fireEvent.click(screen.getByRole('button', { name: '\u65b0\u5efa' }));
+    const dialog = screen.getByRole('dialog', { name: '\u65b0\u5efa\u9879\u76ee' });
+    const form = within(dialog);
+    const tabs = form.getAllByRole('tab');
+    const shell = form.getByRole('tablist').closest('.newproj-tabs-shell');
+
+    expect(tabs.map((tab) => tab.getAttribute('data-testid'))).toEqual([
+      'new-project-tab-prototype',
+      'new-project-tab-deck',
+      'new-project-tab-template',
+      'new-project-tab-image',
+      'new-project-tab-dashboard',
+      'new-project-tab-word',
+    ]);
+    expect(form.queryByTestId('new-project-tab-video')).toBeNull();
+    expect(form.queryByTestId('new-project-tab-audio')).toBeNull();
+    expect(form.queryByTestId('new-project-tab-live-artifact')).toBeNull();
+    expect(form.queryByTestId('new-project-tab-other')).toBeNull();
+    expect(shell).not.toBeNull();
+
+    const styles = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8');
+    expect(styles).toMatch(/\.newproj-tabs-shell\s*\{[^}]*overflow:\s*hidden;/);
+    expect(styles).toMatch(/\.newproj-tabs\s*\{[^}]*overflow-x:\s*auto;/);
+    expect(styles).toMatch(
+      /@media \(max-width: 767px\) \{[\s\S]*?\.entry-mobile-create-sheet\s*\{[\s\S]*?width:\s*100%;[\s\S]*?overflow:\s*hidden;/,
+    );
   });
 });

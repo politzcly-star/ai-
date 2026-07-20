@@ -12,10 +12,10 @@ media-quality Gate.
 | PPT | available | Existing deck/PPT workflow | Formal capability |
 | GPT Image 2 图片 | available | Existing `gpt-image-2` media renderer | Formal capability |
 | 从模板创建 | available | Existing saved-template snapshot reuse | Creation mode; preserves snapshot semantics |
-| 视频 | Beta | Only model IDs with a backend video renderer are selectable | Beta, not a claim that every catalog model is integrated |
-| AI 配音 | Beta | Only real speech/TTS renderers are selectable | Beta; music, SFX, and voice-clone catalog entries are hidden |
+| 视频 | hidden | Compatibility definition retained; no ordinary creation entry | Not publicly exposed pending its dedicated acceptance thread |
+| AI 配音 | hidden | Compatibility definition retained; no ordinary creation entry | Not publicly exposed pending its dedicated acceptance thread |
 | Dashboard | public Beta | Deterministic local fixture produces a persisted, self-contained HTML dashboard with simulated data | Beta: simulated data only; no enterprise database, API, upload, connector, real-time refresh, deployment, or public URL |
-| Word/document | planned/hidden | No Route B implementation | No creation entry or fake route |
+| Word/document | public Beta | Structured-report workflow provides HTML preview plus DOCX download | Beta: no PDF, automatic TOC, or complex-layout claim |
 | 自由创作（其它） | disabled/hidden | Legacy project kind only | Hidden from ordinary creation |
 
 `configured` means the user has supplied provider configuration. `integrated`
@@ -26,9 +26,9 @@ publicly integrated or production-verified.
 ## Frozen Route B order
 
 1. Dashboard MVP (public Beta: simulated-data fixture only)
-2. Word MVP
-3. Single-provider video Beta
-4. Single-model TTS narration Beta
+2. Word MVP (public Beta: HTML preview plus DOCX download only)
+3. Single-provider video Beta (hidden pending its dedicated acceptance thread)
+4. Single-model TTS narration Beta (hidden pending its dedicated acceptance thread)
 5. Full-platform production Gate
 6. Real PPT prompt-quality evaluation
 
@@ -61,11 +61,23 @@ authorization to start those implementations in M9.
 The application remains a modular monolith. No microservices, queue, Redis,
 PostgreSQL, or other infrastructure are introduced by this plan.
 
-`apps/web/src/capabilities/registry.ts` is a thin declaration layer for public
-entry, project kind/intent, execution carrier, artifact type, state, and
-public/Beta status. It does not dispatch work, invoke providers, or create
-routes. Disabled and planned entries have no public entry and must not return
+`apps/web/src/capabilities/registry.ts` is the sole source of truth for public
+creation entries, their product order, project kind/intent, execution carrier,
+artifact type, state, and public/Beta status. The shared creation UI reads this
+declaration; it does not dispatch work, invoke providers, or create routes.
+The current public order is prototype, deck, template, image, Dashboard Beta,
+and Word Beta. Video, audio, live-artifact/web, and other/freeform definitions
+remain for compatibility but have no public creation entry and must not return
 synthetic success responses.
+
+## Screenshot anomaly acceptance
+
+Any visual discrepancy between source and a deployment screenshot is a
+source/cache acceptance item, not proof that the registry contract failed.
+Before release acceptance, rebuild the affected web bundle, verify the served
+commit/asset hash, and recapture the entry surface with cache bypassed. Record
+whether the discrepancy is reproduced from fresh source before changing a
+registry declaration or claiming a deployment result.
 
 When implemented, each product module owns its own `workflow`, `prompt`,
 `renderer`, `routes`, `tests`, and `evals` boundary. The intended module roots

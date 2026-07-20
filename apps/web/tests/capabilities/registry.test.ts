@@ -8,21 +8,36 @@ import {
 import { AUDIO_MODELS_BY_KIND, VIDEO_MODELS } from '../../src/media/models';
 
 describe('public capability registry', () => {
-  it('exposes only approved formal and Beta creation entries', () => {
+  it('exposes the Route B-approved creation entries in product order', () => {
     expect(PUBLIC_CREATION_CAPABILITIES.map((capability) => capability.id)).toEqual([
       'web-app-prototype',
       'ppt',
-      'gpt-image-2',
       'template-snapshot',
-      'video-beta',
-      'ai-narration-beta',
-      'word',
+      'gpt-image-2',
       'dashboard',
+      'word',
+    ]);
+    expect(PUBLIC_CREATION_CAPABILITIES.map((capability) => capability.entry)).toEqual([
+      'prototype',
+      'deck',
+      'template',
+      'image',
+      'dashboard',
+      'word',
     ]);
     expect(CAPABILITY_REGISTRY.find((capability) => capability.id === 'dashboard'))
       .toMatchObject({ entry: 'dashboard', projectKind: 'dashboard', public: true, state: 'beta' });
     expect(CAPABILITY_REGISTRY.find((capability) => capability.id === 'word'))
-      .toMatchObject({ entry: 'word', projectKind: 'word', public: true, state: 'available' });
+      .toMatchObject({ entry: 'word', projectKind: 'word', public: true, state: 'beta', beta: true });
+  });
+
+  it('retains hidden media and legacy definitions for compatibility only', () => {
+    expect(CAPABILITY_REGISTRY.find((capability) => capability.id === 'video-beta'))
+      .toMatchObject({ entry: 'video', public: false, state: 'beta' });
+    expect(CAPABILITY_REGISTRY.find((capability) => capability.id === 'ai-narration-beta'))
+      .toMatchObject({ entry: 'audio', public: false, state: 'beta' });
+    expect(PUBLIC_CREATION_CAPABILITIES.map((capability) => capability.entry))
+      .not.toEqual(expect.arrayContaining(['video', 'audio', 'live-artifact', 'other']));
   });
 
   it('filters Beta media to backend renderer and TTS model IDs only', () => {

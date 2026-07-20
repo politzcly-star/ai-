@@ -2114,7 +2114,7 @@ function OptionCards<T extends string | number>({
   );
 }
 
-function buildMetadata(input: {
+export function buildMetadata(input: {
   tab: CreateTab;
   fidelity: 'wireframe' | 'high-fidelity';
   speakerNotes: boolean;

@@ -9,6 +9,7 @@ and has passed its stated Gate.
 - [Route B capability maturity and modular-monolith boundary](route-b-capability-maturity.md)
 - [M9 Task Packet](../tasks/PLATFORM-HISTORY-CLOSURE-MODULAR-MONOLITH-M9.md)
 - [Route B Dashboard MVP Task Packet](../tasks/ROUTE-B-DASHBOARD-MVP.md)
+- [Route B entry governance Task Packet](../tasks/ROUTE-B-ENTRY-GOVERNANCE.md)
 
 ## Retained historical evidence
 

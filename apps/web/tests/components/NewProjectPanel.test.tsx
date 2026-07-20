@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  buildMetadata,
   buildDesignSystemCreateSelection,
   defaultDesignSystemSelection,
   NewProjectPanel,
@@ -216,7 +217,7 @@ describe('NewProjectPanel design system defaults', () => {
     );
   });
 
-  it('shows only the approved public entry labels and hides legacy freeform entries', () => {
+  it('shows only the Route B-governed public labels in product order', () => {
     render(
       <NewProjectPanel
         skills={skills}
@@ -231,13 +232,13 @@ describe('NewProjectPanel design system defaults', () => {
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
       'Web / app prototype',
       'PPT',
-      'GPT Image 2 image',
       'From template',
-      'Video Beta',
-      'AI narration Beta',
-      'Word 文档',
+      'GPT Image 2 image',
       '仪表盘 Beta',
+      'Word 文档',
     ]);
+    expect(screen.queryByRole('tab', { name: 'Video Beta' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'AI narration Beta' })).toBeNull();
     expect(screen.queryByRole('tab', { name: /Live artifact/i })).toBeNull();
     expect(screen.queryByRole('tab', { name: 'Other' })).toBeNull();
   });
@@ -411,7 +412,7 @@ describe('NewProjectPanel design system defaults', () => {
     );
   });
 
-  it('saves video creation with the selected aspect and duration metadata', () => {
+  it('renders only the Route B-governed creation entries in registry order', () => {
     const onCreate = vi.fn();
     render(
       <NewProjectPanel
@@ -424,67 +425,53 @@ describe('NewProjectPanel design system defaults', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Video Beta' }));
-    fireEvent.change(screen.getByTestId('new-project-name'), {
-      target: { value: 'Video payload metadata' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /Portrait9:16/i }));
-    fireEvent.change(screen.getByLabelText('Length'), {
-      target: { value: '10' },
-    });
-    fireEvent.click(screen.getByTestId('create-project'));
-
-    expect(onCreate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        name: 'Video payload metadata',
-        designSystemId: null,
-        metadata: expect.objectContaining({
-          kind: 'video',
-          videoModel: 'doubao-seedance-2-0-260128',
-          videoAspect: '9:16',
-          videoLength: 10,
-        }),
-      }),
-    );
+    expect(screen.getAllByRole('tab').map((tab) => tab.getAttribute('data-testid'))).toEqual([
+      'new-project-tab-prototype',
+      'new-project-tab-deck',
+      'new-project-tab-template',
+      'new-project-tab-image',
+      'new-project-tab-dashboard',
+      'new-project-tab-word',
+    ]);
+    expect(screen.queryByTestId('new-project-tab-video')).toBeNull();
+    expect(screen.queryByTestId('new-project-tab-audio')).toBeNull();
+    expect(screen.queryByTestId('new-project-tab-live-artifact')).toBeNull();
+    expect(screen.queryByTestId('new-project-tab-other')).toBeNull();
   });
 
-  it('saves audio creation with the selected duration and trimmed voice metadata', () => {
-    const onCreate = vi.fn();
-    render(
-      <NewProjectPanel
-        skills={skills}
-        designSystems={designSystems}
-        defaultDesignSystemId="clay"
-        templates={[]}
-        promptTemplates={[]}
-        onCreate={onCreate}
-      />,
-    );
+  it('preserves legacy video and audio metadata construction without public tabs', () => {
+    const base = {
+      fidelity: 'high-fidelity' as const,
+      speakerNotes: false,
+      animations: false,
+      templateId: null,
+      templates: [],
+      imageModel: 'gpt-image-2',
+      imageAspect: '1:1' as const,
+      imageStyle: '',
+      videoModel: 'doubao-seedance-2-0-260128',
+      videoAspect: '9:16' as const,
+      videoLength: 10,
+      audioKind: 'speech' as const,
+      audioModel: 'minimax-tts',
+      audioDuration: 30,
+      voice: '  soft contralto guide  ',
+      inspirationIds: [],
+      promptTemplate: null,
+    };
 
-    fireEvent.click(screen.getByRole('tab', { name: 'AI narration Beta' }));
-    fireEvent.change(screen.getByTestId('new-project-name'), {
-      target: { value: 'Audio payload metadata' },
+    expect(buildMetadata({ ...base, tab: 'video' })).toEqual({
+      kind: 'video',
+      videoModel: 'doubao-seedance-2-0-260128',
+      videoAspect: '9:16',
+      videoLength: 10,
     });
-    fireEvent.change(screen.getByLabelText('Duration'), {
-      target: { value: '30' },
+    expect(buildMetadata({ ...base, tab: 'audio' })).toEqual({
+      kind: 'audio',
+      audioKind: 'speech',
+      audioModel: 'minimax-tts',
+      audioDuration: 30,
+      voice: 'soft contralto guide',
     });
-    fireEvent.change(screen.getByPlaceholderText('Provider voice id, optional'), {
-      target: { value: '  soft contralto guide  ' },
-    });
-    fireEvent.click(screen.getByTestId('create-project'));
-
-    expect(onCreate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        name: 'Audio payload metadata',
-        designSystemId: null,
-        metadata: expect.objectContaining({
-          kind: 'audio',
-          audioKind: 'speech',
-          audioModel: 'minimax-tts',
-          audioDuration: 30,
-          voice: 'soft contralto guide',
-        }),
-      }),
-    );
   });
 });
