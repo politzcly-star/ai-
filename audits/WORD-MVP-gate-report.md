@@ -32,6 +32,7 @@ Decision: **PASS** — all frozen acceptance evidence is present and the final i
 | `pnpm exec tsx evals/word/validate-evidence.mts .tmp/word-mvp-evidence/word-mvp-evidence.docx` | 0 | Non-empty DOCX structural validation passed. |
 | Microsoft Word COM `Documents.Open(..., ReadOnly=true)` | 0 | Native Word opened and read all six expected paragraphs without saving. |
 | Local browser at 390x844 | 0 | No horizontal overflow; Word form exposed in the mobile creation sheet. |
+| `pnpm guard` | 1 | Baseline-wide guard reports only pre-existing residual JavaScript files outside the Word delta; see skipped checks. |
 | `git diff --check` | 0 | No whitespace errors. |
 
 ## Focused repair loops
@@ -47,6 +48,7 @@ Decision: **PASS** — all frozen acceptance evidence is present and the final i
 ## Skipped checks and compensation
 
 - No full daemon suite: an earlier incorrectly forwarded Vitest invocation ran the baseline-wide suite and exposed unrelated pre-existing database/concurrency failures. Focused Word route/renderer tests, web tests, both typechecks, and both builds are the relevant compensation.
+- The root `pnpm guard` is not a green repository signal because it reports pre-existing project-owned `.js/.mjs` files (`apps/daemon/esbuild.build.mjs`, service workers, and PPT evals), none in the Word delta. Word adds TypeScript only; focused layout/type/build checks compensate.
 - No paid/provider or billing execution: Word uses the deterministic local workflow and does not charge points, so no new price or refund branch applies. Existing shared billing behavior was not changed.
 - No authenticated browser submission: it would create local persistent data and was unnecessary after route and mobile component coverage. The unauthenticated local UI interaction and 390px overflow metric are retained as non-sensitive visual evidence.
 
