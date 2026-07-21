@@ -30,7 +30,7 @@ type NotificationOptionsWithBrowserExtensions = NotificationOptions & {
 
 let ctx: AudioContext | null = null;
 const activeNotifications = new Set<Notification>();
-const SERVICE_WORKER_URL = '/od-notifications-sw.js';
+const SERVICE_WORKER_URL = '/sw.js';
 
 function getCtx(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -206,7 +206,9 @@ async function showViaServiceWorker(
 ): Promise<CompletionNotificationResult | null> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return null;
   try {
-    const registration = await navigator.serviceWorker.register(SERVICE_WORKER_URL);
+    const registration = await navigator.serviceWorker.register(SERVICE_WORKER_URL, {
+      updateViaCache: 'none',
+    });
     const readyRegistration = await navigator.serviceWorker.ready.catch(() => registration);
     if (!readyRegistration.showNotification) return null;
     await readyRegistration.showNotification(opts.title, notificationOptionsFor(opts));

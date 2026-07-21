@@ -1,4 +1,4 @@
-// PWA Service Worker for 淘龙
+// PWA Service Worker for Taolong
 const CACHE_NAME = 'taolong-v4';
 const CACHE_PREFIX = 'taolong-';
 const OFFLINE_URL = '/offline.html';
@@ -14,7 +14,6 @@ const PRECACHE_RESOURCES = [
   '/maskable-icon.svg',
 ];
 
-// Install event - cache essential resources
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
@@ -96,43 +95,69 @@ self.addEventListener('fetch', (event) => {
   }
 });
 
-// Listen for messages from the main app
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
   }
 });
 
-// Handle push notifications (future feature)
-self.addEventListener('push', (event) => {
-  if (event.data) {
-    const data = event.data.json();
-    event.waitUntil(
-      self.registration.showNotification(data.title || '淘龙', {
-        body: data.body || 'New notification',
-        icon: '/icon-192.svg',
-        badge: '/icon-192.svg',
-        data: data.data || {},
-      })
-    );
+function pushPayload(event) {
+  if (!event.data) return {};
+  try {
+    const payload = event.data.json();
+    return payload && typeof payload === 'object' ? payload : {};
+  } catch {
+    return {};
   }
+}
+
+function notificationTargetUrl(data) {
+  const requestedUrl = data && typeof data.url === 'string' ? data.url : '/';
+  try {
+    const targetUrl = new URL(requestedUrl, self.location.origin);
+    return targetUrl.origin === self.location.origin ? targetUrl.href : self.location.origin;
+  } catch {
+    return self.location.origin;
+  }
+}
+
+// Handle push notifications from the same root-scope worker as the PWA.
+self.addEventListener('push', (event) => {
+  const payload = pushPayload(event);
+  const data = payload.data && typeof payload.data === 'object' ? payload.data : {};
+  const title = typeof payload.title === 'string' && payload.title ? payload.title : '\u6dd8\u9f99';
+  const body = typeof payload.body === 'string' && payload.body ? payload.body : 'New notification';
+
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon: '/icon-192.svg',
+      badge: '/icon-192.svg',
+      data,
+    })
+  );
 });
 
-// Handle notification clicks
+// Open or focus only a same-origin destination from notification data.
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const targetUrl = notificationTargetUrl(event.notification.data);
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-      // Focus existing window if available
       for (const client of clientList) {
-        if (client.url === '/' && 'focus' in client) {
-          return client.focus();
+        try {
+          if (new URL(client.url).origin === self.location.origin) {
+            if ('navigate' in client) {
+              return client.navigate(targetUrl).catch(() => client.focus());
+            }
+            return client.focus();
+          }
+        } catch {
+          // Ignore malformed client URLs and open a safe same-origin window.
         }
       }
-      // Open new window
-      if (clients.openWindow) {
-        return clients.openWindow('/');
-      }
+      if (clients.openWindow) return clients.openWindow(targetUrl);
+      return undefined;
     })
   );
 });

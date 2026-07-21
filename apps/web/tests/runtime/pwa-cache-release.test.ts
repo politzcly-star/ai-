@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 const webRoot = resolve(import.meta.dirname, '..', '..');
 const workerSource = readFileSync(resolve(webRoot, 'public/sw.js'), 'utf8');
+const legacyWorkerSource = readFileSync(resolve(webRoot, 'public/od-notifications-sw.js'), 'utf8');
 const appSource = readFileSync(resolve(webRoot, 'src/App.tsx'), 'utf8');
 const notificationSource = readFileSync(resolve(webRoot, 'src/utils/notifications.ts'), 'utf8');
 
@@ -14,7 +15,12 @@ function loadWorker(options: {
   cacheNames?: string[];
   fetch?: typeof fetch;
   match?: (request: Request | string) => Promise<Response | undefined>;
-}) {
+  clients?: {
+    matchAll?: ReturnType<typeof vi.fn>;
+    openWindow?: ReturnType<typeof vi.fn>;
+  };
+  showNotification?: ReturnType<typeof vi.fn>;
+}, source = workerSource) {
   const listeners = new Map<string, (event: unknown) => void>();
   const cache = {
     addAll: vi.fn(),
@@ -30,17 +36,20 @@ function loadWorker(options: {
       ? vi.fn().mockRejectedValue(new Error('cache storage unavailable'))
       : vi.fn().mockResolvedValue(cache),
   };
+  const clients = { claim: vi.fn(), ...options.clients };
 
-  runInNewContext(workerSource, {
+  runInNewContext(source, {
     URL,
     Error,
     Promise,
     caches,
+    clients,
     fetch: options.fetch ?? vi.fn(),
     self: {
       addEventListener: (type: string, listener: (event: unknown) => void) => listeners.set(type, listener),
-      clients: { claim: vi.fn() },
+      clients,
       location: { origin: 'https://app.example.test' },
+      registration: { showNotification: options.showNotification ?? vi.fn().mockResolvedValue(undefined) },
       skipWaiting: vi.fn(),
     },
   });
@@ -115,8 +124,62 @@ describe('PWA cache release hardening', () => {
     expect(worker.cache.match).not.toHaveBeenCalled();
   });
 
-  it('bypasses the HTTP cache when registering the primary worker and preserves the notification path', () => {
+  it('registers only the root worker without using the HTTP cache', () => {
     expect(appSource).toContain(".register('/sw.js', { updateViaCache: 'none' })");
-    expect(notificationSource).toContain("const SERVICE_WORKER_URL = '/od-notifications-sw.js'");
+    expect(notificationSource).toContain("const SERVICE_WORKER_URL = '/sw.js'");
+    expect(notificationSource).toContain("updateViaCache: 'none'");
+    expect(appSource).not.toContain('/od-notifications-sw.js');
+    expect(notificationSource).not.toContain('/od-notifications-sw.js');
+  });
+
+  it('shows a safe fallback notification when a push payload is malformed', async () => {
+    const showNotification = vi.fn().mockResolvedValue(undefined);
+    const worker = loadWorker({ showNotification });
+    let push: Promise<unknown> | undefined;
+
+    worker.listener('push')({
+      data: { json: () => { throw new Error('malformed payload'); } },
+      waitUntil: (promise: Promise<unknown>) => { push = promise; },
+    });
+
+    await push;
+    expect(showNotification).toHaveBeenCalledWith('\u6dd8\u9f99', expect.objectContaining({
+      body: 'New notification',
+      data: {},
+    }));
+  });
+
+  it('never navigates a notification click to a cross-origin URL', async () => {
+    const navigate = vi.fn().mockResolvedValue(undefined);
+    const focus = vi.fn().mockResolvedValue(undefined);
+    const worker = loadWorker({
+      clients: { matchAll: vi.fn().mockResolvedValue([{ url: 'https://app.example.test/projects', navigate, focus }]) },
+    });
+    let click: Promise<unknown> | undefined;
+
+    worker.listener('notificationclick')({
+      notification: { close: vi.fn(), data: { url: 'https://untrusted.example/redirect' } },
+      waitUntil: (promise: Promise<unknown>) => { click = promise; },
+    });
+
+    await click;
+    expect(navigate).toHaveBeenCalledWith('https://app.example.test');
+  });
+
+  it('keeps legacy-worker notification clicks on the same origin', async () => {
+    const navigate = vi.fn().mockResolvedValue(undefined);
+    const focus = vi.fn().mockResolvedValue(undefined);
+    const worker = loadWorker({
+      clients: { matchAll: vi.fn().mockResolvedValue([{ url: 'https://app.example.test/projects', navigate, focus }]) },
+    }, legacyWorkerSource);
+    let click: Promise<unknown> | undefined;
+
+    worker.listener('notificationclick')({
+      notification: { close: vi.fn(), data: { url: 'javascript:alert(1)' } },
+      waitUntil: (promise: Promise<unknown>) => { click = promise; },
+    });
+
+    await click;
+    expect(navigate).toHaveBeenCalledWith('https://app.example.test');
   });
 });

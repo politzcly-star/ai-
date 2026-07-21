@@ -69,7 +69,7 @@ describe('showCompletionNotification', () => {
     });
 
     expect(result).toBe('shown');
-    expect(register).toHaveBeenCalledWith('/od-notifications-sw.js');
+    expect(register).toHaveBeenCalledWith('/sw.js', { updateViaCache: 'none' });
     expect(showNotification).toHaveBeenCalledWith(
       'Task completed',
       expect.objectContaining({
