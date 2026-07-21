@@ -5,7 +5,7 @@ Status: local P1 closure only — no production action authorized by this file
 
 ## Frozen scope
 
-Close exactly the three P1 local blockers recorded in
+Close the three P1 local blockers recorded in
 [the production NO-GO report](../audits/ROUTE-B-VIDEO-BETA-PRODUCTION-DEPLOYMENT-gate-report.md):
 
 1. Reconcile the Video Beta daemon-restart test with the existing safe
@@ -13,11 +13,16 @@ Close exactly the three P1 local blockers recorded in
 2. Supply the required `projects.user_id` fixture value in `deploy.test.ts`.
 3. Replace the stale `OPEN_DESIGN_SIDECAR_CONTRACT` test import with the actual
    `TAOLONG_SIDECAR_CONTRACT` export.
-4. Replace the discovered stale `@open-design/sidecar-proto` package import in
-   the tools-dev desktop-auth-gate test with `@taolong/sidecar-proto`.
-5. Replace three discovered stale `@open-design/desktop/main` test imports in
-   the packaged workspace with `@taolong/desktop/main`, and align the
-   tools-dev diagnostics test with its current `@taolong/daemon` advice.
+
+During the required workspace TypeScript check, two classes of same-source
+compatibility-test references were also repaired. They are not additional
+production P1s:
+
+1. The stale `@open-design/sidecar-proto` package import in the tools-dev
+   desktop-auth-gate test now names `@taolong/sidecar-proto`.
+2. The stale `@open-design/desktop/main` package imports in three packaged
+   desktop tests now name `@taolong/desktop/main`; the related tools-dev
+   diagnostics assertion now matches the current `@taolong/daemon` advice.
 
 No schema/migration, Provider protocol, point price, deployment configuration,
 remote system, database data, or production process is in scope.

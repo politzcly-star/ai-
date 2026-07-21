@@ -6,15 +6,19 @@
 
 ## Scope and evidence
 
-This closure addresses only the three P1 blockers in the prior production
-NO-GO report. The historical NO-GO decision is retained; this report is not a
-deployment gate and does not claim production verification.
+This closure addresses the three P1 blockers in the prior production NO-GO
+report. The required workspace TypeScript check also exposed two classes of
+same-source compatibility-test references; their minimal repairs are recorded
+separately below and are not additional production P1s. The historical NO-GO
+decision is retained; this report is not a deployment gate and does not claim
+production verification.
 
 | Blocker | Closure |
 | --- | --- |
 | Restart test expected public `interrupted` for Video Beta | The test now seeds an actual `grok-imagine-video` task with a reserved consume transaction but no durable Provider `request_id`. It verifies safe `failed` state, one idempotent refund, no generator call, refreshed project `failed` metadata, second daemon boot, and concurrent duplicate request deduplication. |
 | Deploy fixture omitted `user_id` | The typed Cloudflare Pages fixture now passes `userId`; existing deployment round-trip and metadata assertions remain intact. |
 | Stale sidecar export | The contract test imports and asserts the actual `TAOLONG_SIDECAR_CONTRACT` export, without restoring the removed old API. |
+| **Workspace TypeScript compatibility references (not production P1s)** | **Minimal test-only corrections discovered while running the required full typecheck.** |
 | Discovered stale sidecar package import | The tools-dev desktop-auth-gate test now imports the installed workspace package `@taolong/sidecar-proto`; its gate-state test intent is unchanged. |
 | Discovered stale desktop/test-contract imports | The three packaged desktop tests now use the exported `@taolong/desktop/main` module, while the tools-dev diagnostics assertion matches the current `@taolong/daemon` rebuild advice. No production implementation changed. |
 
