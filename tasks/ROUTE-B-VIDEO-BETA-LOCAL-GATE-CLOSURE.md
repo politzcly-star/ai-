@@ -1,7 +1,7 @@
 # Route B Video Beta local Gate closure
 
 Task ID: `ROUTE-B-VIDEO-BETA-LOCAL-GATE-CLOSURE`  
-Status: **FROZEN — local source repair authorized 2026-07-21**
+Status: **COMPLETE — local sub-Gates closed; overall release Gate remains PENDING / NO-GO**
 
 ## Goal and acceptance
 
@@ -28,3 +28,11 @@ Compatibility: preserve Video Beta, the existing public service-worker URLs, dae
 ## Stop conditions
 
 Stop for a required secret/credential, Provider or production action, database mutation, deployment/restart, remote mutation, destructive action, a changed feature contract, or an unlisted source area needed for repair.
+
+## Gate disposition
+
+Passing the Corepack, guard, typecheck, focused Video, and production-build
+sub-Gates does not clear the release Gate. The historical full Web suite is an
+identical 70-test failure on both isolated source baselines and remains
+unrepaired here; therefore this Packet closes with **PENDING / NO-GO** until a
+separately authorized Web maintenance task produces a green full-suite result.

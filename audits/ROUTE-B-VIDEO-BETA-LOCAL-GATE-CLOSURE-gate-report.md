@@ -2,7 +2,7 @@
 
 Task: `ROUTE-B-VIDEO-BETA-LOCAL-GATE-CLOSURE`  
 Classification: S3 local source/Gate repair  
-Decision: **CONDITIONAL GO for local source Gates; NO-GO for any production or Provider action**
+Decision: **PENDING / NO-GO — local sub-Gates closed, but the release Gate remains red**
 
 ## Baseline, scope, and authority
 
@@ -73,8 +73,9 @@ modified.
 ## Residual risk and next action
 
 The full Web suite remains red for the 70 pre-existing, non-Video failures.
-It remains a release-Gate red light and prevents any production or paid
-Provider operation under this report. The Web package `build` script itself
+This report is therefore **PENDING / NO-GO**, not a conditional release
+approval: it records closed local sub-Gates only and prevents any production
+or paid Provider operation. The Web package `build` script itself
 uses POSIX inline environment syntax and exits 1 in Windows PowerShell; the
 documented PowerShell-equivalent Corepack build passed. Changing that
 cross-platform script was not needed to close the pnpm fallback or Video scope
