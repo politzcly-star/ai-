@@ -568,6 +568,7 @@ describe('streamViaDaemon', () => {
 describe('streamMessageOpenAI', () => {
   it('ignores comments and keeps delta/end behavior unchanged', async () => {
     const handlers = createStreamHandlers();
+    vi.stubGlobal('localStorage', { getItem: (key: string) => key === 'od:auth:token' ? 'test-token' : null });
     vi.stubGlobal(
       'fetch',
       vi.fn(async () =>
@@ -612,6 +613,7 @@ describe('streamMessageOpenAI', () => {
 
   it('routes through the OpenAI-specific proxy endpoint and handles CRLF frames', async () => {
     const handlers = createStreamHandlers();
+    vi.stubGlobal('localStorage', { getItem: (key: string) => key === 'od:auth:token' ? 'test-token' : null });
     const fetchMock = vi.fn(async () =>
       sseResponse(
         [

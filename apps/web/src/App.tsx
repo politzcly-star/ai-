@@ -86,7 +86,7 @@ export function buildPersistedConfig(draft: AppConfig, persisted: AppConfig): Ap
 }
 
 export function resolveSettingsCloseConfig(draft: AppConfig, persisted: AppConfig): AppConfig {
-  return { ...persisted, ...draft, onboardingCompleted: true };
+  return { ...draft, ...persisted, onboardingCompleted: true };
 }
 
 export function shouldSyncMediaProvidersOnSave(
@@ -416,7 +416,16 @@ export function App() {
 
   const persistComposioConfig = useCallback(async (composio: AppConfig['composio']) => {
     const base = config ?? loadConfig();
-    const next: AppConfig = cEndConfig({ ...base, composio }, useCEndConfig);
+    const key = composio?.apiKey?.trim() ?? '';
+    const normalizedComposio = key
+      ? {
+          ...composio,
+          apiKey: '',
+          apiKeyConfigured: true,
+          apiKeyTail: key.slice(-4),
+        }
+      : composio;
+    const next: AppConfig = cEndConfig({ ...base, composio: normalizedComposio }, useCEndConfig);
     setConfig(next);
     saveConfig(next);
     await syncComposioConfigToDaemon(composio);

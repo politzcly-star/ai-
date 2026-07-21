@@ -7,6 +7,7 @@ import { App } from '../../src/App';
 import type { AppConfig } from '../../src/types';
 import {
   fetchComposioConfigFromDaemon,
+  fetchDaemonConfig,
   loadConfig,
   mergeDaemonConfig,
   saveConfig,
@@ -29,6 +30,10 @@ const useRouteMock = vi.fn(() => ({ kind: 'home' as const }));
 vi.mock('../../src/router', () => ({
   navigate: (...args: unknown[]) => navigateMock(...args),
   useRoute: () => useRouteMock(),
+}));
+
+vi.mock('../../src/state/auth', () => ({
+  useAuth: () => ({ user: { isAdmin: true }, initialized: true }),
 }));
 
 vi.mock('../../src/components/EntryView', () => ({
@@ -129,6 +134,7 @@ vi.mock('../../src/state/config', async () => {
     syncConfigToDaemon: vi.fn().mockResolvedValue(undefined),
     syncMediaProvidersToDaemon: vi.fn().mockResolvedValue(undefined),
     fetchComposioConfigFromDaemon: vi.fn().mockResolvedValue(null),
+    fetchDaemonConfig: vi.fn().mockResolvedValue({}),
   };
 });
 
@@ -141,6 +147,7 @@ const mockedFetchSkills = vi.mocked(fetchSkills);
 const mockedListProjects = vi.mocked(listProjects);
 const mockedListTemplates = vi.mocked(listTemplates);
 const mockedFetchComposioConfigFromDaemon = vi.mocked(fetchComposioConfigFromDaemon);
+const mockedFetchDaemonConfig = vi.mocked(fetchDaemonConfig);
 const mockedLoadConfig = vi.mocked(loadConfig);
 const mockedMergeDaemonConfig = vi.mocked(mergeDaemonConfig);
 const mockedSaveConfig = vi.mocked(saveConfig);
@@ -176,6 +183,7 @@ describe('App media provider sync flows', () => {
     mockedListProjects.mockResolvedValue([]);
     mockedListTemplates.mockResolvedValue([]);
     mockedFetchComposioConfigFromDaemon.mockResolvedValue(null);
+    mockedFetchDaemonConfig.mockResolvedValue({});
     mockedMergeDaemonConfig.mockImplementation((local) => local);
     mockedLoadConfig.mockReturnValue({ ...baseConfig });
     vi.stubGlobal(
@@ -208,6 +216,8 @@ describe('App media provider sync flows', () => {
 
     render(<App />);
 
+    await waitFor(() => expect(mockedSaveConfig).toHaveBeenCalled());
+
     await waitFor(() => {
       expect(mockedSyncMediaProvidersToDaemon).toHaveBeenCalledWith(configuredProviders, {
         daemonProviders: {},
@@ -224,9 +234,10 @@ describe('App media provider sync flows', () => {
 
     render(<App />);
 
-    await waitFor(() => {
-      expect(screen.getByRole('dialog', { name: 'Settings dialog' })).toBeTruthy();
-    });
+    await waitFor(() => expect(mockedSaveConfig).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open media settings' }));
+    expect(screen.getByRole('dialog', { name: 'Settings dialog' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Save media provider' }));
 

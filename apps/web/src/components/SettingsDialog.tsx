@@ -52,6 +52,7 @@ import type { MediaProvider } from '../media/models';
 import { PetSettings } from './pet/PetSettings';
 import { McpClientSection } from './McpClientSection';
 import { LibrarySection } from './LibrarySection';
+import { LanguageMenu } from './LanguageMenu';
 import { RoutinesSection } from './RoutinesSection';
 import { ConnectorsBrowser } from './ConnectorsBrowser';
 import {
@@ -1389,6 +1390,28 @@ export function SettingsDialog({
             </button>
             <button
               type="button"
+              className={`settings-nav-item${activeSection === 'media' ? ' active' : ''}`}
+              onClick={() => setActiveSection('media')}
+            >
+              <Icon name="image" size={18} />
+              <span>
+                <strong>{t('settings.mediaProviders')}</strong>
+                <small>{t('settings.mediaProvidersHint')}</small>
+              </span>
+            </button>
+            <button
+              type="button"
+              className={`settings-nav-item${activeSection === 'composio' ? ' active' : ''}`}
+              onClick={() => setActiveSection('composio')}
+            >
+              <Icon name="sparkles" size={18} />
+              <span>
+                <strong>{t('connectors.title')}</strong>
+                <small>{t('connectors.subtitle')}</small>
+              </span>
+            </button>
+            <button
+              type="button"
               className={`settings-nav-item${activeSection === 'orbit' ? ' active' : ''}`}
               onClick={() => setActiveSection('orbit')}
             >
@@ -1433,6 +1456,17 @@ export function SettingsDialog({
             </button>
             <button
               type="button"
+              className={`settings-nav-item${activeSection === 'language' ? ' active' : ''}`}
+              onClick={() => setActiveSection('language')}
+            >
+              <Icon name="languages" size={18} />
+              <span>
+                <strong>{t('settings.language')}</strong>
+                <small>{t('settings.languageHint')}</small>
+              </span>
+            </button>
+            <button
+              type="button"
               className={`settings-nav-item${activeSection === 'notifications' ? ' active' : ''}`}
               onClick={() => setActiveSection('notifications')}
             >
@@ -1455,6 +1489,17 @@ export function SettingsDialog({
             </button>
             <button
               type="button"
+              className={`settings-nav-item${activeSection === 'library' ? ' active' : ''}`}
+              onClick={() => setActiveSection('library')}
+            >
+              <Icon name="library" size={18} />
+              <span>
+                <strong>{t('library.title')}</strong>
+                <small>{t('library.subtitle')}</small>
+              </span>
+            </button>
+            <button
+              type="button"
               className={`settings-nav-item${activeSection === 'about' ? ' active' : ''}`}
               onClick={() => setActiveSection('about')}
             >
@@ -1472,8 +1517,19 @@ export function SettingsDialog({
                 className="seg-control"
                 role="tablist"
                 aria-label={t('settings.modeAria')}
-                style={{ ['--seg-cols' as string]: 1 } as CSSProperties}
+                style={{ ['--seg-cols' as string]: 2 } as CSSProperties}
               >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={cfg.mode === 'api'}
+                  aria-label={`${t('settings.modeApiMeta')} ${t('settings.modeApi')}`}
+                  className={'seg-btn' + (cfg.mode === 'api' ? ' active' : '')}
+                  onClick={() => setMode('api')}
+                >
+                  <span className="seg-title">{t('settings.modeApi')}</span>
+                  <span className="seg-meta">{t('settings.modeApiMeta')}</span>
+                </button>
                 <button
                   type="button"
                   role="tab"
@@ -2117,6 +2173,41 @@ export function SettingsDialog({
             </>
           ) : null}
 
+          {activeSection === 'media' ? (
+            <MediaProvidersSection
+              cfg={cfg}
+              setCfg={setCfg}
+              mediaProvidersNotice={mediaProvidersNotice}
+              onReloadMediaProviders={onReloadMediaProviders}
+              onChange={() => { mediaProvidersChangeVersionRef.current += 1; }}
+            />
+          ) : null}
+
+          {activeSection === 'composio' ? (
+            <ConnectorSection
+              cfg={cfg}
+              setCfg={setCfg}
+              composioConfigLoading={composioConfigLoading}
+              onPersistComposioKey={onPersistComposioKey}
+            />
+          ) : null}
+
+          {activeSection === 'language' ? (
+            <section className="settings-section">
+              <div className="section-head">
+                <div>
+                  <h3>{t('settings.language')}</h3>
+                  <p className="hint">{t('settings.languageHint')}</p>
+                </div>
+              </div>
+              <LanguageMenu />
+            </section>
+          ) : null}
+
+          {activeSection === 'integrations' ? <IntegrationsSection /> : null}
+
+          {activeSection === 'library' ? <LibrarySection cfg={cfg} setCfg={setCfg} /> : null}
+
           {activeSection === 'mcpClient' ? <McpClientSection /> : null}
 
           {activeSection === 'routines' ? <RoutinesSection /> : null}
@@ -2128,7 +2219,7 @@ export function SettingsDialog({
               composioApiKeyConfigured={Boolean(cfg.composio?.apiKeyConfigured)}
               daemonMediaProviders={daemonMediaProviders}
               daemonMediaProvidersFetchState={daemonMediaProvidersFetchState}
-              onOpenComposioSection={() => { navigateRoute({ kind: 'admin', section: 'connectors' }); }}
+              onOpenComposioSection={() => setActiveSection('composio')}
               onLeaveForOrbitProject={(runConfig) => {
                 // Persist any in-flight Orbit edits (toggle / time) before
                 // navigating away so they aren't silently lost. The autosave
@@ -2171,6 +2262,18 @@ export function SettingsDialog({
                   <div>
                     <dt>{t('settings.appChannel')}</dt>
                     <dd>{appVersionInfo.channel}</dd>
+                  </div>
+                  <div>
+                    <dt>{t('settings.appRuntime')}</dt>
+                    <dd>{appVersionInfo.packaged ? t('settings.runtimePackaged') : t('settings.runtimeDevelopment')}</dd>
+                  </div>
+                  <div>
+                    <dt>{t('settings.appPlatform')}</dt>
+                    <dd>{appVersionInfo.platform}</dd>
+                  </div>
+                  <div>
+                    <dt>{t('settings.appArchitecture')}</dt>
+                    <dd>{appVersionInfo.arch}</dd>
                   </div>
                 </dl>
               ) : (
@@ -3508,10 +3611,9 @@ function MediaProvidersSection({
       const next = {
         ...prev,
         ...patch,
-        ...(typeof patch.apiKey === 'string' && patch.apiKey.trim() ? { clearApiKey: false } : {}),
       };
       const map = { ...(curr.mediaProviders ?? {}) };
-      if (isStoredMediaProviderEntryEmpty(next) && next.clearApiKey !== true) {
+      if (isStoredMediaProviderEntryEmpty(next)) {
         delete map[provider.id];
       } else {
         map[provider.id] = next;

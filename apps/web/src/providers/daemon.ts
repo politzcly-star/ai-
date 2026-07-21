@@ -251,6 +251,8 @@ async function consumeDaemonRun({
   if (token) {
     authHeaders['Authorization'] = `Bearer ${token}`;
   }
+  const withAuthHeaders = (init: RequestInit): RequestInit =>
+    Object.keys(authHeaders).length > 0 ? { ...init, headers: authHeaders } : init;
 
   let acc = '';
   let exitCode: number | null = null;
@@ -261,10 +263,9 @@ async function consumeDaemonRun({
   const cancelRun = () => {
     if (canceled) return;
     canceled = true;
-    void fetch(`/api/runs/${encodeURIComponent(runId)}/cancel`, {
+    void fetch(`/api/runs/${encodeURIComponent(runId)}/cancel`, withAuthHeaders({
       method: 'POST',
-      headers: authHeaders,
-    }).catch(() => {});
+    })).catch(() => {});
   };
 
   cancelSignal?.addEventListener('abort', cancelRun, { once: true });
@@ -278,11 +279,10 @@ async function consumeDaemonRun({
       const qs = lastEventId ? `?after=${encodeURIComponent(lastEventId)}` : '';
       let resp: Response;
       try {
-        resp = await fetch(`/api/runs/${encodeURIComponent(runId)}/events${qs}`, {
+        resp = await fetch(`/api/runs/${encodeURIComponent(runId)}/events${qs}`, withAuthHeaders({
           method: 'GET',
-          headers: authHeaders,
           signal,
-        });
+        }));
       } catch (err) {
         if ((err as Error).name === 'AbortError') throw err;
         reconnects += 1;
@@ -447,7 +447,8 @@ async function readDaemonErrorMessage(resp: Response): Promise<string> {
     } catch {
       // Fall through to text handling.
     }
-    return friendlyDaemonErrorMessage(text.trim() || fallback, resp.status === 402 ? 'INSUFFICIENT_POINTS' : undefined);
+    const detail = text.trim() || resp.statusText || fallback;
+    return `daemon ${resp.status}: ${friendlyDaemonErrorMessage(detail, resp.status === 402 ? 'INSUFFICIENT_POINTS' : undefined)}`;
   } catch {
     return fallback;
   }
@@ -455,6 +456,9 @@ async function readDaemonErrorMessage(resp: Response): Promise<string> {
 
 function friendlyDaemonErrorMessage(message: string, code?: string): string {
   const text = String(message || '').trim();
+  if (code === 'AGENT_UNAVAILABLE' || code === 'AGENT_PROMPT_TOO_LARGE' || /daemon stream disconnected/i.test(text)) {
+    return text;
+  }
   if (code === 'INSUFFICIENT_POINTS' || /积分不足|insufficient (points|credits|quota)/i.test(text)) {
     return '积分不足，请充值后再试';
   }

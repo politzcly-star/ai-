@@ -13,6 +13,7 @@ import type {
 const BASE = '';
 
 export function getToken(): string | null {
+  if (typeof localStorage === 'undefined') return null;
   return localStorage.getItem('od:auth:token');
 }
 
@@ -305,16 +306,16 @@ export function getStoredToken(): string | null {
  */
 export async function authFetch(
   input: RequestInfo,
-  init: RequestInit = {},
+  init?: RequestInit,
 ): Promise<Response> {
-  const headers: Record<string, string> = {
-    ...((init.headers as Record<string, string>) ?? {}),
-  };
+  const requestInit = init ?? {};
+  const headers: Record<string, string> = { ...((requestInit.headers as Record<string, string>) ?? {}) };
   const token = getStoredToken();
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
   }
-  return fetch(input, { ...init, headers });
+  if (Object.keys(headers).length > 0) return fetch(input, { ...requestInit, headers });
+  return init ? fetch(input, init) : fetch(input);
 }
 
 // ---------- share links ----------

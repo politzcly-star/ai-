@@ -35,8 +35,10 @@ export function applyAppearanceToDocument({
   const root = document.documentElement;
   if (theme === 'dark') {
     root.setAttribute('data-theme', 'dark');
-  } else {
+  } else if (theme === 'light') {
     root.setAttribute('data-theme', 'light');
+  } else {
+    root.removeAttribute('data-theme');
   }
 
   const normalized = normalizeAccentColor(accentColor);

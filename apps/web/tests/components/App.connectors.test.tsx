@@ -31,6 +31,10 @@ vi.mock('../../src/router', () => ({
   useRoute: () => useRouteMock(),
 }));
 
+vi.mock('../../src/state/auth', () => ({
+  useAuth: () => ({ user: { isAdmin: true }, initialized: true }),
+}));
+
 vi.mock('../../src/components/EntryView', () => ({
   EntryView: ({ onOpenSettings }: { onOpenSettings: (section?: 'composio') => void }) => (
     <button type="button" onClick={() => onOpenSettings('composio')}>
@@ -206,6 +210,7 @@ describe('App connectors settings flows', () => {
     });
 
     render(<App />);
+    await waitFor(() => expect(mockedSaveConfig).toHaveBeenCalled());
     fireEvent.click(screen.getByRole('button', { name: 'Open connectors settings' }));
 
     await waitFor(() => {
@@ -221,6 +226,7 @@ describe('App connectors settings flows', () => {
       }),
     );
 
+    mockedLoadConfig.mockReturnValue({ ...baseConfig, onboardingCompleted: false });
     const { container } = render(<App />);
 
     await waitFor(() => {
@@ -242,12 +248,14 @@ describe('App connectors settings flows', () => {
   });
 
   it('hides first-run privacy consent while settings is open', async () => {
+    mockedLoadConfig.mockReturnValue({ ...baseConfig, onboardingCompleted: false });
     const { container } = render(<App />);
 
     await waitFor(() => {
       expect(container.querySelector('.privacy-consent-banner')).toBeTruthy();
     });
 
+    await waitFor(() => expect(mockedSaveConfig).toHaveBeenCalled());
     fireEvent.click(screen.getByRole('button', { name: 'Open connectors settings' }));
 
     await waitFor(() => {
@@ -267,6 +275,7 @@ describe('App connectors settings flows', () => {
     });
 
     render(<App />);
+    await waitFor(() => expect(mockedSaveConfig).toHaveBeenCalled());
     fireEvent.click(screen.getByRole('button', { name: 'Open connectors settings' }));
 
     await waitFor(() => {
@@ -320,6 +329,7 @@ describe('App connectors settings flows', () => {
     });
 
     render(<App />);
+    await waitFor(() => expect(mockedSaveConfig).toHaveBeenCalled());
     fireEvent.click(screen.getByRole('button', { name: 'Open connectors settings' }));
 
     await waitFor(() => {

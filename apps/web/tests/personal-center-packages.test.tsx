@@ -1,4 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react';
+// @vitest-environment jsdom
+
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const mockFetch = vi.fn();
@@ -7,7 +9,8 @@ afterEach(() => { mockFetch.mockReset(); });
 vi.mock('../src/state/auth', () => ({
   useAuth: () => ({ user: { id: 'u1', email: 'p@x.test', pointsBalance: 1000 }, logout: () => {} }),
 }));
-vi.mock('../src/api/auth', () => ({
+vi.mock('../src/api/auth', async () => ({
+  ...(await vi.importActual<typeof import('../src/api/auth')>('../src/api/auth')),
   getPointsTransactions: vi.fn().mockResolvedValue({ transactions: [] }),
   createRechargeOrder: vi.fn(),
   redeemCardKey: vi.fn(),
@@ -29,7 +32,7 @@ describe('PersonalCenter packages', () => {
     }), { status: 200, headers: { 'content-type': 'application/json' } }));
     (globalThis as unknown as { fetch: typeof fetch }).fetch = mockFetch as unknown as typeof fetch;
     render(<PersonalCenter onClose={() => {}} />);
-    // Switch to recharge tab is needed but we'll just check the package buttons appear.
-    await waitFor(() => expect(screen.queryAllByText(/pkg_|10,000|20,000/).length).toBeGreaterThan(0));
+    fireEvent.click(screen.getByRole('button', { name: 'Points Recharge' }));
+    await waitFor(() => expect(screen.getByText(/20,000/)).toBeTruthy());
   });
 });

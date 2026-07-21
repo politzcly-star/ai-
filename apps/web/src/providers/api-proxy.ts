@@ -93,6 +93,32 @@ export async function streamProxyEndpoint(
       }
     }
 
+    const finalFrame = parseSseFrame(buf);
+    if (finalFrame?.kind === 'event') {
+      if (finalFrame.event === 'delta') {
+        const text = String(finalFrame.data.delta ?? finalFrame.data.text ?? '');
+        if (text) {
+          const visible = noiseFilter.push(text);
+          if (visible) {
+            acc += visible;
+            handlers.onDelta(visible);
+          }
+        }
+      } else if (finalFrame.event === 'error') {
+        reportProxyError(handlers, proxyErrorMessage(finalFrame.data));
+        return;
+      } else if (finalFrame.event === 'end') {
+        const visible = noiseFilter.flush();
+        if (visible) {
+          acc += visible;
+          handlers.onDelta(visible);
+        }
+        handlers.onStatus?.('姝ｅ湪鏁寸悊缁撴灉');
+        handlers.onDone(acc);
+        return;
+      }
+    }
+
     const visible = noiseFilter.flush();
     if (visible) {
       acc += visible;

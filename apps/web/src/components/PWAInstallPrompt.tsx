@@ -31,7 +31,7 @@ export function PWAInstallPrompt() {
 
   useEffect(() => {
     // Check if already installed
-    const isStandalone = window.matchMedia('(display-mode: standalone)').matches;
+    const isStandalone = window.matchMedia?.('(display-mode: standalone)').matches ?? false;
     const isInstalledInNavigator = (window.navigator as typeof window.navigator & { standalone?: boolean }).standalone;
 
     if (isStandalone || isInstalledInNavigator === true) {

@@ -1295,7 +1295,7 @@ describe('SettingsDialog connectors interactions', () => {
 
 describe('SettingsDialog MCP server interactions', () => {
   const installInfo = {
-    command: '/Applications/Open Design.app/Contents/Resources/open-design/bin/node',
+    command: '/Applications/Taolong.app/Contents/Resources/taolong/bin/node',
     args: [
       '/Applications/Open Design.app/Contents/Resources/app/node_modules/@taolong/daemon/dist/cli.js',
       'mcp',
@@ -1356,10 +1356,10 @@ describe('SettingsDialog MCP server interactions', () => {
 
     expect(screen.getByText(/Run this in your terminal/i)).toBeTruthy();
     await waitFor(() => {
-      expect(screen.getByText(/claude mcp add-json --scope user open-design/i)).toBeTruthy();
+      expect(screen.getByText(/claude mcp add-json --scope user taolong/i)).toBeTruthy();
     });
     expect(screen.getByText(/Restart your client to pick up the new server/i)).toBeTruthy();
-    expect(screen.getByText(/Open Design must be running for MCP tool calls to succeed/i)).toBeTruthy();
+    expect(screen.getByText(/淘龙 must be running for MCP tool calls to succeed/i)).toBeTruthy();
   });
 
   it('switches client instructions and snippet content when a different MCP client is selected', async () => {
@@ -1369,7 +1369,7 @@ describe('SettingsDialog MCP server interactions', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/claude mcp add-json --scope user open-design/i)).toBeTruthy();
+      expect(screen.getByText(/claude mcp add-json --scope user taolong/i)).toBeTruthy();
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Claude Code/i }));
@@ -1378,7 +1378,7 @@ describe('SettingsDialog MCP server interactions', () => {
     await waitFor(() => {
       expect(screen.getByText(/Append this table to ~\/\.codex\/config\.toml/i)).toBeTruthy();
     });
-    expect(screen.getByText(/\[mcp_servers\.open-design\]/i)).toBeTruthy();
+    expect(screen.getByText(/\[mcp_servers\.taolong\]/i)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /Codex/i }));
     fireEvent.click(screen.getByRole('option', { name: /Cursor/i }));
@@ -1397,14 +1397,14 @@ describe('SettingsDialog MCP server interactions', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/claude mcp add-json --scope user open-design/i)).toBeTruthy();
+      expect(screen.getByText(/claude mcp add-json --scope user taolong/i)).toBeTruthy();
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Copy MCP configuration snippet' }));
 
     await waitFor(() => {
       expect(writeTextMock).toHaveBeenCalledWith(
-        expect.stringContaining("claude mcp add-json --scope user open-design"),
+        expect.stringContaining("claude mcp add-json --scope user taolong"),
       );
     });
     expect(screen.getByText('Copied')).toBeTruthy();
@@ -1429,7 +1429,7 @@ describe('SettingsDialog MCP server interactions', () => {
 describe('SettingsDialog language interactions', () => {
   afterEach(() => {
     cleanup();
-    window.localStorage.removeItem('open-design:locale');
+    window.localStorage.removeItem('taolong:locale');
     document.documentElement.removeAttribute('lang');
     document.documentElement.removeAttribute('dir');
   });
@@ -1454,7 +1454,7 @@ describe('SettingsDialog language interactions', () => {
 
     expect(screen.queryByRole('menu')).toBeNull();
     expect(screen.getByRole('button', { name: /简体中文/i })).toBeTruthy();
-    expect(window.localStorage.getItem('open-design:locale')).toBe('zh-CN');
+    expect(window.localStorage.getItem('taolong:locale')).toBe('zh-CN');
     expect(document.documentElement.getAttribute('lang')).toBe('zh-CN');
     expect(document.documentElement.getAttribute('dir')).toBe('ltr');
   });
@@ -1471,7 +1471,7 @@ describe('SettingsDialog language interactions', () => {
     fireEvent.click(screen.getByRole('button', { name: /English/i }));
     fireEvent.click(await screen.findByRole('menuitemradio', { name: /فارسی/i }));
 
-    expect(window.localStorage.getItem('open-design:locale')).toBe('fa');
+    expect(window.localStorage.getItem('taolong:locale')).toBe('fa');
     expect(document.documentElement.getAttribute('lang')).toBe('fa');
     expect(document.documentElement.getAttribute('dir')).toBe('rtl');
   });
@@ -1482,13 +1482,13 @@ describe('SettingsDialog language interactions', () => {
     fireEvent.click(screen.getByRole('button', { name: /English/i }));
     fireEvent.click(await screen.findByRole('menuitemradio', { name: /Deutsch/i }));
 
-    expect(window.localStorage.getItem('open-design:locale')).toBe('de');
+    expect(window.localStorage.getItem('taolong:locale')).toBe('de');
     expect(document.documentElement.getAttribute('lang')).toBe('de');
 
     fireEvent.click(screen.getByTitle(/close|schließen/i));
     expect(onPersist).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(window.localStorage.getItem('open-design:locale')).toBe('de');
+    expect(window.localStorage.getItem('taolong:locale')).toBe('de');
     expect(document.documentElement.getAttribute('lang')).toBe('de');
     expect(document.documentElement.getAttribute('dir')).toBe('ltr');
   });
