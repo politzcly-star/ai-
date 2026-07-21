@@ -11,14 +11,14 @@
   },
   "scripts": {
     "postinstall": "node ./scripts/postinstall.mjs",
-    "tools-dev": "pnpm exec tools-dev",
-    "tools-pack": "pnpm exec tools-pack",
+    "tools-dev": "corepack pnpm exec tools-dev",
+    "tools-pack": "corepack pnpm exec tools-pack",
     "guard": "tsx ./scripts/guard.ts",
     "i18n:check": "tsx ./scripts/i18n-check.ts",
     "sync:community-pets": "node --experimental-strip-types scripts/sync-community-pets.ts",
     "bake:community-pets": "node --experimental-strip-types scripts/bake-community-pets.ts",
     "seed:test-projects": "node --experimental-strip-types scripts/seed-test-projects.ts",
-    "typecheck": "pnpm -r --workspace-concurrency=1 --if-present run typecheck && tsc -p scripts/tsconfig.json --noEmit"
+    "typecheck": "corepack pnpm -r --workspace-concurrency=1 --if-present run typecheck && tsc -p scripts/tsconfig.json --noEmit"
   },
   "devDependencies": {
     "@taolong/tools-dev": "workspace:*",

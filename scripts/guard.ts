@@ -45,12 +45,27 @@ const residualAllowedExactPaths = new Set([
   "scripts/import-prompt-templates.mjs",
   "scripts/postinstall.mjs",
   "apps/packaged/esbuild.config.mjs",
+  // Daemon's compatibility build entry is invoked directly by Node; source
+  // and tests stay TypeScript-first.
+  "apps/daemon/esbuild.build.mjs",
   // Browser service workers must be served as JavaScript files.
   "apps/web/public/od-notifications-sw.js",
+  "apps/web/public/sw.js",
+  // Root service-worker URLs are public compatibility assets.
+  "od-notifications-sw.js",
+  "sw.js",
+  // These evaluation runners are direct Node smoke-test entrypoints.
   "scripts/bake-html-ppt-examples.mjs",
   "scripts/scaffold-html-ppt-skills.mjs",
   "scripts/sync-hyperframes-skill.mjs",
   "scripts/verify-media-models.mjs",
+  "evals/ppt-agent/run-content-strategy-smoke.mjs",
+  "evals/ppt-agent/run-login-page-smoke.mjs",
+  "evals/ppt-agent/run-preview-screenshot-smoke.mjs",
+  "evals/ppt-agent/run-preview-visual-smoke.mjs",
+  "evals/ppt-agent/run-promptfoo-lite.mjs",
+  "evals/ppt-agent/run-template-diversity-smoke.mjs",
+  "evals/ppt-agent/run-template-visual-richness-smoke.mjs",
   "tools/dev/bin/tools-dev.mjs",
   "tools/dev/esbuild.config.mjs",
   "tools/pack/bin/tools-pack.mjs",
