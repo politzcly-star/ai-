@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildPointsRouter } from '../src/auth-routes.js';
 import {
   closeDatabase,
+  consumePointsTracked,
   createSession,
   createUser,
   openDatabase,
@@ -73,5 +74,54 @@ describe('GET /api/points/packages', () => {
     ]);
     expect(body.packages[0]).toMatchObject({ points: 100, bonusPoints: 0, priceCny: 1000 });
     await s.close();
+  });
+});
+
+describe('POST /api/points/refund', () => {
+  let dataDir: string;
+  beforeEach(() => {
+    dataDir = mkdtempSync(path.join(tmpdir(), 'od-points-refund-route-'));
+    openDatabase('/tmp/nonexistent-repo', { dataDir });
+  });
+  afterEach(() => { closeDatabase(); });
+
+  it('requires the caller\'s matching consume transaction and refunds it only once', async () => {
+    const db = openDatabase('/tmp/x', { dataDir });
+    const owner = createUser(db, { email: 'refund-owner@example.test', passwordHash: 'h' });
+    const other = createUser(db, { email: 'refund-other@example.test', passwordHash: 'h' });
+    db.prepare('UPDATE users SET points_balance = 100 WHERE id IN (?, ?)').run(owner.id, other.id);
+    const ownerToken = 'refund-owner-token';
+    const otherToken = 'refund-other-token';
+    createSession(db, { id: 'refund-owner-session', userId: owner.id, tokenHash: hashToken(ownerToken), expiresAt: Date.now() + 3_600_000 });
+    createSession(db, { id: 'refund-other-session', userId: other.id, tokenHash: hashToken(otherToken), expiresAt: Date.now() + 3_600_000 });
+    const ownerConsume = consumePointsTracked(db, owner.id, 20, 'failed export');
+    const otherConsume = consumePointsTracked(db, other.id, 20, 'failed export');
+    expect(ownerConsume).toMatchObject({ ok: true });
+    expect(otherConsume).toMatchObject({ ok: true });
+    if (!ownerConsume.ok || !otherConsume.ok) return;
+
+    const s = await startServer(db);
+    const refund = (token: string, body: Record<string, unknown>) => fetch(`${s.url}/refund`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    try {
+      const crossUser = await refund(otherToken, { amount: 20, refTxId: ownerConsume.txId });
+      expect(crossUser.status).toBe(400);
+      const arbitraryAmount = await refund(otherToken, { amount: 21, refTxId: otherConsume.txId });
+      expect(arbitraryAmount.status).toBe(400);
+
+      const first = await refund(otherToken, { amount: 20, refTxId: otherConsume.txId, reason: 'export_failed' });
+      const second = await refund(otherToken, { amount: 20, refTxId: otherConsume.txId, reason: 'export_failed' });
+      expect(first.status).toBe(200);
+      expect(second.status).toBe(200);
+      const firstBody = await first.json() as Record<string, unknown>;
+      expect(await second.json()).toMatchObject(firstBody);
+      expect(db.prepare(`SELECT points_balance FROM users WHERE id = ?`).get(other.id)).toEqual({ points_balance: 100 });
+      expect(db.prepare(`SELECT COUNT(*) AS count FROM point_transactions WHERE user_id = ? AND kind = 'refund'`).get(other.id)).toEqual({ count: 1 });
+    } finally {
+      await s.close();
+    }
   });
 });

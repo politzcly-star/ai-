@@ -4581,8 +4581,13 @@ export async function startServer({
   // intentionally unauthenticated so a loopback browser can negotiate CORS.
   app.use('/api/live-artifacts', (req, res, next) => {
     if (req.method === 'OPTIONS' && /^\/[^/]+\/preview$/.test(req.path)) return next();
-    if (!getAuthContext(req)) {
+    const user = getAuthContext(req);
+    if (!user) {
       return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Authentication required' } });
+    }
+    const projectId = typeof req.query.projectId === 'string' ? req.query.projectId : undefined;
+    if (projectId && !getProject(db, projectId, user.userId)) {
+      return sendApiError(res, 404, 'NOT_FOUND', 'project not found');
     }
     next();
   });

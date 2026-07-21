@@ -4149,6 +4149,11 @@ export function refundPoints(
       ? metadata.refTxId.trim()
       : null;
     if (refTxId) {
+      const consumed = db.prepare(
+        `SELECT id FROM point_transactions
+           WHERE id = ? AND user_id = ? AND kind = 'consume' AND amount = ?`,
+      ).get(refTxId, userId, -amount);
+      if (!consumed) throw new Error('refund reference must match a consumed transaction');
       const existing = db.prepare(
         `SELECT id, balance_after AS balanceAfter
            FROM point_transactions

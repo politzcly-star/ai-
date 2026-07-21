@@ -276,6 +276,7 @@ describe('live artifact tool routes', () => {
   it('refreshes live artifacts through tool and UI routes', async () => {
     const projectId = uniqueProjectId();
     const token = mintToolToken(projectId, 'run-route-test-refresh');
+    await createProject(projectId);
     const executeConnector = vi.spyOn(connectorService, 'execute')
       .mockResolvedValueOnce({
         ok: true,
@@ -346,9 +347,41 @@ describe('live artifact tool routes', () => {
     );
   });
 
+  it('rejects a different signed-in user from reading or deleting another user\'s live artifacts', async () => {
+    const projectId = uniqueProjectId();
+    await createProject(projectId);
+    const token = mintToolToken(projectId, 'run-route-test-owner');
+    const created = await jsonFetch(`${baseUrl}/api/tools/live-artifacts/create`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ input: validCreateInput('Owned Route Artifact') }),
+    });
+    expect(created.status).toBe(200);
+
+    const otherUserId = `live-artifacts-other-${randomUUID()}`;
+    const otherToken = `live-artifacts-other-token-${randomUUID()}`;
+    const db = getDb();
+    createUser(db, { id: otherUserId, email: `${otherUserId}@example.test`, passwordHash: 'hash' });
+    createSession(db, { id: `live-artifacts-other-session-${randomUUID()}`, userId: otherUserId, tokenHash: hashToken(otherToken), expiresAt: Date.now() + 60_000 });
+
+    const list = await jsonFetch(`${baseUrl}/api/live-artifacts?projectId=${encodeURIComponent(projectId)}`, {
+      headers: { Authorization: `Bearer ${otherToken}` },
+    });
+    expect(list.status).toBe(404);
+    const remove = await jsonFetch(`${baseUrl}/api/live-artifacts/${created.body.artifact.id}?projectId=${encodeURIComponent(projectId)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${otherToken}` },
+    });
+    expect(remove.status).toBe(404);
+
+    const ownerRead = await jsonFetch(`${baseUrl}/api/live-artifacts/${created.body.artifact.id}?projectId=${encodeURIComponent(projectId)}`);
+    expect(ownerRead.status).toBe(200);
+  });
+
   it('rejects local refresh sources when refreshPermission is none', async () => {
     const projectId = uniqueProjectId();
     const token = mintToolToken(projectId, 'run-route-test-refresh-disabled');
+    await createProject(projectId);
 
     const create = await jsonFetch(`${baseUrl}/api/tools/live-artifacts/create`, {
       method: 'POST',
@@ -391,6 +424,7 @@ describe('live artifact tool routes', () => {
   it('returns persisted refresh history after a local_file refresh', async () => {
     const projectId = uniqueProjectId();
     const token = mintToolToken(projectId, 'run-route-test-refresh-history');
+    await createProject(projectId);
     await writeProjectJson(projectId, 'artifact-metrics.json', {
       summary: { owner: 'Disk source', status: 'ready' },
       stats: { openBugs: 7 },
@@ -519,6 +553,7 @@ describe('live artifact tool routes', () => {
   it('rejects manual refresh requests with non-loopback host before refresh side effects', async () => {
     const projectId = uniqueProjectId();
     const token = mintToolToken(projectId, 'run-route-test-refresh-local-security');
+    await createProject(projectId);
     const executeConnector = vi.spyOn(connectorService, 'execute').mockResolvedValue({
       ok: true,
       connectorId: 'monet',
@@ -568,6 +603,7 @@ describe('live artifact tool routes', () => {
   it('rejects connector refresh sources when refreshPermission is none', async () => {
     const projectId = uniqueProjectId();
     const token = mintToolToken(projectId, 'run-route-test-refresh-default');
+    await createProject(projectId);
     const executeConnector = vi.spyOn(connectorService, 'execute').mockResolvedValueOnce({
       ok: true,
       connectorId: 'monet',
@@ -623,6 +659,7 @@ describe('live artifact tool routes', () => {
   it('rejects refresh requests when no refresh source exists', async () => {
     const projectId = uniqueProjectId();
     const token = mintToolToken(projectId, 'run-route-test-refresh-unavailable');
+    await createProject(projectId);
 
     const create = await jsonFetch(`${baseUrl}/api/tools/live-artifacts/create`, {
       method: 'POST',
@@ -644,6 +681,7 @@ describe('live artifact tool routes', () => {
   it('marks artifacts failed and returns connector refresh error codes', async () => {
     const projectId = uniqueProjectId();
     const token = mintToolToken(projectId, 'run-route-test-refresh-failure');
+    await createProject(projectId);
     vi.spyOn(connectorService, 'execute').mockRejectedValueOnce(
       new ConnectorServiceError('CONNECTOR_NOT_CONNECTED', 'connector is not connected', 403, { connectorId: 'monet' }),
     );
@@ -687,6 +725,7 @@ describe('live artifact tool routes', () => {
   it('serves live artifact previews with restrictive iframe headers', async () => {
     const projectId = uniqueProjectId();
     const token = mintToolToken(projectId, 'run-route-test-preview');
+    await createProject(projectId);
     const create = await jsonFetch(`${baseUrl}/api/tools/live-artifacts/create`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -728,6 +767,7 @@ describe('live artifact tool routes', () => {
   it('returns API dataJson from data.json when the artifact cache diverges', async () => {
     const projectId = uniqueProjectId();
     const token = mintToolToken(projectId, 'run-route-test-data-json-source');
+    await createProject(projectId);
     const create = await jsonFetch(`${baseUrl}/api/tools/live-artifacts/create`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -758,6 +798,7 @@ describe('live artifact tool routes', () => {
   it('rejects preview requests with non-loopback host or origin headers', async () => {
     const projectId = uniqueProjectId();
     const token = mintToolToken(projectId, 'run-route-test-preview-local-security');
+    await createProject(projectId);
     const create = await jsonFetch(`${baseUrl}/api/tools/live-artifacts/create`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },

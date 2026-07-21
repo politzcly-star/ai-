@@ -644,8 +644,19 @@ export function buildPointsRouter(db: SqliteDb): ReturnType<typeof express.Route
         res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'amount must be positive' } });
         return;
       }
+      const refTxId = typeof body.refTxId === 'string' ? body.refTxId.trim() : '';
+      const consumed = refTxId
+        ? db.prepare(
+          `SELECT id FROM point_transactions
+             WHERE id = ? AND user_id = ? AND kind = 'consume' AND amount = ?`,
+        ).get(refTxId, user.userId, -amount)
+        : undefined;
+      if (!consumed) {
+        res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'refTxId must reference this user\'s consumed amount' } });
+        return;
+      }
       const result = refundPoints(db, user.userId, amount, body.reason ?? 'manual_admin', {
-        refTxId: body.refTxId,
+        refTxId,
         callerDescription: body.description,
         callerMetadata: body.metadata,
       });

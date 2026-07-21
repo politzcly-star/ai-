@@ -1,8 +1,13 @@
 import path from 'node:path';
 import os from 'node:os';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 
 import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  return { ...actual, rename: vi.fn(actual.rename) };
+});
 
 import {
   buildOrbitPrompt,
@@ -358,6 +363,40 @@ describe('OrbitService', () => {
       });
     } finally {
       vi.useRealTimers();
+      await rm(dataDir, { recursive: true, force: true });
+    }
+  });
+
+  it('preserves the completed summary when Windows rejects its atomic replacement', async () => {
+    const dataDir = await mkdtemp(path.join(os.tmpdir(), 'orbit-test-'));
+    const platformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform');
+    try {
+      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' });
+      vi.mocked(rename).mockClear();
+      vi.mocked(rename).mockRejectedValueOnce(Object.assign(new Error('destination locked'), { code: 'EPERM' }));
+      const service = new OrbitService(dataDir);
+      service.setRunHandler(async () => ({
+        projectId: 'project-eperm',
+        agentRunId: 'agent-eperm',
+        completion: Promise.resolve({ agentRunId: 'agent-eperm', status: 'succeeded', artifactProjectId: 'project-eperm' }),
+      }));
+
+      await service.start('manual');
+      let status = await service.status();
+      for (let attempt = 0; attempt < 10 && !status.lastRun; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        status = await service.status();
+      }
+
+      const summaryPath = path.join(dataDir, 'orbit', 'activity-summary.json');
+      expect(JSON.parse(await readFile(summaryPath, 'utf8'))).toMatchObject({
+        lastRun: { agentRunId: 'agent-eperm', artifactProjectId: 'project-eperm' },
+      });
+      expect((await readdir(path.dirname(summaryPath))).filter((name) => name.endsWith('.tmp'))).toEqual([]);
+      expect(vi.mocked(rename)).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.mocked(rename).mockClear();
+      if (platformDescriptor) Object.defineProperty(process, 'platform', platformDescriptor);
       await rm(dataDir, { recursive: true, force: true });
     }
   });
