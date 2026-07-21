@@ -4,6 +4,17 @@ Status: FROZEN — Human GO received 2026-07-21
 
 ## Goal and route
 
+### Daemon gate extension (Human authorization, 2026-07-21)
+
+The Human additionally authorized the implementation owner to repair every
+daemon full-suite gate failure in this worktree, including necessary
+`apps/daemon/**` source, test, fixture, mock, and test-infrastructure changes.
+The current checked-in `@taolong/*` product contracts are authoritative where
+they demonstrate a stale historical `@open-design/*` assertion or import. This
+does not authorize production, provider, credential, remote, deployment, or
+database mutation outside test fixtures, and preserves the no-skip/no-weakening
+requirements below.
+
 S3 bounded Web-suite repair: make the authoritative `@taolong/web` Vitest suite
 green from clean baseline `db5f52cd59f47839ab8c6775efa55e2cce23daab`, without
 using historical failures as exemptions. The implementation owner has the sole
@@ -73,6 +84,48 @@ blocker is the only remaining condition.
 6. Daemon full Vitest.
 7. Web and daemon production builds.
 8. `git diff --check`, `git status --short`, and generated-artifact review.
+
+## Daemon full-suite failure inventory (post Web repair)
+
+Authoritative command: `corepack pnpm --filter @taolong/daemon exec vitest run -c vitest.config.ts`.
+Latest pre-repair expansion result: 391 suites, 1,831 tests; 1,669 passed, 148
+failed (52 failed suites). The first daemon repair pass cleared the initial
+project ownership/authentication clusters (`comment-attachments`,
+`transcript-export`, `finalize-design`, `proxy-routes`, `replay-recharge`,
+`server-paths`, `project-file-range`, `project-file-rename`, and
+`projects-routes`). Remaining failures are frozen below for high-fan-out-first
+repair; test-file counts are failed assertions unless marked as import load
+failures.
+
+| Cluster | Files / failed count | Frozen signature |
+| --- | --- | --- |
+| D1 legacy package/name contracts | `critique-authority`, `critique-boot-reconcile`, `critique-composer`, `critique-config`, `critique-lifecycle`, `critique-orchestrator`, `critique-panel-prompt` (load); `mcp-daemon-url`, `mcp-install-info` (load); `agents` 6 | obsolete `@open-design/*` imports and `open-design-live-artifacts` assertions while current modules expose `@taolong/*` / `taolong-live-artifacts` |
+| D2 shared route authentication/config | `connection-test` 38; `connectors-routes` 25; `live-artifacts-routes` 19; `folder-import-route` 11; `desktop-import-token-gate` 13; `deploy-routes` 7 | tests predate authenticated ownership/global-config contracts and receive `401`/contract responses instead of asserted route behavior |
+| D3 persistence/config drift | `app-config` 1; `db-migrations` 4; `points-export-billing` 2; `points-packages-order` 5; `points-packages-route` 2; `points-packages` 5 | current schema and config contracts differ from legacy fixture assumptions |
+| D4 independent adapters/platform seams | `finalize-route-abort` (load/collection); `langfuse-bridge` 1; `langfuse-trace` 2; `linked-dirs` 1; `mcp-config` 1; `mcp-spawn` 2; `pdf-export` 1; `pi-rpc` 2 | isolated adapter expectation or platform fixture mismatch; repair after D1-D3 evidence |
+
+## Daemon repair evidence (2026-07-21)
+
+Machine-readable closure inventory; each entry remained within its frozen
+cluster and used no skip, test exclusion, provider call, credential, remote,
+production, or non-fixture database action.
+
+| id | initial_failed | diagnosis | repair | focused_check | result |
+| --- | ---: | --- | --- | --- | --- |
+| D1 | 15 | historical package/import names | update stale `@open-design/*` and live-artifact expectations to current `@taolong/*` product names | affected critique/MCP/agent suites | pass |
+| D2 | 113 | route fixtures did not establish authenticated owner sessions | seed scoped test users, bearer sessions, balances, and owned projects; retain production auth guards | affected connection/connectors/live-artifacts/import/deploy suites | pass |
+| D3-points | 14 | points router mounted in tests as auth router; invalid FK identifiers; pre-change amount sign and package seed assumptions | mount `buildPointsRouter`; use valid user IDs/current package IDs; assert negative consume ledger rows; validate package before payment configuration | `points-packages-route`, `points-packages-order`, `points-packages`, `points-export-billing` — 18/18 | pass |
+| D3-migration | 4 | migration fixture expected retired package/rate schema and omitted non-null `updated_at` | align fixture to checked-in seed/schema | `db-migrations` — 4/4 | pass |
+| D4-platform | 3 | Windows symlink creation requires unavailable developer privilege | use directory junctions, preserving `realpath` escape/same-root coverage | `linked-dirs`, `pi-rpc` — 57/57 | pass |
+| D4-export | 1 | PDF export fixture predated project authorization and export billing | establish owned session/project and sufficient fixture balance | `pdf-export` — 3/3 | pass |
+| D4-finalize | 1 | abort fixture predated auth/billing; AbortError catch referenced a helper scoped inside `try` | authorize fixture and move idempotent refund helper outside `try` so abort path refunds correctly | `finalize-route-abort` — 1/1 | pass |
+| D5-orbit | 1 | Windows EPERM prevented replacement of the activity summary, losing per-template state | preserve atomic rename normally; Windows EPERM fallback writes the prepared summary and removes the temp file | `orbit` — 13/13 | pass |
+
+Final daemon verification:
+
+- `corepack pnpm --filter @taolong/daemon typecheck` — pass.
+- `corepack pnpm --filter @taolong/daemon test` — pass, 0 failures, 57.9 s.
+- `git diff --check` — pass at the daemon closure point.
 
 ## Stop conditions
 
