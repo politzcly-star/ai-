@@ -1,9 +1,10 @@
 import type http from 'node:http';
 import { randomUUID } from 'node:crypto';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { hashToken } from '../../../src/auth.js';
 import { closeDatabase, createSession, createUser, getDb, insertProject } from '../../../src/db.js';
+import { writeConfig } from '../../../src/media-config.js';
 import { startServer } from '../../../src/server.js';
 
 type Started = { url: string; server: http.Server };
@@ -11,10 +12,16 @@ type Started = { url: string; server: http.Server };
 describe('Route B Video Beta', () => {
   let server: http.Server | null = null;
 
+  beforeEach(() => {
+    vi.stubEnv('OD_GROK_API_KEY', 'test-grok-key');
+    vi.stubEnv('XAI_API_KEY', '');
+  });
+
   afterEach(async () => {
     if (server) await new Promise<void>((resolve) => server?.close(() => resolve()));
     server = null;
     closeDatabase();
+    vi.unstubAllEnvs();
   });
 
   function seed(metadata: Record<string, unknown> = {}) {
@@ -155,6 +162,25 @@ describe('Route B Video Beta', () => {
     expect(generator).not.toHaveBeenCalled();
   });
 
+  it('fails closed before task creation, billing, or provider startup when xAI is not configured', async () => {
+    vi.stubEnv('OD_GROK_API_KEY', '');
+    vi.stubEnv('XAI_API_KEY', '');
+    await writeConfig(process.cwd(), { providers: { grok: { clearApiKey: true } } });
+    const generator = vi.fn() as never;
+    const started = await startServer({ port: 0, returnServer: true, mediaGenerator: generator }) as Started;
+    server = started.server;
+    const fixture = seed();
+
+    const response = await request(started, fixture.projectId, fixture.token, validBody('video:missing-key-0001'));
+
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toMatchObject({ error: { code: 'VIDEO_PROVIDER_NOT_CONFIGURED' } });
+    expect(transactionCount(fixture.userId, 'consume')).toBe(0);
+    expect(transactionCount(fixture.userId, 'refund')).toBe(0);
+    expect(getDb().prepare('SELECT COUNT(*) AS count FROM media_tasks WHERE project_id = ?').get(fixture.projectId)).toMatchObject({ count: 0 });
+    expect(generator).not.toHaveBeenCalled();
+  });
+
   it('fails and refunds exactly once when a provider-shaped result is a stub or empty artifact', async () => {
     const generator = vi.fn(async () => ({ name: 'placeholder.mp4', size: 0, mime: 'video/mp4', model: 'grok-imagine-video', surface: 'video', providerId: 'grok', usedStubFallback: true })) as never;
     const started = await startServer({ port: 0, returnServer: true, mediaGenerator: generator }) as Started;
@@ -164,7 +190,11 @@ describe('Route B Video Beta', () => {
     const accepted = await request(started, fixture.projectId, fixture.token, validBody());
     const { taskId } = await accepted.json() as { taskId: string };
     await expect(wait(started, taskId, fixture.token)).resolves.toMatchObject({ status: 'failed', error: { code: 'VIDEO_REAL_ARTIFACT_REQUIRED' }, billing: { state: 'refunded' } });
+    await expect(wait(started, taskId, fixture.token)).resolves.toMatchObject({ status: 'failed', billing: { state: 'refunded' } });
     expect(transactionCount(fixture.userId, 'consume')).toBe(1);
     expect(transactionCount(fixture.userId, 'refund')).toBe(1);
+    expect(getDb().prepare('SELECT metadata_json AS metadataJson FROM projects WHERE id = ?').get(fixture.projectId)).toMatchObject({
+      metadataJson: expect.stringContaining('"status":"failed"'),
+    });
   });
 });

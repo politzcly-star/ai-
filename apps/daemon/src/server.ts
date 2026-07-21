@@ -101,7 +101,7 @@ import {
   VIDEO_LENGTHS_SEC,
   VIDEO_MODELS,
 } from './media-models.js';
-import { readMaskedConfig, resolveMediaPrice, writeConfig, type MediaSizeTier } from './media-config.js';
+import { readMaskedConfig, resolveMediaPrice, resolveProviderConfig, writeConfig, type MediaSizeTier } from './media-config.js';
 import {
   deleteMediaTask,
   getMediaTask,
@@ -6629,6 +6629,19 @@ export async function startServer({
         if (sameRequest) return res.status(202).json(mediaTaskSnapshot(getLiveMediaTask(db, sameRequest.id)));
         const activeTask = existingTasks.find((candidate) => candidate.status === 'queued' || candidate.status === 'running');
         if (activeTask) return res.status(409).json({ error: { code: 'MEDIA_TASK_ACTIVE', message: 'A video generation task is already active.' }, task: mediaTaskSnapshot(getLiveMediaTask(db, activeTask.id)) });
+
+        // This must happen before either task creation or the points reserve:
+        // xAI credential failures are deterministic configuration failures,
+        // not billable provider attempts.
+        const grokConfig = await resolveProviderConfig(PROJECT_ROOT, VIDEO_BETA.providerId);
+        if (!grokConfig.apiKey) {
+          return res.status(503).json({
+            error: {
+              code: 'VIDEO_PROVIDER_NOT_CONFIGURED',
+              message: 'Video generation is unavailable because the xAI provider is not configured.',
+            },
+          });
+        }
 
         // Points remain the product ledger unit; the independently recorded
         // `expectedProviderCostUsd` above is the xAI 720p per-second price.

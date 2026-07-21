@@ -11,6 +11,8 @@ services:
       OD_BIND_HOST: 0.0.0.0
       OD_ALLOWED_ORIGINS: ${OPEN_DESIGN_ALLOWED_ORIGINS:-https://ai.taolong.com,https://taolong.com,https://www.taolong.com}
       OD_PORT: 7456
+      OD_GROK_API_KEY: ${OD_GROK_API_KEY:-}
+      XAI_API_KEY: ${XAI_API_KEY:-}
       SMTP_HOST: smtp.qiye.aliyun.com
       SMTP_PORT: 587
       SMTP_USER: ceo@taolong.com
