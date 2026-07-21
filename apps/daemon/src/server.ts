@@ -6525,9 +6525,22 @@ export async function startServer({
       const model = req.body?.model;
       const aspect = req.body?.aspect;
       const requestedSizeTier = req.body?.sizeTier as unknown;
-      const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
       const explicitImageRequest = project.metadata?.kind === 'image';
       const explicitVideoRequest = project.metadata?.kind === 'video';
+      // An explicitly supplied prompt always wins (including an explicit
+      // empty/invalid value, which validation rejects). Only a missing Video
+      // Beta prompt may use the new project metadata fallback. Legacy video
+      // metadata has no `videoPrompt`, so it continues to require an
+      // explicit request prompt and cannot influence the parameter allowlist.
+      const hasExplicitPrompt = req.body != null
+        && typeof req.body === 'object'
+        && Object.prototype.hasOwnProperty.call(req.body, 'prompt');
+      const metadataVideoPrompt = explicitVideoRequest && typeof project.metadata?.videoPrompt === 'string'
+        ? project.metadata.videoPrompt.trim()
+        : '';
+      const prompt = hasExplicitPrompt
+        ? (typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '')
+        : metadataVideoPrompt;
       if (surface === 'video' && !explicitVideoRequest) {
         return res.status(400).json({ error: { code: 'VIDEO_PROJECT_REQUIRED', message: 'Video generation requires a Video Beta project.' } });
       }

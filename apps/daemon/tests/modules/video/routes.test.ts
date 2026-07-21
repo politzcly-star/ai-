@@ -17,7 +17,7 @@ describe('Route B Video Beta', () => {
     closeDatabase();
   });
 
-  function seed() {
+  function seed(metadata: Record<string, unknown> = {}) {
     const userId = `video-user-${randomUUID()}`;
     const projectId = `video-project-${randomUUID()}`;
     const token = `video-token-${randomUUID()}`;
@@ -25,7 +25,7 @@ describe('Route B Video Beta', () => {
     createUser(getDb(), { id: userId, email: `${userId}@example.test`, passwordHash: 'h', displayName: 'Video user' });
     getDb().prepare('UPDATE users SET points_balance = 20 WHERE id = ?').run(userId);
     createSession(getDb(), { id: `session-${randomUUID()}`, userId, tokenHash: hashToken(token), expiresAt: now + 60_000 });
-    insertProject(getDb(), { id: projectId, userId, name: 'Video Beta', createdAt: now, updatedAt: now, metadata: { kind: 'video', videoModel: 'grok-imagine-video', videoAspect: '16:9', videoLength: 5 } });
+    insertProject(getDb(), { id: projectId, userId, name: 'Video Beta', createdAt: now, updatedAt: now, metadata: { kind: 'video', videoModel: 'grok-imagine-video', videoAspect: '16:9', videoLength: 5, ...metadata } });
     return { userId, projectId, token };
   }
 
@@ -56,10 +56,24 @@ describe('Route B Video Beta', () => {
     expect(accepted.status).toBe(202);
     const body = await accepted.json() as { taskId: string; videoBeta: { resolution: string; expectedProviderCostUsd: number } };
     expect(body.videoBeta).toEqual(expect.objectContaining({ resolution: '720p', expectedProviderCostUsd: 0.35 }));
-    expect(generator).toHaveBeenCalledWith(expect.objectContaining({ requireRealVideo: true, length: 5, model: 'grok-imagine-video' }));
+    expect(generator).toHaveBeenCalledWith(expect.objectContaining({ prompt: 'A blue geometric product reveal.', requireRealVideo: true, length: 5, model: 'grok-imagine-video' }));
     await expect(wait(started, body.taskId, fixture.token)).resolves.toMatchObject({ status: 'succeeded', file: { mime: 'video/mp4', size: 1024 }, videoBeta: { providerId: 'grok', modelId: 'grok-imagine-video', expectedProviderCostUsd: 0.35 } });
     expect(transactionCount(fixture.userId, 'consume')).toBe(1);
     expect(transactionCount(fixture.userId, 'refund')).toBe(0);
+  });
+
+  it('uses a newly stored Video Beta prompt only when the HTTP prompt is absent', async () => {
+    const generator = vi.fn(async () => ({ name: 'generated-video.mp4', size: 1024, mime: 'video/mp4', model: 'grok-imagine-video', surface: 'video', providerId: 'grok', providerNote: 'fixture real-provider-shaped result' })) as never;
+    const started = await startServer({ port: 0, returnServer: true, mediaGenerator: generator }) as Started;
+    server = started.server;
+    const fixture = seed({ videoPrompt: 'A stored blue geometric product reveal.' });
+    const { prompt: _prompt, ...requestWithoutPrompt } = validBody('video:metadata-0001');
+
+    const accepted = await request(started, fixture.projectId, fixture.token, requestWithoutPrompt);
+    expect(accepted.status).toBe(202);
+    const { taskId } = await accepted.json() as { taskId: string };
+    expect(generator).toHaveBeenCalledWith(expect.objectContaining({ prompt: 'A stored blue geometric product reveal.' }));
+    await expect(wait(started, taskId, fixture.token)).resolves.toMatchObject({ status: 'succeeded' });
   });
 
   it('rejects unlisted models before creating a task or charging points', async () => {
