@@ -370,13 +370,20 @@ describe('daemon origin validation middleware', () => {
   // --- OD_WEB_PORT (split-port proxy) ---
 
   it('allows requests from OD_WEB_PORT (web proxy port)', async () => {
-    const webPort = port + 1000;
-    process.env.OD_WEB_PORT = String(webPort);
-    const res = await request(port, 'GET', '/api/projects', {
-      origin: `http://127.0.0.1:${webPort}`,
-    });
-    delete process.env.OD_WEB_PORT;
-    expect(res.status).toBe(200);
+    const daemonPort = 17456;
+    const webPort = 17573;
+    // Do not mutate process.env in a file-level parallel suite. The
+    // production middleware reads this same injected environment through
+    // allowedBrowserPorts; a local snapshot proves the split-port policy
+    // without racing unrelated tests that set or clear OD_WEB_PORT.
+    const ports = allowedBrowserPorts(daemonPort, { OD_WEB_PORT: String(webPort) });
+    expect(isAllowedBrowserOrigin(
+      `http://127.0.0.1:${webPort}`,
+      `127.0.0.1:${daemonPort}`,
+      ports,
+      '127.0.0.1',
+      [],
+    )).toBe(true);
   });
 
   it('blocks requests from unknown ports even with OD_WEB_PORT set', async () => {
