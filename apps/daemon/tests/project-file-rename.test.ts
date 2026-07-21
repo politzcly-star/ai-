@@ -7,11 +7,15 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { projectFileRenameTestHooks } from '../src/projects.js';
 import { startServer } from '../src/server.js';
+import { hashToken } from '../src/auth.js';
+import { createSession, createUser, getDb } from '../src/db.js';
 
 describe('project file rename route', () => {
   let server: http.Server;
   let baseUrl: string;
   const tempDirs: string[] = [];
+  const userId = 'project-file-rename-user';
+  const authToken = 'project-file-rename-token';
 
   beforeAll(async () => {
     const started = (await startServer({ port: 0, returnServer: true })) as {
@@ -20,6 +24,14 @@ describe('project file rename route', () => {
     };
     baseUrl = started.url;
     server = started.server;
+    const db = getDb();
+    createUser(db, { id: userId, email: `${userId}@example.test`, passwordHash: 'hash' });
+    createSession(db, {
+      id: 'project-file-rename-session',
+      userId,
+      tokenHash: hashToken(authToken),
+      expiresAt: Date.now() + 60_000,
+    });
   });
 
   afterEach(() => {
@@ -31,9 +43,14 @@ describe('project file rename route', () => {
 
   afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
+  const authenticatedFetch = (input: string, init: RequestInit = {}) => fetch(input, {
+    ...init,
+    headers: { ...init.headers, Authorization: `Bearer ${authToken}` },
+  });
+
   async function createProject() {
     const id = `rename-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    const resp = await fetch(`${baseUrl}/api/projects`, {
+    const resp = await authenticatedFetch(`${baseUrl}/api/projects`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, name: id }),
@@ -44,7 +61,7 @@ describe('project file rename route', () => {
   }
 
   async function writeText(projectId: string, name: string, content = 'hello') {
-    const resp = await fetch(`${baseUrl}/api/projects/${projectId}/files`, {
+    const resp = await authenticatedFetch(`${baseUrl}/api/projects/${projectId}/files`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name, content }),
@@ -53,7 +70,7 @@ describe('project file rename route', () => {
   }
 
   async function renameFile(projectId: string, from: string, to: string) {
-    return fetch(`${baseUrl}/api/projects/${projectId}/files/rename`, {
+    return authenticatedFetch(`${baseUrl}/api/projects/${projectId}/files/rename`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ from, to }),
@@ -61,7 +78,7 @@ describe('project file rename route', () => {
   }
 
   async function importFolder(folder: string) {
-    const importResp = await fetch(`${baseUrl}/api/import/folder`, {
+    const importResp = await authenticatedFetch(`${baseUrl}/api/import/folder`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ baseDir: folder }),
@@ -82,7 +99,7 @@ describe('project file rename route', () => {
     expect(body.newName).toBe('需求说明.txt');
     expect(body.file.name).toBe('需求说明.txt');
 
-    const renamed = await fetch(`${baseUrl}/api/projects/${projectId}/raw/${encodeURIComponent('需求说明.txt')}`);
+    const renamed = await authenticatedFetch(`${baseUrl}/api/projects/${projectId}/raw/${encodeURIComponent('需求说明.txt')}`);
     expect(renamed.status).toBe(200);
     expect(await renamed.text()).toBe('body');
   });
@@ -98,7 +115,7 @@ describe('project file rename route', () => {
     expect(body.newName).toBe('Paste-1.txt');
     expect(body.file.name).toBe('Paste-1.txt');
 
-    const filesResp = await fetch(`${baseUrl}/api/projects/${projectId}/files`);
+    const filesResp = await authenticatedFetch(`${baseUrl}/api/projects/${projectId}/files`);
     const filesBody = (await filesResp.json()) as { files: Array<{ name: string }> };
     expect(filesBody.files.some((file) => file.name === 'Paste-1.txt')).toBe(true);
     expect(filesBody.files.some((file) => file.name === 'paste-1.txt')).toBe(false);
@@ -112,7 +129,7 @@ describe('project file rename route', () => {
     const resp = await renameFile(projectId, 'a.txt', 'b.txt');
     expect(resp.status).toBe(409);
 
-    const existing = await fetch(`${baseUrl}/api/projects/${projectId}/raw/b.txt`);
+    const existing = await authenticatedFetch(`${baseUrl}/api/projects/${projectId}/raw/b.txt`);
     expect(await existing.text()).toBe('second');
   });
 
@@ -148,7 +165,7 @@ describe('project file rename route', () => {
 
   it('renames artifact manifests alongside their entry file', async () => {
     const projectId = await createProject();
-    const resp = await fetch(`${baseUrl}/api/projects/${projectId}/files`, {
+    const resp = await authenticatedFetch(`${baseUrl}/api/projects/${projectId}/files`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -167,7 +184,7 @@ describe('project file rename route', () => {
     const renamed = await renameFile(projectId, 'old.html', 'new.html');
     expect(renamed.status).toBe(200);
 
-    const filesResp = await fetch(`${baseUrl}/api/projects/${projectId}/files`);
+    const filesResp = await authenticatedFetch(`${baseUrl}/api/projects/${projectId}/files`);
     const filesBody = (await filesResp.json()) as {
       files: Array<{ name: string; artifactManifest?: { entry?: string } }>;
     };
@@ -205,7 +222,7 @@ describe('project file rename route', () => {
     const outside = mkdtempSync(path.join(tmpdir(), 'od-rename-outside-source-'));
     tempDirs.push(folder, outside);
     await writeFile(path.join(outside, 'secret.txt'), 'outside');
-    await symlink(outside, path.join(folder, 'linked'), 'dir');
+    await symlink(outside, path.join(folder, 'linked'), process.platform === 'win32' ? 'junction' : 'dir');
     const projectId = await importFolder(folder);
 
     const renamed = await renameFile(projectId, 'linked/secret.txt', 'renamed.txt');
@@ -220,7 +237,7 @@ describe('project file rename route', () => {
     tempDirs.push(folder, outside);
     await writeFile(path.join(folder, 'note.txt'), 'inside');
     await mkdir(path.join(outside, 'sink'));
-    await symlink(path.join(outside, 'sink'), path.join(folder, 'linked'), 'dir');
+    await symlink(path.join(outside, 'sink'), path.join(folder, 'linked'), process.platform === 'win32' ? 'junction' : 'dir');
     const projectId = await importFolder(folder);
 
     const renamed = await renameFile(projectId, 'note.txt', 'linked/note.txt');

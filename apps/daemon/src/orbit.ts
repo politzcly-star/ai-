@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { randomBytes, randomUUID } from 'node:crypto';
 import path from 'node:path';
 
@@ -239,8 +239,18 @@ async function writeLastSummary(dataDir: string, summary: OrbitActivitySummary):
         }
       : store.lastRunsByTemplate,
   };
-  await writeFile(tmp, `${JSON.stringify(nextStore, null, 2)}\n`, 'utf8');
-  await rename(tmp, target);
+  const serialized = `${JSON.stringify(nextStore, null, 2)}\n`;
+  await writeFile(tmp, serialized, 'utf8');
+  try {
+    await rename(tmp, target);
+  } catch (error) {
+    // Windows can transiently reject replacement when a local reader still
+    // holds the destination. Preserve the newly completed summary instead of
+    // discarding it; the normal path remains atomic on every other platform.
+    if (process.platform !== 'win32' || (error as NodeJS.ErrnoException).code !== 'EPERM') throw error;
+    await writeFile(target, serialized, 'utf8');
+    await unlink(tmp).catch(() => {});
+  }
 }
 
 function nextDailyRunAt(time: string, now = new Date()): Date {

@@ -195,6 +195,7 @@ function seededDb() {
   const db = openDatabase(tempDir);
   insertProject(db, {
     id: 'project-1',
+    userId: 'user-1',
     name: 'Project',
     createdAt: 1,
     updatedAt: 1,

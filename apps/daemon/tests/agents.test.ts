@@ -75,6 +75,10 @@ const originalPathExt = process.env.PATHEXT;
 const originalVpHome = process.env.VP_HOME;
 const originalFetch = globalThis.fetch;
 const originalPlatformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform');
+const testExecutableSuffix = process.platform === 'win32' ? '.cmd' : '';
+const testExecutableBody = process.platform === 'win32'
+  ? '@if "%1"=="--version" (echo codex 1.0.0 & exit /b 0)\r\n@exit /b 0\r\n'
+  : '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "codex 1.0.0"; exit 0; fi\nexit 0\n';
 
 afterEach(() => {
   if (originalDisablePlugins == null) {
@@ -229,10 +233,10 @@ test('codex model picker includes current OpenAI choices in priority order', asy
 
   const dir = mkdtempSync(join(tmpdir(), 'od-agents-codex-models-'));
   try {
-    const codexBin = join(dir, 'codex');
+    const codexBin = join(dir, `codex${testExecutableSuffix}`);
     writeFileSync(
       codexBin,
-      '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "codex 1.0.0"; exit 0; fi\nexit 0\n',
+      testExecutableBody,
     );
     chmodSync(codexBin, 0o755);
     process.env.OD_AGENT_HOME = dir;
@@ -316,7 +320,7 @@ test('codex args pass valid extraAllowedDirs with repeatable --add-dir flags', (
 test('live artifact MCP discovery is limited to mature ACP agents', () => {
   assert.deepEqual(buildLiveArtifactsMcpServersForAgent(hermes), [
     {
-      name: 'open-design-live-artifacts',
+      name: 'taolong-live-artifacts',
       command: 'od',
       args: ['mcp', 'live-artifacts'],
       env: [],
@@ -324,7 +328,7 @@ test('live artifact MCP discovery is limited to mature ACP agents', () => {
   ]);
   assert.deepEqual(buildLiveArtifactsMcpServersForAgent(kimi), [
     {
-      name: 'open-design-live-artifacts',
+      name: 'taolong-live-artifacts',
       command: 'od',
       args: ['mcp', 'live-artifacts'],
       env: [],
@@ -349,7 +353,7 @@ test('live artifact MCP discovery can use daemon-resolved CLI command', () => {
     } as unknown as Parameters<typeof buildLiveArtifactsMcpServersForAgent>[1]),
     [
       {
-        name: 'open-design-live-artifacts',
+        name: 'taolong-live-artifacts',
         command: process.execPath,
         args: ['/workspace/apps/daemon/dist/cli.js', 'mcp', 'live-artifacts'],
         env: [],
@@ -376,7 +380,7 @@ test('MCP-capable agents can discover equivalent live artifact and connector too
   }
 
   const initialized = await handleLiveArtifactsMcpRequest({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }) as { result: { serverInfo: { name: string }; capabilities: unknown } };
-  assert.equal(initialized.result.serverInfo.name, 'open-design-live-artifacts');
+  assert.equal(initialized.result.serverInfo.name, 'taolong-live-artifacts');
   assert.deepEqual(initialized.result.capabilities, { tools: {} });
 
   const listed = await handleLiveArtifactsMcpRequest({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }) as { result: { tools: Array<{ name: string }> } };
@@ -1936,8 +1940,8 @@ test('spawnEnvForAgent applies configured Codex env without mutating the base en
 test('resolveAgentExecutable prefers a configured CODEX_BIN override over PATH resolution', () => {
   const dir = mkdtempSync(join(tmpdir(), 'od-codex-bin-'));
   try {
-    const configured = join(dir, 'codex-custom');
-    writeFileSync(configured, '#!/bin/sh\nexit 0\n');
+    const configured = join(dir, `codex-custom${testExecutableSuffix}`);
+    writeFileSync(configured, testExecutableBody);
     chmodSync(configured, 0o755);
     process.env.PATH = '';
     process.env.OD_AGENT_HOME = dir;
@@ -1970,8 +1974,8 @@ test('resolveAgentExecutable supports configured binary overrides for non-Codex 
     process.env.OD_AGENT_HOME = dir;
 
     for (const [id, binName, envKey] of cases) {
-      const configured = join(dir, `${binName}-custom`);
-      writeFileSync(configured, '#!/bin/sh\nexit 0\n');
+      const configured = join(dir, `${binName}-custom${testExecutableSuffix}`);
+      writeFileSync(configured, testExecutableBody);
       chmodSync(configured, 0o755);
 
       const resolved = resolveAgentExecutable(

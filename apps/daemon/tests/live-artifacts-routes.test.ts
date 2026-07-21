@@ -1,4 +1,5 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -6,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { startServer } from '../src/server.js';
+import { hashToken } from '../src/auth.js';
+import { createSession, createUser, getDb } from '../src/db.js';
 import { connectorService, ConnectorServiceError } from '../src/connectors/service.js';
 import { CHAT_TOOL_ENDPOINTS, CHAT_TOOL_OPERATIONS, toolTokenRegistry } from '../src/tool-tokens.js';
 
@@ -33,11 +36,17 @@ const serverRuntimeDataRoot = process.env.OD_DATA_DIR
 let server: http.Server | undefined;
 let baseUrl: string;
 const projectIds: string[] = [];
+let authToken = '';
 
 beforeEach(async () => {
   const started = (await startServer({ port: 0, returnServer: true })) as StartedServer;
   server = started.server;
   baseUrl = started.url;
+  const userId = `live-artifacts-routes-${randomUUID()}`;
+  authToken = `live-artifacts-routes-token-${randomUUID()}`;
+  const db = getDb();
+  createUser(db, { id: userId, email: `${userId}@example.test`, passwordHash: 'hash' });
+  createSession(db, { id: `live-artifacts-routes-session-${randomUUID()}`, userId, tokenHash: hashToken(authToken), expiresAt: Date.now() + 60_000 });
 });
 
 afterEach(async () => {
@@ -81,19 +90,27 @@ function validCreateInput(title = 'Tool Route Live Artifact') {
 }
 
 async function jsonFetch<TBody extends JsonObject = JsonObject>(url: string | URL, init?: RequestInit): Promise<JsonFetchResult<TBody>> {
-  const response = await fetch(url, init);
+  const headers = new Headers(init?.headers);
+  if (!String(url).includes('/api/tools/') && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${authToken}`);
+  }
+  const response = await fetch(url, { ...init, headers });
   return { status: response.status, body: (await response.json()) as TBody };
 }
 
 async function textFetch(url: string | URL, init?: RequestInit): Promise<TextFetchResult> {
-  const response = await fetch(url, init);
+  const headers = new Headers(init?.headers);
+  if (!String(url).includes('/api/tools/') && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${authToken}`);
+  }
+  const response = await fetch(url, { ...init, headers });
   return { status: response.status, headers: response.headers, body: await response.text() };
 }
 
 async function createProject(projectId: string): Promise<JsonFetchResult> {
   const response = await fetch(`${baseUrl}/api/projects`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
     body: JSON.stringify({ id: projectId, name: projectId }),
   });
   return { status: response.status, body: (await response.json()) as JsonObject };
@@ -111,7 +128,7 @@ async function rawHttpJsonFetch<TBody extends JsonObject = JsonObject>(
         port: parsed.port,
         path: `${parsed.pathname}${parsed.search}`,
         method,
-        headers,
+        headers: { ...headers, Authorization: headers.authorization ?? `Bearer ${authToken}` },
       },
       (res) => {
         let body = '';
@@ -152,7 +169,7 @@ async function writeProjectJson(projectId: string, name: string, value: JsonObje
 
 async function openProjectEvents(projectId: string): Promise<ProjectEventStream> {
   const response = await fetch(`${baseUrl}/api/projects/${encodeURIComponent(projectId)}/events`, {
-    headers: { Accept: 'text/event-stream' },
+    headers: { Accept: 'text/event-stream', Authorization: `Bearer ${authToken}` },
   });
   if (!response.ok || !response.body) {
     throw new Error(`failed to open project events stream: ${response.status}`);

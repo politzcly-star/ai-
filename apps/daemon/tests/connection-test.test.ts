@@ -15,6 +15,8 @@ import {
 } from '../src/connectionTest.js';
 import { listProviderModels } from '../src/providerModels.js';
 import { startServer } from '../src/server.js';
+import { hashToken } from '../src/auth.js';
+import { createSession, createUser, getDb } from '../src/db.js';
 
 type FetchInput = Parameters<typeof fetch>[0];
 type FetchInit = Parameters<typeof fetch>[1];
@@ -24,9 +26,20 @@ interface StartedServer {
   server: http.Server;
 }
 
-const realFetch = globalThis.fetch;
+const nativeFetch = globalThis.fetch;
 let baseUrl: string;
 let server: http.Server;
+const userId = 'connection-test-user';
+const authToken = 'connection-test-token';
+
+function authenticatedDaemonFetch(input: FetchInput, init?: FetchInit): Promise<Response> {
+  if (!String(input).startsWith(baseUrl)) return nativeFetch(input, init);
+  const headers = new Headers(init?.headers);
+  headers.set('Authorization', `Bearer ${authToken}`);
+  return nativeFetch(input, { ...init, headers });
+}
+
+const realFetch: typeof fetch = (input, init) => authenticatedDaemonFetch(input, init);
 
 function jsonResponse(body: unknown, init?: ResponseInit): Response {
   return new Response(JSON.stringify(body), {
@@ -45,7 +58,7 @@ function textResponse(body: string, init?: ResponseInit): Response {
 function passThroughOrUpstream(handler: (url: string, init?: FetchInit) => Response | Promise<Response>) {
   return vi.fn((input: FetchInput, init?: FetchInit) => {
     const url = String(input);
-    if (url.startsWith(baseUrl)) return realFetch(input, init);
+    if (url.startsWith(baseUrl)) return authenticatedDaemonFetch(input, init);
     return Promise.resolve(handler(url, init));
   });
 }
@@ -116,6 +129,14 @@ beforeAll(async () => {
   const started = (await startServer({ port: 0, returnServer: true })) as StartedServer;
   baseUrl = started.url;
   server = started.server;
+  const db = getDb();
+  createUser(db, { id: userId, email: `${userId}@example.test`, passwordHash: 'hash' });
+  createSession(db, {
+    id: 'connection-test-session',
+    userId,
+    tokenHash: hashToken(authToken),
+    expiresAt: Date.now() + 60_000,
+  });
 });
 
 afterEach(() => {
@@ -1202,11 +1223,17 @@ console.log(JSON.stringify({ type: 'item.completed', item: { type: 'agent_messag
     const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'od-conn-test-codex-bin-'));
     const oldPath = process.env.PATH;
     try {
-      const bin = path.join(dir, 'codex-next');
-      await fsp.writeFile(
-        bin,
-        `#!/usr/bin/env node\nconsole.log(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: 'ok' } }));\n`,
-      );
+      const bin = path.join(dir, process.platform === 'win32' ? 'codex-next.cmd' : 'codex-next');
+      if (process.platform === 'win32') {
+        const runner = path.join(dir, 'codex-next-runner.cjs');
+        await fsp.writeFile(runner, "console.log(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: 'ok' } }));\n");
+        await fsp.writeFile(bin, `@echo off\r\nnode "${runner}" %*\r\n`);
+      } else {
+        await fsp.writeFile(
+          bin,
+          `#!/usr/bin/env node\nconsole.log(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: 'ok' } }));\n`,
+        );
+      }
       await fsp.chmod(bin, 0o755);
       process.env.PATH = oldPath ?? '';
 

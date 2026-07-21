@@ -250,8 +250,12 @@ export function isManagedProjectCwd(
 ): boolean {
   if (!cwd || typeof cwd !== 'string') return false;
   if (typeof projectsDir !== 'string' || projectsDir.length === 0) return false;
-  if (cwd === projectsDir) return false; // PROJECTS_DIR root, not a project
-  return cwd.startsWith(projectsDir + path.sep);
+  const relative = path.relative(path.resolve(projectsDir), path.resolve(cwd));
+  // `relative` is empty for PROJECTS_DIR itself, starts with `..` for a
+  // sibling/parent escape, and is absolute when the paths are on different
+  // volumes. This preserves the containment boundary across Windows and POSIX
+  // separators without relying on a platform-specific string prefix.
+  return relative.length > 0 && !relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative);
 }
 
 /**

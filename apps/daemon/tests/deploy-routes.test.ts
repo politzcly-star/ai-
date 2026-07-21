@@ -2,7 +2,7 @@ import type http from 'node:http';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   CLOUDFLARE_PAGES_PROVIDER_ID,
@@ -13,10 +13,13 @@ import {
 } from '../src/deploy.js';
 import { ensureProject } from '../src/projects.js';
 import { startServer } from '../src/server.js';
+import { hashToken } from '../src/auth.js';
+import { createSession, createUser, getDb } from '../src/db.js';
 
 describe('deploy provider routes', () => {
   let server: http.Server;
   let baseUrl: string;
+  const authToken = 'deploy-routes-auth-token';
 
   beforeAll(async () => {
     const started = await startServer({ port: 0, returnServer: true }) as {
@@ -25,6 +28,25 @@ describe('deploy provider routes', () => {
     };
     baseUrl = started.url;
     server = started.server;
+    createUser(getDb(), { id: 'deploy-routes-user', email: 'deploy-routes@example.test', passwordHash: 'h' });
+    createSession(getDb(), {
+      id: 'deploy-routes-session',
+      userId: 'deploy-routes-user',
+      tokenHash: hashToken(authToken),
+      expiresAt: Date.now() + 60_000,
+    });
+  });
+
+  beforeEach(() => {
+    const rawFetch = globalThis.fetch;
+    vi.stubGlobal('fetch', ((input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+      if (!url.startsWith(baseUrl)) return rawFetch(input, init);
+      const headers = new Headers(input instanceof Request ? input.headers : undefined);
+      new Headers(init?.headers).forEach((value, key) => headers.set(key, value));
+      headers.set('Authorization', `Bearer ${authToken}`);
+      return rawFetch(input, { ...init, headers });
+    }) as typeof fetch);
   });
 
   afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
@@ -164,11 +186,18 @@ describe('deploy provider routes', () => {
     const dataDir = process.env.OD_DATA_DIR;
     if (!dataDir) throw new Error('OD_DATA_DIR is required for daemon route tests');
     const projectId = `deploy-route-${Date.now()}`;
-    const dir = await ensureProject(path.join(dataDir, 'projects'), projectId);
-    await writeFile(
-      path.join(dir, 'index.html'),
-      '<!doctype html><meta name="viewport" content="width=device-width"><h1>Hello</h1>',
-    );
+    const createProject = await fetch(`${baseUrl}/api/projects`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: projectId, name: 'Deploy preflight fixture' }),
+    });
+    expect(createProject.status).toBe(200);
+    const createFile = await fetch(`${baseUrl}/api/projects/${projectId}/files`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'index.html', content: '<!doctype html><meta name="viewport" content="width=device-width"><h1>Hello</h1>' }),
+    });
+    expect(createFile.status).toBe(200);
 
     const resp = await fetch(`${baseUrl}/api/projects/${projectId}/deploy/preflight`, {
       method: 'POST',

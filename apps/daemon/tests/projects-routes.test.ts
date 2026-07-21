@@ -19,11 +19,15 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { startServer } from '../src/server.js';
+import { hashToken } from '../src/auth.js';
+import { createSession, createUser, getDb } from '../src/db.js';
 
 describe('GET /api/projects/:id resolvedDir', () => {
   let server: http.Server;
   let baseUrl: string;
   const tempDirs: string[] = [];
+  const userId = 'projects-routes-user';
+  const authToken = 'projects-routes-token';
 
   beforeAll(async () => {
     const started = (await startServer({ port: 0, returnServer: true })) as {
@@ -32,6 +36,14 @@ describe('GET /api/projects/:id resolvedDir', () => {
     };
     baseUrl = started.url;
     server = started.server;
+    const db = getDb();
+    createUser(db, { id: userId, email: `${userId}@example.test`, passwordHash: 'hash' });
+    createSession(db, {
+      id: 'projects-routes-session',
+      userId,
+      tokenHash: hashToken(authToken),
+      expiresAt: Date.now() + 60_000,
+    });
   });
 
   afterEach(() => {
@@ -50,11 +62,16 @@ describe('GET /api/projects/:id resolvedDir', () => {
     return d;
   }
 
+  const authenticatedFetch = (input: string, init: RequestInit = {}) => fetch(input, {
+    ...init,
+    headers: { ...init.headers, Authorization: `Bearer ${authToken}` },
+  });
+
   it('returns resolvedDir === metadata.baseDir for an imported-folder project', async () => {
     const folder = makeFolder();
     await writeFile(path.join(folder, 'index.html'), '<!doctype html>');
 
-    const importResp = await fetch(`${baseUrl}/api/import/folder`, {
+    const importResp = await authenticatedFetch(`${baseUrl}/api/import/folder`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ baseDir: folder }),
@@ -67,7 +84,7 @@ describe('GET /api/projects/:id resolvedDir', () => {
     const baseDir = importBody.project.metadata?.baseDir;
     expect(baseDir).toBeTruthy();
 
-    const detailResp = await fetch(`${baseUrl}/api/projects/${projectId}`);
+    const detailResp = await authenticatedFetch(`${baseUrl}/api/projects/${projectId}`);
     expect(detailResp.status).toBe(200);
     const detail = (await detailResp.json()) as {
       project: { id: string };
@@ -79,7 +96,7 @@ describe('GET /api/projects/:id resolvedDir', () => {
 
   it('returns resolvedDir under <projects root>/<id> for a native project', async () => {
     const projectId = `proj-routes-${Date.now()}`;
-    const createResp = await fetch(`${baseUrl}/api/projects`, {
+    const createResp = await authenticatedFetch(`${baseUrl}/api/projects`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -91,7 +108,7 @@ describe('GET /api/projects/:id resolvedDir', () => {
     });
     expect(createResp.status).toBe(200);
 
-    const detailResp = await fetch(`${baseUrl}/api/projects/${projectId}`);
+    const detailResp = await authenticatedFetch(`${baseUrl}/api/projects/${projectId}`);
     expect(detailResp.status).toBe(200);
     const detail = (await detailResp.json()) as {
       project: { id: string; metadata?: { baseDir?: string } };
@@ -107,7 +124,7 @@ describe('GET /api/projects/:id resolvedDir', () => {
   });
 
   it('returns 404 with PROJECT_NOT_FOUND for unknown ids', async () => {
-    const resp = await fetch(`${baseUrl}/api/projects/does-not-exist-${Date.now()}`);
+    const resp = await authenticatedFetch(`${baseUrl}/api/projects/does-not-exist-${Date.now()}`);
     expect(resp.status).toBe(404);
     const body = (await resp.json()) as { error?: { code?: string } };
     expect(body.error?.code).toBe('PROJECT_NOT_FOUND');
@@ -122,7 +139,7 @@ describe('GET /api/projects/:id resolvedDir', () => {
   // re-open the openPath bypass.
   it('rejects fromTrustedPicker on POST /api/projects', async () => {
     const projectId = `proj-trusted-${Date.now()}`;
-    const resp = await fetch(`${baseUrl}/api/projects`, {
+    const resp = await authenticatedFetch(`${baseUrl}/api/projects`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -145,7 +162,7 @@ describe('GET /api/projects/:id resolvedDir', () => {
     // PATCHing privileged metadata fields is the same threat surface
     // as setting them on creation.
     const projectId = `proj-trusted-patch-${Date.now()}`;
-    const createResp = await fetch(`${baseUrl}/api/projects`, {
+    const createResp = await authenticatedFetch(`${baseUrl}/api/projects`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -157,7 +174,7 @@ describe('GET /api/projects/:id resolvedDir', () => {
     });
     expect(createResp.status).toBe(200);
 
-    const patchResp = await fetch(`${baseUrl}/api/projects/${projectId}`, {
+    const patchResp = await authenticatedFetch(`${baseUrl}/api/projects/${projectId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ metadata: { kind: 'prototype', fromTrustedPicker: true } }),

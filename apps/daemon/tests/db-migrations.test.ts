@@ -25,24 +25,23 @@ describe('v8 schema + seed', () => {
     closeDatabase();
   });
 
-  it('seeds 4 enabled packages', () => {
+  it('seeds enabled packages', () => {
     const pkgs = listEnabledPointPackages(openDatabase('/tmp/x', { dataDir }));
     expect(pkgs.map((p) => p.id)).toEqual([
-      'pkg_100yuan',
-      'pkg_200yuan',
-      'pkg_500yuan',
-      'pkg_1000yuan',
+      'pkg_100points',
+      'pkg_500points',
+      'pkg_1000points',
     ]);
   });
 
-  it('writes app_config points_per_cny=100', () => {
-    expect(getAppConfig(openDatabase('/tmp/x', { dataDir }), 'points_per_cny')).toBe('100');
+  it('writes app_config points_per_cny=10', () => {
+    expect(getAppConfig(openDatabase('/tmp/x', { dataDir }), 'points_per_cny')).toBe('10');
   });
 
   it('looks up a single package', () => {
-    const p = getPointPackage(openDatabase('/tmp/x', { dataDir }), 'pkg_100yuan');
+    const p = getPointPackage(openDatabase('/tmp/x', { dataDir }), 'pkg_1000points');
     expect(p?.points).toBe(10000);
-    expect(p?.price_cny).toBe(10000);
+    expect(p?.price_cny).toBe(100000);
     expect(p?.bonus_points).toBe(0);
   });
 });
@@ -53,9 +52,9 @@ function seedLegacyOrder(db: ReturnType<typeof openDatabase>, orderId: string, u
      VALUES (?, ?, ?, 0, ?, ?)`,
   ).run(userId, `${userId}@x.test`, 'h', Date.now(), Date.now());
   db.prepare(
-    `INSERT INTO recharge_orders (id, user_id, amount, payment_method, status, created_at)
-     VALUES (?, ?, ?, 'alipay', 'pending', ?)`,
-  ).run(orderId, userId, amount, Date.now());
+    `INSERT INTO recharge_orders (id, user_id, amount, payment_method, status, created_at, updated_at)
+     VALUES (?, ?, ?, 'alipay', 'pending', ?, ?)`,
+  ).run(orderId, userId, amount, Date.now(), Date.now());
 }
 
 describe('v8 add recharge_orders columns', () => {

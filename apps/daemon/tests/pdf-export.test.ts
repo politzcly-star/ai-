@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { buildDesktopPdfExportInput } from '../src/pdf-export.js';
 import { startServer } from '../src/server.js';
+import { hashToken } from '../src/auth.js';
+import { addPoints, createSession, createUser, getDb } from '../src/db.js';
 
 describe('buildDesktopPdfExportInput', () => {
   let projectsRoot = '';
@@ -69,20 +71,31 @@ describe('POST /api/projects/:id/export/pdf', () => {
         return { ok: true, path: '/tmp/seed.pdf' };
       },
     }) as { server: { close(cb: () => void): void }; url: string };
+    const authToken = `pdf-export-${Date.now()}`;
+    createUser(getDb(), { id: `pdf-export-user-${Date.now()}`, email: `${authToken}@example.test`, passwordHash: 'h' });
+    const user = getDb().prepare(`SELECT id FROM users WHERE email = ?`).get(`${authToken}@example.test`) as { id: string };
+    createSession(getDb(), { id: `pdf-export-session-${Date.now()}`, userId: user.id, tokenHash: hashToken(authToken), expiresAt: Date.now() + 60_000 });
+    addPoints(getDb(), user.id, 100, 'PDF export fixture');
 
     try {
+      const projectResponse = await fetch(`${started.url}/api/projects`, {
+        body: JSON.stringify({ id: projectId, name: 'PDF export fixture' }),
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${authToken}` },
+        method: 'POST',
+      });
+      expect(projectResponse.status).toBe(200);
       await fetch(`${started.url}/api/projects/${encodeURIComponent(projectId)}/files`, {
         body: JSON.stringify({
           content: '<!doctype html><section class="slide">One</section>',
           name: 'deck/index.html',
         }),
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${authToken}` },
         method: 'POST',
       });
 
       const response = await fetch(`${started.url}/api/projects/${encodeURIComponent(projectId)}/export/pdf`, {
         body: JSON.stringify({ deck: true, fileName: 'deck/index.html', title: 'Seed Deck' }),
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', Authorization: `Bearer ${authToken}` },
         method: 'POST',
       });
 

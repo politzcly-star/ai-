@@ -23,11 +23,14 @@ import { URL } from 'node:url';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { startServer } from '../src/server.js';
+import { hashToken } from '../src/auth.js';
+import { addPoints, createSession, createUser, getDb } from '../src/db.js';
 
 describe('POST /api/projects/:id/finalize/anthropic — request-lifecycle abort', () => {
   let server: http.Server;
   let baseUrl: string;
   const PROJECT_ID = 'finalize-abort-fixture';
+  const AUTH_TOKEN = 'finalize-abort-auth-token';
 
   beforeAll(async () => {
     const started = (await startServer({ port: 0, returnServer: true })) as {
@@ -36,6 +39,14 @@ describe('POST /api/projects/:id/finalize/anthropic — request-lifecycle abort'
     };
     baseUrl = started.url;
     server = started.server;
+    createUser(getDb(), { id: 'finalize-abort-user', email: 'finalize-abort@example.test', passwordHash: 'h' });
+    createSession(getDb(), {
+      id: 'finalize-abort-session',
+      userId: 'finalize-abort-user',
+      tokenHash: hashToken(AUTH_TOKEN),
+      expiresAt: Date.now() + 60_000,
+    });
+    addPoints(getDb(), 'finalize-abort-user', 100, 'finalize abort fixture');
 
     // Minimal fixture: a project record (so the route's
     // PROJECT_NOT_FOUND check passes) plus an HTML artifact so
@@ -46,7 +57,7 @@ describe('POST /api/projects/:id/finalize/anthropic — request-lifecycle abort'
     if (!dataDir) throw new Error('OD_DATA_DIR is required for daemon route tests');
     await fetch(`${baseUrl}/api/projects`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${AUTH_TOKEN}` },
       body: JSON.stringify({ id: PROJECT_ID, name: 'Abort fixture' }),
     });
     const projectDir = path.join(dataDir, 'projects', PROJECT_ID);
@@ -68,7 +79,7 @@ describe('POST /api/projects/:id/finalize/anthropic — request-lifecycle abort'
     // (phase 3 in finalize-design.ts) doesn't bail.
     const convResp = await fetch(`${baseUrl}/api/projects/${PROJECT_ID}/conversations`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${AUTH_TOKEN}` },
       body: JSON.stringify({ title: 'Initial' }),
     });
     const convBody = (await convResp.json()) as { conversation: { id: string } };
@@ -76,7 +87,7 @@ describe('POST /api/projects/:id/finalize/anthropic — request-lifecycle abort'
       `${baseUrl}/api/projects/${PROJECT_ID}/conversations/${convBody.conversation.id}/messages/seed-msg`,
       {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${AUTH_TOKEN}` },
         body: JSON.stringify({
           role: 'user',
           createdAt: 1,
@@ -155,6 +166,7 @@ describe('POST /api/projects/:id/finalize/anthropic — request-lifecycle abort'
         headers: {
           'Content-Type': 'application/json',
           'Content-Length': Buffer.byteLength(body),
+          Authorization: `Bearer ${AUTH_TOKEN}`,
         },
       },
       // We never actually receive a response — by design, the server

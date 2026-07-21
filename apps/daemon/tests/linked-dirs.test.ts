@@ -115,7 +115,7 @@ test('resolves symlinks to real paths', () => {
   const link = join(tmp, 'link');
   mkdirSync(inner);
   try {
-    symlinkSync(inner, link);
+    symlinkSync(inner, link, process.platform === 'win32' ? 'junction' : 'dir');
     const result = validateLinkedDirs([link]);
     assert.ok(!result.error);
     assert.deepEqual(result.dirs, [real(inner)]);

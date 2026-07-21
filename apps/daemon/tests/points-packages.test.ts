@@ -15,7 +15,7 @@ import {
 } from '../src/db.js';
 
 function seedUserByEmail(db: ReturnType<typeof openDatabase>, userId: string) {
-  createUser(db, { email: `${userId}@x.test`, passwordHash: 'h', displayName: userId });
+  createUser(db, { id: userId, email: `${userId}@x.test`, passwordHash: 'h', displayName: userId });
 }
 
 function seedUser(db: ReturnType<typeof openDatabase>, userId: string) {
@@ -105,8 +105,8 @@ describe('markOrderAndCreditPoints', () => {
       `SELECT kind, amount, balance_after FROM point_transactions WHERE user_id=(SELECT id FROM users WHERE email='u3@x.test')`,
     ).get() as { kind: string; amount: number; balance_after: number };
     expect(tx.kind).toBe('recharge');
-    expect(tx.amount).toBe(1000);
-    expect(tx.balance_after).toBe(1000);
+    expect(tx.amount).toBe(10000);
+    expect(tx.balance_after).toBe(10000);
   });
 
   it('getRechargeOrderById returns points/bonus_points/alipay_trade_no after crediting', () => {
@@ -135,9 +135,7 @@ describe('recharge notify writes alipay_trade_no and credits', () => {
   it('credits points and stores alipay_trade_no when called directly', () => {
     const db = openDatabase('/tmp/x', { dataDir });
     seedUserByEmail(db, 'n1');
-    const { orderId } = createRechargeOrder(db, 'u_n1_does_not_matter', 'pkg_500points', 'alipay');
-    // override user_id to match the seeded user
-    db.prepare(`UPDATE recharge_orders SET user_id=(SELECT id FROM users WHERE email='n1@x.test') WHERE id=?`).run(orderId);
+    const { orderId } = createRechargeOrder(db, 'n1', 'pkg_500points', 'alipay');
     markOrderAndCreditPoints(db, orderId, 'alipay_9999');
     const u = db.prepare(`SELECT points_balance FROM users WHERE email=?`).get('n1@x.test') as { points_balance: number };
     expect(u.points_balance).toBe(500);

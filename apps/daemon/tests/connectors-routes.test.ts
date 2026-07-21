@@ -1,9 +1,12 @@
 import { request as httpRequest, type Server } from 'node:http';
+import { randomUUID } from 'node:crypto';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { COMPOSIO_LOGO_CACHE_MAX_ENTRIES } from '../src/connectors/routes.js';
 import { startServer } from '../src/server.js';
+import { hashToken } from '../src/auth.js';
+import { createSession, createUser, getDb } from '../src/db.js';
 import { ComposioConnectorProvider, composioConnectorProvider, getStaticComposioCatalogDefinitions } from '../src/connectors/composio.js';
 import type { ConnectorCatalogDefinition, ConnectorDetail } from '../src/connectors/catalog.js';
 import { readComposioConfig, writeComposioConfig, type ComposioConfig } from '../src/connectors/composio-config.js';
@@ -47,6 +50,7 @@ const originalFetch = globalThis.fetch;
 let lastComposioLinkRequest: ComposioRequestBody | undefined;
 let lastComposioAuthConfigRequest: ComposioRequestBody | undefined;
 let composioDiscoveryRequestCounts: DiscoveryRequestCounts;
+let authToken = '';
 
 function composioJson(body: JsonObject, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -196,6 +200,17 @@ beforeEach(async () => {
   const started = await startServer({ port: 0, returnServer: true }) as StartedServer;
   server = started.server;
   baseUrl = started.url;
+  const userId = `connectors-routes-${randomUUID()}`;
+  authToken = `connectors-routes-token-${randomUUID()}`;
+  const db = getDb();
+  createUser(db, { id: userId, email: `${userId}@example.test`, passwordHash: 'hash' });
+  createSession(db, {
+    id: `connectors-routes-session-${randomUUID()}`,
+    userId,
+    tokenHash: hashToken(authToken),
+    expiresAt: Date.now() + 60_000,
+  });
+  writeComposioConfig({ apiKey: 'cmp_test' });
   await jsonFetch(`${baseUrl}/api/connectors/composio/config`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
@@ -218,7 +233,9 @@ afterEach(async () => {
 });
 
 async function jsonFetch<TBody = JsonObject>(url: string, init?: RequestInit): Promise<JsonFetchResponse<TBody>> {
-  const response = await fetch(url, init);
+  const headers = new Headers(init?.headers);
+  if (!headers.has('Authorization')) headers.set('Authorization', `Bearer ${authToken}`);
+  const response = await fetch(url, { ...init, headers });
   return { status: response.status, body: await response.json() as TBody };
 }
 
@@ -234,6 +251,7 @@ async function requestWithHostHeader(method: string, url: string, host: string, 
         method,
         headers: {
           host,
+          authorization: `Bearer ${authToken}`,
           ...(body === undefined ? {} : { 'content-type': 'application/json' }),
         },
       },
@@ -776,7 +794,7 @@ describe('connector routes', () => {
     expect(html).toContain('<main aria-labelledby="callback-title">');
     expect(html).toContain('GitHub connected');
     expect(html).toContain('Open Design');
-    expect(html).toContain('open-design:connector-connected');
+    expect(html).toContain('taolong:connector-connected');
     expect(html).toContain('function requestClose()');
     expect(html).toContain('Your browser blocked automatic closing. You can close this tab and return to Open Design.');
     expect(html).not.toContain('<p>Connector connected. You can close this window.</p>');

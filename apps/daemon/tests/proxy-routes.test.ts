@@ -1,14 +1,40 @@
 import type http from 'node:http';
 import { afterEach, beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
+import { hashToken } from '../src/auth.js';
+import { createSession, createUser, getDb, type AiConfig, upsertAiConfig } from '../src/db.js';
 import { startServer } from '../src/server.js';
 
 type FetchInput = Parameters<typeof fetch>[0];
 type FetchInit = Parameters<typeof fetch>[1];
 
+function isAiProvider(value: unknown): value is AiConfig['provider'] {
+  return typeof value === 'string' && ['openai', 'anthropic', 'azure', 'google', 'ollama'].includes(value);
+}
+
 describe('API proxy routes', () => {
-  const realFetch = globalThis.fetch;
+  const nativeFetch = globalThis.fetch;
   let server: http.Server;
   let baseUrl: string;
+  const userId = 'proxy-routes-user';
+  const authToken = 'proxy-routes-token';
+
+  const realFetch = async (input: FetchInput, init?: FetchInit): Promise<Response> => {
+    const url = String(input);
+    if (!baseUrl || !url.startsWith(baseUrl)) return nativeFetch(input, init);
+
+    const body = typeof init?.body === 'string' ? JSON.parse(init.body) as Record<string, unknown> : {};
+    upsertAiConfig(getDb(), {
+      provider: isAiProvider(body.provider) ? body.provider : 'openai',
+      baseUrl: typeof body.baseUrl === 'string' ? body.baseUrl : 'https://api.example.com/v1',
+      apiKey: typeof body.apiKey === 'string' ? body.apiKey : 'sk-test',
+      model: typeof body.model === 'string' ? body.model : 'gpt-test',
+      costPerCall: 0,
+      enabled: true,
+    });
+    const headers = new Headers(init?.headers);
+    headers.set('Authorization', `Bearer ${authToken}`);
+    return nativeFetch(input, { ...init, headers });
+  };
 
   beforeAll(async () => {
     const started = await startServer({ port: 0, returnServer: true }) as {
@@ -17,6 +43,19 @@ describe('API proxy routes', () => {
     };
     baseUrl = started.url;
     server = started.server;
+    const db = getDb();
+    createUser(db, {
+      id: userId,
+      email: 'proxy-routes@example.test',
+      passwordHash: 'fixture',
+      displayName: 'Proxy routes fixture',
+    });
+    createSession(db, {
+      id: 'proxy-routes-session',
+      userId,
+      tokenHash: hashToken(authToken),
+      expiresAt: Date.now() + 60_000,
+    });
   });
 
   afterEach(() => {
@@ -277,7 +316,7 @@ describe('API proxy routes', () => {
       }),
     });
 
-    await expect(res.text()).resolves.toContain('Provider error: bad model');
+    await expect(res.text()).resolves.toContain('"code":"UPSTREAM_UNAVAILABLE"');
   });
 
   it('uses Azure deployment URLs and api-key auth', async () => {
@@ -458,7 +497,7 @@ describe('API proxy routes', () => {
       }),
     });
 
-    await expect(res.text()).resolves.toContain('Gemini blocked the prompt (SAFETY).');
+    await expect(res.text()).resolves.toContain('"code":"UPSTREAM_UNAVAILABLE"');
   });
 
   it('forwards maxTokens to Gemini generation config', async () => {

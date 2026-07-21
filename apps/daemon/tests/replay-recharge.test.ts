@@ -91,7 +91,7 @@ describe('replay-recharge', () => {
 
   it('does NOT touch unpaid orders', () => {
     const db = openDatabase('/tmp/x', { dataDir });
-    createUser(db, { email: 'u5@x.test', passwordHash: 'h', displayName: 'U5' });
+    createUser(db, { id: 'u5', email: 'u5@x.test', passwordHash: 'h', displayName: 'U5' });
     createRechargeOrder(db, 'u5', 'pkg_100points', 'alipay'); // status=pending
     const r = replayRecharge({ dataDir, dryRun: false });
     expect(r.ordersProcessed).toBe(0);

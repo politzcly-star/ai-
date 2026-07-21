@@ -1492,10 +1492,10 @@ export function SettingsDialog({
               className={`settings-nav-item${activeSection === 'library' ? ' active' : ''}`}
               onClick={() => setActiveSection('library')}
             >
-              <Icon name="library" size={18} />
+              <Icon name="grid" size={18} />
               <span>
-                <strong>{t('library.title')}</strong>
-                <small>{t('library.subtitle')}</small>
+                <strong>{t('settings.library')}</strong>
+                <small>{t('settings.libraryHint')}</small>
               </span>
             </button>
             <button

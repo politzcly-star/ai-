@@ -14,6 +14,8 @@ import {
   startServer,
   verifyDesktopImportToken,
 } from '../src/server.js';
+import { hashToken } from '../src/auth.js';
+import { createSession, createUser, getDb } from '../src/db.js';
 
 /**
  * PR #974 — desktop-import-token gate. The HTTP /api/import/folder
@@ -27,6 +29,8 @@ describe('desktop-import-token gate', () => {
   let server: http.Server;
   let baseUrl: string;
   const tempDirs: string[] = [];
+  const userId = 'desktop-import-token-gate-user';
+  const authToken = 'desktop-import-token-gate-token';
 
   beforeAll(async () => {
     const started = (await startServer({ port: 0, returnServer: true })) as {
@@ -35,6 +39,9 @@ describe('desktop-import-token gate', () => {
     };
     baseUrl = started.url;
     server = started.server;
+    const db = getDb();
+    createUser(db, { id: userId, email: `${userId}@example.test`, passwordHash: 'hash' });
+    createSession(db, { id: 'desktop-import-token-gate-session', userId, tokenHash: hashToken(authToken), expiresAt: Date.now() + 60_000 });
   });
 
   beforeEach(() => {
@@ -69,7 +76,7 @@ describe('desktop-import-token gate', () => {
   async function importFolder(body: unknown, headers: Record<string, string> = {}) {
     return fetch(`${baseUrl}/api/import/folder`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...headers },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}`, ...headers },
       body: JSON.stringify(body),
     });
   }
@@ -223,7 +230,7 @@ describe('desktop-import-token gate', () => {
     // UI does — fromTrustedPicker:true is included unchanged.
     const patchResp = await fetch(`${baseUrl}/api/projects/${projectId}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
       body: JSON.stringify({
         metadata: {
           ...importBody.project.metadata,
@@ -260,7 +267,7 @@ describe('desktop-import-token gate', () => {
     // incoming value (`false`).
     const patchResp = await fetch(`${baseUrl}/api/projects/${projectId}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
       body: JSON.stringify({
         metadata: { kind: 'prototype', fromTrustedPicker: false as unknown as true },
       }),

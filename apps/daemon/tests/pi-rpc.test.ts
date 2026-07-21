@@ -943,11 +943,14 @@ test('attachPiRpcSession rejects symlink escape outside uploadRoot', async () =>
   await fsp.mkdir(outsideDir);
   const outsideFile = path.join(outsideDir, 'real.jpg');
   await fsp.writeFile(outsideFile, Buffer.from('fake-jpg-content'));
-  // Create the upload root and a symlink inside it pointing outside.
+  // Create the upload root and a directory link inside it pointing outside.
+  // Windows permits junctions without the Developer Mode privilege required
+  // for file symlinks, while realpath still exercises the escape boundary.
   const uploadRoot = path.join(tmpDir, `pi-rpc-test-uploads-${Date.now()}`);
   await fsp.mkdir(uploadRoot);
-  const symlinkPath = path.join(uploadRoot, 'escape.jpg');
-  await fsp.symlink(outsideFile, symlinkPath);
+  const linkDir = path.join(uploadRoot, 'escape');
+  await fsp.symlink(outsideDir, linkDir, process.platform === 'win32' ? 'junction' : 'dir');
+  const symlinkPath = path.join(linkDir, 'real.jpg');
   try {
     const events: TestSentEvent[] = [];
     const send = (channel: string, payload: JsonRecord) => events.push({ channel, ...payload });
@@ -976,25 +979,27 @@ test('attachPiRpcSession rejects symlink escape outside uploadRoot', async () =>
     const parsed = parseJsonRecord(promptLine);
     assert.equal(parsed.images, undefined, 'symlinks resolving outside uploadRoot should not be forwarded as images');
   } finally {
-    await fsp.unlink(symlinkPath);
-    await fsp.rmdir(uploadRoot);
-    await fsp.unlink(outsideFile);
-    await fsp.rmdir(outsideDir);
+    await fsp.rm(uploadRoot, { recursive: true, force: true });
+    await fsp.rm(outsideDir, { recursive: true, force: true });
   }
 });
 
 test('attachPiRpcSession allows symlink inside uploadRoot', async () => {
   const fsp = await import('node:fs/promises');
   const tmpDir = await import('node:os').then((m) => m.tmpdir());
-  // Create a real image file inside the upload root.
+  // Create a real image file inside the upload root and reach it via a
+  // directory link. Windows junctions do not require symlink privileges.
   const uploadRoot = path.join(tmpDir, `pi-rpc-test-uploads-in-${Date.now()}`);
   await fsp.mkdir(uploadRoot);
-  const realFile = path.join(uploadRoot, 'real.png');
+  const realDir = path.join(uploadRoot, 'real');
+  await fsp.mkdir(realDir);
+  const realFile = path.join(realDir, 'real.png');
   // Minimal valid PNG header + IHDR so the content isn't empty.
   await fsp.writeFile(realFile, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-  // Create a symlink inside the same root pointing to the real file.
-  const symlinkPath = path.join(uploadRoot, 'link.png');
-  await fsp.symlink(realFile, symlinkPath);
+  // Create a link inside the same root pointing to the image directory.
+  const linkDir = path.join(uploadRoot, 'link');
+  await fsp.symlink(realDir, linkDir, process.platform === 'win32' ? 'junction' : 'dir');
+  const symlinkPath = path.join(linkDir, 'real.png');
   try {
     const events: TestSentEvent[] = [];
     const send = (channel: string, payload: JsonRecord) => events.push({ channel, ...payload });
@@ -1026,9 +1031,7 @@ test('attachPiRpcSession allows symlink inside uploadRoot', async () => {
     assert.equal(parsed.images[0].type, 'image');
     assert.equal(parsed.images[0].mimeType, 'image/png');
   } finally {
-    await fsp.unlink(symlinkPath);
-    await fsp.unlink(realFile);
-    await fsp.rmdir(uploadRoot);
+    await fsp.rm(uploadRoot, { recursive: true, force: true });
   }
 });
 

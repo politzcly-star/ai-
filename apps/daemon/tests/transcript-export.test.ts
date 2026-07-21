@@ -81,6 +81,7 @@ function setup(opts: { skipMkdir?: boolean } = {}): { db: Database.Database; pro
   const db = openDatabase(tempDir);
   insertProject(db, {
     id: PROJECT_ID,
+    userId: 'user-1',
     name: 'Project',
     createdAt: 1,
     updatedAt: 1,

@@ -305,7 +305,7 @@ export function resolveProjectRoot(moduleDir: string): string {
 
 function cleanOptionalPath(value: string | undefined): string | null {
   return typeof value === 'string' && value.trim().length > 0
-    ? path.resolve(value)
+    ? value.trim()
     : null;
 }
 
@@ -2520,8 +2520,6 @@ export async function startServer({
   app.use('/api/backups', buildBackupRouter(db));
   app.use('/api/notifications', buildNotificationRouter(db));
   app.use('/api', buildTutorialRouter(db));
-  app.use('/api', buildArtifactRouter(db));
-  app.use('/api', buildBranchRouter(db));
   registerDashboardRoutes(app, { db, projectsRoot: PROJECTS_DIR });
   registerWordRoutes(app, { db, projectsRoot: PROJECTS_DIR });
   configureSearchRouter({
@@ -2539,7 +2537,6 @@ export async function startServer({
     userDesignSystemsDir: USER_DESIGN_SYSTEMS_DIR,
   });
   app.use('/api/recommendations', buildRecommendationRouter(db));
-  app.use('/api', buildReviewRouter(db));
   app.use('/api', buildDSFavoritesRouter(db));
   app.use('/api', buildShowcaseRouter(db));
   app.use('/api', buildTestimonialRouter(db));
@@ -4579,6 +4576,17 @@ export async function startServer({
     }
   });
 
+  // UI live-artifact routes use the user's session; agent tool routes below
+  // use their scoped runtime bearer tokens instead. Preview preflight remains
+  // intentionally unauthenticated so a loopback browser can negotiate CORS.
+  app.use('/api/live-artifacts', (req, res, next) => {
+    if (req.method === 'OPTIONS' && /^\/[^/]+\/preview$/.test(req.path)) return next();
+    if (!getAuthContext(req)) {
+      return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Authentication required' } });
+    }
+    next();
+  });
+
   app.get('/api/live-artifacts', async (req, res) => {
     try {
       const projectId = typeof req.query.projectId === 'string' ? req.query.projectId : undefined;
@@ -4818,6 +4826,10 @@ export async function startServer({
 
   app.delete('/api/live-artifacts/:artifactId', async (req, res) => {
     try {
+      const user = getAuthContext(req);
+      if (!user) {
+        return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Authentication required' } });
+      }
       const projectId = typeof req.query.projectId === 'string' ? req.query.projectId : undefined;
       if (!projectId) {
         return sendApiError(res, 400, 'BAD_REQUEST', 'projectId query parameter is required');
@@ -4833,7 +4845,7 @@ export async function startServer({
         projectId,
         artifactId: req.params.artifactId,
       });
-      updateProject(db, projectId, {});
+      updateProject(db, projectId, user.userId, {});
       emitLiveArtifactEvent({ projectId }, 'deleted', existing.artifact);
       res.json({ ok: true });
     } catch (err) {
@@ -5093,6 +5105,33 @@ export async function startServer({
     if (!user) {
       return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Authentication required' } });
     }
+    const { apiKey, baseUrl, model, maxTokens } = req.body || {};
+    if (!isSafeId(req.params.id)) {
+      return sendApiError(res, 400, 'BAD_REQUEST', 'invalid project id');
+    }
+    if (typeof apiKey !== 'string' || !apiKey.trim()) {
+      return sendApiError(res, 400, 'BAD_REQUEST', 'apiKey is required');
+    }
+    if (typeof model !== 'string' || !model.trim()) {
+      return sendApiError(res, 400, 'BAD_REQUEST', 'model is required');
+    }
+    if (baseUrl !== undefined) {
+      if (typeof baseUrl !== 'string' || !baseUrl.trim()) {
+        return sendApiError(res, 400, 'BAD_REQUEST', 'baseUrl must be a non-empty string when provided');
+      }
+      const validated = validateExternalApiBaseUrl(baseUrl);
+      if (validated.error) {
+        return sendApiError(
+          res,
+          validated.forbidden ? 403 : 400,
+          validated.forbidden ? 'FORBIDDEN' : 'BAD_REQUEST',
+          validated.error,
+        );
+      }
+    }
+    if (maxTokens !== undefined && (typeof maxTokens !== 'number' || maxTokens <= 0)) {
+      return sendApiError(res, 400, 'BAD_REQUEST', 'maxTokens must be a positive number when provided');
+    }
     if (!getProject(db, req.params.id, user.userId)) {
       return res.status(404).json({ error: 'project not found' });
     }
@@ -5107,43 +5146,18 @@ export async function startServer({
       return res.status(402).json({ error: { code: 'INSUFFICIENT_POINTS', message: '积分不足，请充值后再试' } });
     }
     const consumed = consumePointsTracked(db, user.userId, costPerCall, 'finalize design package (anthropic)');
+    const refundOnFinalizeError = (reason: string, details?: unknown) => {
+      if (consumed.ok) {
+        try {
+          refundPoints(db, user.userId, costPerCall, reason, { refTxId: consumed.txId });
+        } catch (refundErr) {
+          console.error(`[finalize/anthropic] refund failed: ${(refundErr as Error).message}`);
+        }
+      }
+      console.error(`[finalize/anthropic] error reason=${reason}`, details);
+    };
 
-    const { apiKey, baseUrl, model, maxTokens } = req.body || {};
     try {
-      // Centralized path-traversal guard. `isSafeId` (apps/daemon/src/projects.ts)
-      // rejects pure-dot ids (`.`, `..`, etc.) which would otherwise pass
-      // the char-class regex and resolve to the parent directory under
-      // path.join. Express decodes percent-encoded `%2e%2e` to `..` before
-      // we see it, so this check covers both URL-supplied and stored-row
-      // attack vectors.
-      if (!isSafeId(req.params.id)) {
-        return sendApiError(res, 400, 'BAD_REQUEST', 'invalid project id');
-      }
-
-      if (typeof apiKey !== 'string' || !apiKey.trim()) {
-        return sendApiError(res, 400, 'BAD_REQUEST', 'apiKey is required');
-      }
-      if (typeof model !== 'string' || !model.trim()) {
-        return sendApiError(res, 400, 'BAD_REQUEST', 'model is required');
-      }
-      if (baseUrl !== undefined) {
-        if (typeof baseUrl !== 'string' || !baseUrl.trim()) {
-          return sendApiError(res, 400, 'BAD_REQUEST', 'baseUrl must be a non-empty string when provided');
-        }
-        const validated = validateExternalApiBaseUrl(baseUrl);
-        if (validated.error) {
-          return sendApiError(
-            res,
-            validated.forbidden ? 403 : 400,
-            validated.forbidden ? 'FORBIDDEN' : 'BAD_REQUEST',
-            validated.error,
-          );
-        }
-      }
-      if (maxTokens !== undefined && (typeof maxTokens !== 'number' || maxTokens <= 0)) {
-        return sendApiError(res, 400, 'BAD_REQUEST', 'maxTokens must be a positive number when provided');
-      }
-
       const project = getProject(db, req.params.id, user.userId);
       if (!project) {
         return sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found');
@@ -5181,18 +5195,6 @@ export async function startServer({
       // does any work — so it cannot be used as a disconnect signal.
       res.on('close', abortFromRequest);
 
-      // Refund helper: called on any error so consumed points are returned.
-      const refundOnFinalizeError = (reason: string, details?: unknown) => {
-        if (consumed.ok) {
-          try {
-            refundPoints(db, user.userId, costPerCall, reason, { refTxId: consumed.txId });
-          } catch (refundErr) {
-            console.error(`[finalize/anthropic] refund failed: ${(refundErr as Error).message}`);
-          }
-        }
-        console.error(`[finalize/anthropic] error reason=${reason}`, details);
-      };
-
       let result: unknown;
       try {
         result = await finalizeDesignPackage(
@@ -5201,6 +5203,7 @@ export async function startServer({
           DESIGN_SYSTEMS_DIR,
           req.params.id,
           { apiKey, baseUrl, model, maxTokens, signal: finalizeAbort.signal },
+          user.userId,
         );
       } finally {
         res.off('close', abortFromRequest);
@@ -9608,6 +9611,13 @@ export async function startServer({
   //   - `apps/daemon/src/cli.ts`            → expects `{ url, server, shutdown }`
   //   - `apps/daemon/sidecar/server.ts`     → expects `{ url, server }`
   //   - `apps/daemon/tests/version-route.test.ts` → expects `{ url, server }`
+  // These routers authenticate every request they see. Mount them after the
+  // direct API routes so they cannot intercept agent tool routes before their
+  // scoped bearer-token authorization runs.
+  app.use('/api', buildBranchRouter(db));
+  app.use('/api', buildReviewRouter(db));
+  app.use('/api', buildArtifactRouter(db));
+
   return await new Promise((resolve, reject) => {
     let daemonShutdownStarted = false;
     const cleanupDaemonBackgroundWork = () => {

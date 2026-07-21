@@ -14,7 +14,7 @@ vi.mock('../src/payments.js', async (importOriginal) => {
   };
 });
 
-import { buildAuthRouter } from '../src/auth-routes.js';
+import { buildPointsRouter } from '../src/auth-routes.js';
 import {
   closeDatabase,
   createRechargeOrder,
@@ -34,7 +34,7 @@ function startServer(db: ReturnType<typeof openDatabase>): Promise<{ url: string
   return new Promise((resolve) => {
     const app = express();
     app.use(express.json());
-    const router = buildAuthRouter(db);
+    const router = buildPointsRouter(db);
     app.use(router);
     const server = http.createServer(app).listen(0, '127.0.0.1', () => {
       const { port } = server.address() as { port: number };
@@ -100,7 +100,7 @@ describe('POST /api/points/recharge/order with packageId', () => {
     const res = await fetch(`${s.url}/recharge/order`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ packageId: 'pkg_100yuan', paymentMethod: 'alipay' }),
+      body: JSON.stringify({ packageId: 'pkg_100points', paymentMethod: 'alipay' }),
     });
     expect(res.status).toBe(401);
     await s.close();
@@ -125,7 +125,7 @@ describe('POST /api/points/recharge/order with packageId', () => {
     const res = await fetch(`${s.url}/recharge/order`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', Authorization: `Bearer ${tok}` },
-      body: JSON.stringify({ packageId: 'pkg_100yuan', paymentMethod: 'alipay' }),
+      body: JSON.stringify({ packageId: 'pkg_100points', paymentMethod: 'alipay' }),
     });
     const body = await res.json() as { error: { code: string; message: string } };
     expect(res.status).toBe(502);
@@ -154,7 +154,7 @@ describe('POST /api/points/recharge/order with packageId', () => {
     const res = await fetch(`${s.url}/recharge/order`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', Authorization: `Bearer ${tok}` },
-      body: JSON.stringify({ packageId: 'pkg_100yuan', paymentMethod: 'wechat' }),
+      body: JSON.stringify({ packageId: 'pkg_100points', paymentMethod: 'wechat' }),
     });
     const body = await res.json() as { error: { code: string; message: string } };
     expect(res.status).toBe(502);

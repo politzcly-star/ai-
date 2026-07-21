@@ -7,6 +7,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 
 import { parseByteRange, resolveProjectFilePath } from '../src/projects.js';
 import { startServer } from '../src/server.js';
+import { hashToken } from '../src/auth.js';
+import { createSession, createUser, getDb, insertProject } from '../src/db.js';
 
 // ---------------------------------------------------------------------------
 // parseByteRange — RFC 7233 unit tests
@@ -148,6 +150,8 @@ describe('GET /api/projects/:id/raw/* range request route', () => {
   let projectsRoot: string;
   const projectId = 'proj-raw-range-test';
   const FILE_SIZE = 512;
+  const userId = 'project-file-range-user';
+  const authToken = 'project-file-range-token';
 
   beforeAll(async () => {
     const started = await startServer({ port: 0, returnServer: true }) as {
@@ -156,6 +160,22 @@ describe('GET /api/projects/:id/raw/* range request route', () => {
     };
     baseUrl = started.url;
     server = started.server;
+
+    const db = getDb();
+    createUser(db, { id: userId, email: `${userId}@example.test`, passwordHash: 'hash' });
+    createSession(db, {
+      id: 'project-file-range-session',
+      userId,
+      tokenHash: hashToken(authToken),
+      expiresAt: Date.now() + 60_000,
+    });
+    insertProject(db, {
+      id: projectId,
+      userId,
+      name: 'Range test project',
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    });
 
     // Write a test video file into the daemon's projects root.
     // OD_DATA_DIR is set by tests/setup.ts so we can derive the path.
@@ -170,9 +190,13 @@ describe('GET /api/projects/:id/raw/* range request route', () => {
   afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
   const rawUrl = (name: string) => `${baseUrl}/api/projects/${projectId}/raw/${name}`;
+  const rawFetch = (name: string, init: RequestInit = {}) => fetch(rawUrl(name), {
+    ...init,
+    headers: { ...init.headers, Authorization: `Bearer ${authToken}` },
+  });
 
   it('advertises Accept-Ranges: bytes for a video file with no Range header', async () => {
-    const res = await fetch(rawUrl('clip.mp4'));
+    const res = await rawFetch('clip.mp4');
     expect(res.status).toBe(200);
     expect(res.headers.get('accept-ranges')).toBe('bytes');
     expect(res.headers.get('content-type')).toContain('video/mp4');
@@ -180,7 +204,7 @@ describe('GET /api/projects/:id/raw/* range request route', () => {
   });
 
   it('returns 206 with correct Content-Range for a partial video request', async () => {
-    const res = await fetch(rawUrl('clip.mp4'), {
+    const res = await rawFetch('clip.mp4', {
       headers: { Range: 'bytes=0-99' },
     });
     expect(res.status).toBe(206);
@@ -193,7 +217,7 @@ describe('GET /api/projects/:id/raw/* range request route', () => {
   });
 
   it('returns 206 for an open-ended range on an audio file', async () => {
-    const res = await fetch(rawUrl('audio.mp3'), {
+    const res = await rawFetch('audio.mp3', {
       headers: { Range: 'bytes=256-' },
     });
     expect(res.status).toBe(206);
@@ -202,7 +226,7 @@ describe('GET /api/projects/:id/raw/* range request route', () => {
   });
 
   it('returns 206 for a suffix range', async () => {
-    const res = await fetch(rawUrl('clip.mp4'), {
+    const res = await rawFetch('clip.mp4', {
       headers: { Range: 'bytes=-128' },
     });
     expect(res.status).toBe(206);
@@ -211,7 +235,7 @@ describe('GET /api/projects/:id/raw/* range request route', () => {
   });
 
   it('returns 416 for an out-of-bounds range', async () => {
-    const res = await fetch(rawUrl('clip.mp4'), {
+    const res = await rawFetch('clip.mp4', {
       headers: { Range: 'bytes=9999-99999' },
     });
     expect(res.status).toBe(416);
@@ -219,7 +243,7 @@ describe('GET /api/projects/:id/raw/* range request route', () => {
   });
 
   it('does not stream non-media files (HTML returns full 200 without Accept-Ranges)', async () => {
-    const res = await fetch(rawUrl('page.html'));
+    const res = await rawFetch('page.html');
     expect(res.status).toBe(200);
     expect(res.headers.get('accept-ranges')).toBeNull();
     const text = await res.text();
@@ -227,7 +251,7 @@ describe('GET /api/projects/:id/raw/* range request route', () => {
   });
 
   it('returns 404 for a missing file', async () => {
-    const res = await fetch(rawUrl('missing.mp4'));
+    const res = await rawFetch('missing.mp4');
     expect(res.status).toBe(404);
   });
 });

@@ -5,7 +5,7 @@ import path from 'node:path';
 import express from 'express';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { buildAuthRouter } from '../src/auth-routes.js';
+import { buildPointsRouter } from '../src/auth-routes.js';
 import {
   closeDatabase,
   createSession,
@@ -18,7 +18,7 @@ function startServer(db: ReturnType<typeof openDatabase>): Promise<{ url: string
   return new Promise((resolve) => {
     const app = express();
     app.use(express.json());
-    const router = buildAuthRouter(db);
+    const router = buildPointsRouter(db);
     app.use(router);
     const server = http.createServer(app).listen(0, '127.0.0.1', () => {
       const { port } = server.address() as { port: number };

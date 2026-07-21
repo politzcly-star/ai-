@@ -11,6 +11,7 @@ import {
   createRechargeOrder,
   redeemCardKey,
   getPaymentConfig,
+  getPointPackage,
   markOrderAndCreditPoints,
   getRechargeOrderById,
   updateRechargeOrderStatus,
@@ -705,6 +706,11 @@ export function buildPointsRouter(db: SqliteDb): ReturnType<typeof express.Route
       }
       if (!['alipay', 'wechat'].includes(paymentMethod ?? '')) {
         res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Invalid payment method' } });
+        return;
+      }
+      const pointPackage = getPointPackage(db, packageId);
+      if (!pointPackage || pointPackage.enabled !== 1) {
+        res.status(400).json({ error: { code: 'PACKAGE_NOT_FOUND', message: `Point package not found or disabled: ${packageId}` } });
         return;
       }
       const cfg = getPaymentConfig(db);

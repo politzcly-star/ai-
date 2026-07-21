@@ -15,11 +15,15 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   closeDatabase,
+  createSession,
+  createUser,
+  getDb,
   insertConversation,
   insertProject,
   openDatabase,
   upsertMessage,
 } from '../src/db.js';
+import { hashToken } from '../src/auth.js';
 import { isSafeId, writeProjectFile } from '../src/projects.js';
 import {
   appendVersionedApiPath,
@@ -41,11 +45,19 @@ void FinalizePackageLockedError;
 void FinalizeUpstreamError;
 
 const PROJECT_ID = 'project-1';
+const FIXTURE_USER_ID = 'user-1';
+const HTTP_USER_ID = 'finalize-http-validation-user';
+const HTTP_AUTH_TOKEN = 'finalize-http-validation-token';
 let tempDir: string | null = null;
 let projectsRoot: string | null = null;
+let httpValidationServer: http.Server | null = null;
+
+function finalizeFixture(db: any, root: string, designSystemsRoot: string, projectId: string, options: any) {
+  return finalizeDesignPackage(db, root, designSystemsRoot, projectId, options, FIXTURE_USER_ID);
+}
 
 afterEach(() => {
-  closeDatabase();
+  if (!httpValidationServer) closeDatabase();
   vi.restoreAllMocks();
   if (tempDir) fs.rmSync(tempDir, { recursive: true, force: true });
   tempDir = null;
@@ -57,6 +69,7 @@ function setupResolverFixture(): { db: any; projectsRoot: string } {
   const db = openDatabase(tempDir);
   insertProject(db, {
     id: PROJECT_ID,
+    userId: 'user-1',
     name: 'Project',
     createdAt: 1,
     updatedAt: 1,
@@ -441,6 +454,7 @@ describe('finalizeDesignPackage (pipeline integration)', () => {
     const db = openDatabase(tempDir);
     insertProject(db, {
       id: PROJECT_ID,
+      userId: 'user-1',
       name: 'Project',
       designSystemId: opts.designSystemId === undefined ? 'shadcn' : opts.designSystemId,
       createdAt: 1,
@@ -491,7 +505,7 @@ describe('finalizeDesignPackage (pipeline integration)', () => {
     });
 
     const fetchImpl = happyFetch('# DESIGN.md\n## Summary\nA landing page.\n');
-    const result = await finalizeDesignPackage(db, projectsRoot, designSystemsRoot, PROJECT_ID, {
+    const result = await finalizeFixture(db, projectsRoot, designSystemsRoot, PROJECT_ID, {
       apiKey: 'sk-test',
       baseUrl: 'https://api.anthropic.com',
       model: 'claude-opus-4-7',
@@ -516,7 +530,7 @@ describe('finalizeDesignPackage (pipeline integration)', () => {
       designSystemBody: '# shadcn\n',
     });
     const fetchImpl = happyFetch('# DESIGN.md\nbody\n');
-    const result = await finalizeDesignPackage(db, projectsRoot, designSystemsRoot, PROJECT_ID, {
+    const result = await finalizeFixture(db, projectsRoot, designSystemsRoot, PROJECT_ID, {
       apiKey: 'sk-test',
       baseUrl: 'https://api.anthropic.com',
       model: 'claude-opus-4-7',
@@ -555,7 +569,7 @@ describe('finalizeDesignPackage (pipeline integration)', () => {
       );
     });
 
-    const result = await finalizeDesignPackage(db, projectsRoot, designSystemsRoot, PROJECT_ID, {
+    const result = await finalizeFixture(db, projectsRoot, designSystemsRoot, PROJECT_ID, {
       apiKey: 'sk-test',
       baseUrl: 'https://api.anthropic.com',
       model: 'claude-opus-4-7',
@@ -572,7 +586,7 @@ describe('finalizeDesignPackage (pipeline integration)', () => {
     const fetchImpl = happyFetch('# DESIGN.md\nbody\n');
 
     await expect(
-      finalizeDesignPackage(db, projectsRoot, designSystemsRoot, PROJECT_ID, {
+      finalizeFixture(db, projectsRoot, designSystemsRoot, PROJECT_ID, {
         apiKey: 'sk-test',
         baseUrl: 'https://api.anthropic.com',
         model: 'claude-opus-4-7',
@@ -591,7 +605,7 @@ describe('finalizeDesignPackage (pipeline integration)', () => {
     const { db, projectsRoot, designSystemsRoot } = setupPipeline();
     const finalPath = path.join(projectsRoot, PROJECT_ID, 'DESIGN.md');
 
-    await finalizeDesignPackage(db, projectsRoot, designSystemsRoot, PROJECT_ID, {
+    await finalizeFixture(db, projectsRoot, designSystemsRoot, PROJECT_ID, {
       apiKey: 'sk-test',
       baseUrl: 'https://api.anthropic.com',
       model: 'claude-opus-4-7',
@@ -603,7 +617,7 @@ describe('finalizeDesignPackage (pipeline integration)', () => {
     fs.writeFileSync(finalPath, 'sentinel\n');
     expect(fs.readFileSync(finalPath, 'utf8')).toBe('sentinel\n');
 
-    await finalizeDesignPackage(db, projectsRoot, designSystemsRoot, PROJECT_ID, {
+    await finalizeFixture(db, projectsRoot, designSystemsRoot, PROJECT_ID, {
       apiKey: 'sk-test',
       baseUrl: 'https://api.anthropic.com',
       model: 'claude-opus-4-7',
@@ -627,7 +641,7 @@ describe('finalizeDesignPackage (pipeline integration)', () => {
     });
 
     await expect(
-      finalizeDesignPackage(db, projectsRoot, designSystemsRoot, PROJECT_ID, {
+      finalizeFixture(db, projectsRoot, designSystemsRoot, PROJECT_ID, {
         apiKey: 'sk-test',
         baseUrl: 'https://api.anthropic.com',
         model: 'claude-opus-4-7',
@@ -654,7 +668,7 @@ describe('finalizeDesignPackage (pipeline integration)', () => {
       );
     });
 
-    await finalizeDesignPackage(db, projectsRoot, designSystemsRoot, PROJECT_ID, {
+    await finalizeFixture(db, projectsRoot, designSystemsRoot, PROJECT_ID, {
       apiKey: 'sk-test',
       // baseUrl deliberately omitted
       model: 'claude-opus-4-7',
@@ -683,6 +697,7 @@ describe('finalizeDesignPackage (pipeline integration)', () => {
     const db = openDatabase(tempDir);
     insertProject(db, {
       id: PROJECT_ID,
+      userId: 'user-1',
       name: 'Imported',
       designSystemId: 'shadcn',
       metadata: { baseDir: userFolder },
@@ -706,7 +721,7 @@ describe('finalizeDesignPackage (pipeline integration)', () => {
       events: [{ kind: 'text', text: 'hi' }],
     });
 
-    const result = await finalizeDesignPackage(db, projectsRoot, designSystemsRoot, PROJECT_ID, {
+    const result = await finalizeFixture(db, projectsRoot, designSystemsRoot, PROJECT_ID, {
       apiKey: 'sk-test',
       baseUrl: 'https://api.anthropic.com',
       model: 'claude-opus-4-7',
@@ -739,7 +754,7 @@ describe('finalizeDesignPackage (pipeline integration)', () => {
     });
 
     await expect(
-      finalizeDesignPackage(db, projectsRoot, designSystemsRoot, PROJECT_ID, {
+      finalizeFixture(db, projectsRoot, designSystemsRoot, PROJECT_ID, {
         apiKey: 'sk-test',
         baseUrl: 'https://nonexistent.invalid',
         model: 'claude-opus-4-7',
@@ -763,7 +778,7 @@ describe('finalizeDesignPackage (pipeline integration)', () => {
     );
 
     await expect(
-      finalizeDesignPackage(db, projectsRoot, designSystemsRoot, PROJECT_ID, {
+      finalizeFixture(db, projectsRoot, designSystemsRoot, PROJECT_ID, {
         apiKey: 'sk-test',
         baseUrl: 'https://api.anthropic.com',
         model: 'claude-opus-4-7',
@@ -800,7 +815,7 @@ describe('finalizeDesignPackage (pipeline integration)', () => {
 
     const callerController = new AbortController();
     await expect(
-      finalizeDesignPackage(db, projectsRoot, designSystemsRoot, PROJECT_ID, {
+      finalizeFixture(db, projectsRoot, designSystemsRoot, PROJECT_ID, {
         apiKey: 'sk-test',
         baseUrl: 'https://api.anthropic.com',
         model: 'claude-opus-4-7',
@@ -833,7 +848,7 @@ describe('finalizeDesignPackage (pipeline integration)', () => {
     }) as unknown as typeof globalThis.fetch;
 
     await expect(
-      finalizeDesignPackage(db, projectsRoot, designSystemsRoot, PROJECT_ID, {
+      finalizeFixture(db, projectsRoot, designSystemsRoot, PROJECT_ID, {
         apiKey: 'sk-test',
         baseUrl: 'https://api.anthropic.com',
         model: 'claude-opus-4-7',
@@ -861,16 +876,35 @@ describe('POST /api/projects/:id/finalize/anthropic — HTTP-layer validation', 
     };
     serverBaseUrl = started.url;
     server = started.server;
+    httpValidationServer = server;
+    const db = getDb();
+    createUser(db, {
+      id: HTTP_USER_ID,
+      email: 'finalize-http-validation@example.test',
+      passwordHash: 'fixture',
+      displayName: 'Finalize validation fixture',
+    });
+    createSession(db, {
+      id: 'finalize-http-validation-session',
+      userId: HTTP_USER_ID,
+      tokenHash: hashToken(HTTP_AUTH_TOKEN),
+      expiresAt: Date.now() + 60_000,
+    });
   });
 
   afterAll(async () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
+    httpValidationServer = null;
+    closeDatabase();
   });
 
   function postJson(id: string, body: unknown): Promise<Response> {
     return fetch(`${serverBaseUrl}/api/projects/${id}/finalize/anthropic`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        Authorization: `Bearer ${HTTP_AUTH_TOKEN}`,
+      },
       body: JSON.stringify(body),
     });
   }

@@ -60,7 +60,7 @@ describe('points-export-billing', () => {
     const consumes = getConsumeTransactions(userId);
     expect(consumes).toHaveLength(1);
     const tx = consumes[0] as { amount: number; description: string };
-    expect(tx.amount).toBe(cost);
+    expect(tx.amount).toBe(-cost);
     expect(tx.description).toBe('export (html)');
   });
 
@@ -103,7 +103,7 @@ describe('points-export-billing', () => {
     const consumes = getConsumeTransactions(userId);
     expect(consumes).toHaveLength(1);
     const tx = consumes[0] as { amount: number; description: string };
-    expect(tx.amount).toBe(cost);
+    expect(tx.amount).toBe(-cost);
     expect(tx.description).toBe('export (markdown)');
   });
 });

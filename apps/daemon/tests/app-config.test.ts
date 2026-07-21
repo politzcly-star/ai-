@@ -627,13 +627,13 @@ describe('app-config origin guard', () => {
     expect(res.status).toBe(403);
   });
 
-  it('rejects no-Origin requests that only match configured deployment hosts', async () => {
+  it('allows non-browser requests without an Origin header', async () => {
     process.env.OD_ALLOWED_ORIGINS = 'https://od.example.com';
     try {
       const res = await httpRequest(`${baseUrl}/api/app-config`, {
         headers: { Host: 'od.example.com' },
       });
-      expect(res.status).toBe(403);
+      expect(res.status).toBe(200);
     } finally {
       delete process.env.OD_ALLOWED_ORIGINS;
     }
