@@ -1,7 +1,7 @@
 # Gate Report: Word + Route B Joint Production Release
 
 Task: `WORD-ROUTE-B-JOINT-PRODUCTION-RELEASE`  
-Decision: **PENDING**
+Decision: **PASS** — superseded acceptance evidence: `WORD-ROUTE-B-JOINT-PRODUCTION-ACCEPTANCE-CLOSURE-gate-report.md`.
 
 ## Scope and immutable identity
 
