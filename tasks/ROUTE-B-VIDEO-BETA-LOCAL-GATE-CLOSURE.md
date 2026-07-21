@@ -1,6 +1,6 @@
 # Route B Video Beta local Gate closure
 
-Task ID: `ROUTE-B-VIDEO-BETA-LOCAL-GATE-CLOSURE`  
+Task ID: `ROUTE-B-VIDEO-BETA-LOCAL-GATE-CLOSURE`
 Status: **COMPLETE — local sub-Gates closed; overall release Gate remains PENDING / NO-GO**
 
 ## Goal and acceptance
@@ -11,7 +11,7 @@ Close the local release blockers observed at `c5715afb910b702ccf71f7d5fad37a33fb
 2. `pnpm guard` accepts only the actual, documented compatibility/runtime JavaScript paths present in this source tree.
 3. The root recursive typecheck no longer falls back to PATH pnpm 11.
 4. A same-Node, same-Corepack-pnpm, same-install isolated comparison of `c5715af` and Video freeze `5d6d5c9` classifies the full Web failures; repair only Video failures or an evidenced shared root cause.
-5. Run guard, recursive typecheck, full Web tests, Video-focused Web (29) and daemon (17) suites, Web/daemon production builds, and Git artifact checks.
+5. Run guard, recursive typecheck, full Web tests, a named current 20-Web + 9-daemon Video candidate, broader current Video supplements, Web/daemon production builds, and Git artifact checks; preserve any historical test-selection traceability gap instead of inferring it.
 
 ## Boundaries
 
@@ -36,3 +36,12 @@ sub-Gates does not clear the release Gate. The historical full Web suite is an
 identical 70-test failure on both isolated source baselines and remains
 unrepaired here; therefore this Packet closes with **PENDING / NO-GO** until a
 separately authorized Web maintenance task produces a green full-suite result.
+
+The historical final report records only the totals Web 20 + daemon 9, not the
+original test-file command; Git cannot prove that original selection. A named
+current candidate reaches 29/29 with Web `NewProjectPanel.test.tsx`,
+`NewProjectPanel.media.test.tsx`, and `EntryView.mobile-create.test.tsx` (20),
+plus daemon `modules/video/routes.test.ts` and `media-tasks-routes.test.ts`
+(9). The frozen commit contains the same per-file counts, but this is not
+evidence that it was the original historical command. This unresolved
+historical-test provenance is a P1 audit-traceability gap.

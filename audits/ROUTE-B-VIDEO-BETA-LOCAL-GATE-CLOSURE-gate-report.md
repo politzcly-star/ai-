@@ -1,7 +1,7 @@
 # Gate Report: Route B Video Beta local Gate closure
 
-Task: `ROUTE-B-VIDEO-BETA-LOCAL-GATE-CLOSURE`  
-Classification: S3 local source/Gate repair  
+Task: `ROUTE-B-VIDEO-BETA-LOCAL-GATE-CLOSURE`
+Classification: S3 local source/Gate repair
 Decision: **PENDING / NO-GO — local sub-Gates closed, but the release Gate remains red**
 
 ## Baseline, scope, and authority
@@ -63,8 +63,10 @@ modified.
 | `corepack pnpm guard` | 0 — residual JS, test layout, E2E layout, Web test layout, and tools layout all passed |
 | `corepack pnpm typecheck` | 0 — all 12 workspace projects plus root scripts TypeScript check passed; packaged showed `corepack pnpm --filter @taolong/desktop build` |
 | Full `corepack pnpm --filter @taolong/web exec vitest run -c vitest.config.ts` in A and B | 1 — identical 70-failure baseline, classified above |
-| Video Web focused suite (registry, NewProjectPanel media/form, mobile entry) | 0 — 24/24 passed. Historical reports record 23/23; no repository evidence identifies a valid 29-test Video-only set. |
-| Video daemon route/recovery/persistence suite | 0 — 17/17 passed |
+| Current exact four-file Web suite (registry plus `NewProjectPanel.test.tsx`, `NewProjectPanel.media.test.tsx`, and `EntryView.mobile-create.test.tsx`) | 0 — 23/23 passed |
+| Broader current Video Web supplement (the four-file Web suite plus `NewProjectPanel.test.ts`) | 0 — 24/24 passed; this is not a historical 29-test definition |
+| Broader current daemon Video/recovery/persistence supplement (the named two daemon files plus `media-tasks-persistence.test.ts`) | 0 — 17/17 passed; this is not a historical 29-test definition |
+| Named current 29-test candidate: `corepack pnpm --filter @taolong/web exec vitest run -c vitest.config.ts tests/components/NewProjectPanel.test.tsx tests/components/NewProjectPanel.media.test.tsx tests/components/EntryView.mobile-create.test.tsx`; then `corepack pnpm --filter @taolong/daemon exec vitest run -c vitest.config.ts tests/modules/video/routes.test.ts tests/media-tasks-routes.test.ts` | 0 — Web 20/20 plus daemon 9/9 = **29/29 passed**; historical provenance is not asserted |
 | `corepack pnpm --filter @taolong/daemon build` | 0 |
 | PowerShell equivalent Web production build: `$env:NEXT_DISABLE_TURBOPACK='1'; corepack pnpm --filter @taolong/web exec next build` | 0 — optimized build, 18 static pages and 2 exports |
 | `git diff --check` | 0 |
@@ -84,3 +86,24 @@ and is left for a separately authorized maintenance task.
 The next action is a bounded non-Video Web test/configuration maintenance
 packet that can classify and repair those independent failure families, then
 repeat this report's local Gates before any new production authorization.
+
+## Historical 29-test reconciliation
+
+The historical final Gate records `20/20` Web and `9/9` daemon but does not
+preserve its original test-file command. Therefore Git cannot exactly
+reconstruct the historical 29-test selection: this is a **P1 audit-traceability
+gap**, not a reason to claim the named current candidate was the historical
+command.
+
+The named current candidate has been run on this HEAD and is genuinely 29/29:
+the three Web files contain 14 `NewProjectPanel` form tests, 3 media tests, and
+3 mobile-entry tests; the two daemon files contain 8 Video route tests and 1
+Video recovery route test. `git show 5d6d5c9:<path>` gives the same per-file
+counts, and `git log 5d6d5c9..HEAD -- <those paths>` is empty. That proves the
+candidate is source-compatible with the freeze, not that it was the original
+recorded command.
+
+The current exact four-file Web suite is 23/23, adding the 3 registry tests to
+the named 20-test Web candidate. The separately recorded 24-Web/17-daemon
+runs are broader still: Web adds `NewProjectPanel.test.ts`, and daemon adds 8
+persistence tests. Keeping these labels distinct avoids manufactured totals.
