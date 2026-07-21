@@ -1,6 +1,6 @@
 # Route B Video Beta deployment blocker closure
 
-Task ID: `ROUTE-B-VIDEO-BETA-DEPLOYMENT-BLOCKER-CLOSURE`  
+Task ID: `ROUTE-B-VIDEO-BETA-DEPLOYMENT-BLOCKER-CLOSURE`
 Status: local P1 closure only — no production action authorized by this file
 
 ## Frozen scope

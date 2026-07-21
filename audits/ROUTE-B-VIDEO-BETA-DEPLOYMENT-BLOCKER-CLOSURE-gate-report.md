@@ -1,7 +1,7 @@
 # Route B Video Beta deployment blocker closure — gate report
 
-**Task:** `ROUTE-B-VIDEO-BETA-DEPLOYMENT-BLOCKER-CLOSURE`  
-**Classification:** S3 local P1 closure  
+**Task:** `ROUTE-B-VIDEO-BETA-DEPLOYMENT-BLOCKER-CLOSURE`
+**Classification:** S3 local P1 closure
 **Decision:** **LOCAL BLOCKERS CLOSED; production deployment remains unexecuted**
 
 ## Scope and evidence
