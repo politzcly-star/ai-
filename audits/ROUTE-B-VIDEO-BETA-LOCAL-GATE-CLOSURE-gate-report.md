@@ -1,0 +1,85 @@
+# Gate Report: Route B Video Beta local Gate closure
+
+Task: `ROUTE-B-VIDEO-BETA-LOCAL-GATE-CLOSURE`  
+Classification: S3 local source/Gate repair  
+Decision: **CONDITIONAL GO for local source Gates; NO-GO for any production or Provider action**
+
+## Baseline, scope, and authority
+
+- Start baseline: `feature/ppt-clean-geometric` at
+  `c5715afb910b702ccf71f7d5fad37a33fb863309`, clean worktree.
+- Video comparison baseline: `5d6d5c98c5a7f65e294dc7a64f55bffa7aa5b277`.
+- Functional repair commit: `d65d71eaba4679ce3b5ffb816f795f49963ddf5b`.
+- Runtime: Node `v24.14.0`; Corepack selected the package-manager-pinned
+  pnpm `10.33.2`. No global package manager was changed.
+- No deployment, remote access/mutation, Provider call, secret access,
+  production action, database mutation, restart, or push occurred.
+
+The repair is limited to explicit Corepack command hops and the residual
+JavaScript guard's exact compatibility/runtime entries. It does not add a
+directory-wide exemption, exclude tests, or alter Video Beta behavior.
+
+## Repairs
+
+| Observed Gate failure | Minimal closure |
+| --- | --- |
+| Root recursive typecheck reached `@taolong/packaged`, whose script resolved PATH pnpm `11.9.0` | Root, daemon lifecycle, and packaged typecheck script hops now invoke `corepack pnpm`, which selects the root-pinned pnpm 10.33.2. |
+| Guard reported 11 project-owned JavaScript paths | Added only those 11 output paths to the existing exact-path allowlist, each documented as a daemon compatibility entry, public Service Worker, or direct Node evaluation runner. |
+
+The containerized Linux packaging bootstrap remains unchanged: its source
+documents that its builder image lacks the Corepack binary and uses a pinned
+`npx pnpm@<version>` inside the container.
+
+## Isolated A/B Web baseline
+
+Two detached read-only Git worktrees were created and installed with the same
+Node `v24.14.0`, `corepack pnpm 10.33.2`, frozen lockfile, and full Web Vitest
+command.
+
+| Baseline | Full Web result |
+| --- | --- |
+| A — `c5715af` | exit 1; 272 files, 766 tests, 40 failed suites / 70 failed tests |
+| B — `5d6d5c9` | exit 1; 272 files, 766 tests, 40 failed suites / 70 failed tests |
+
+`git diff --name-status 5d6d5c9..c5715af` contains only the later production
+NO-GO Task Packet and Gate Report. The identical failures are therefore not
+introduced by the Video freeze.
+
+The failures split across independent non-Video areas: three root UI tests
+lack a jsdom environment; App connector/media tests lack `AuthProvider`;
+appearance and project-state assertions have stale state contracts;
+locale dictionaries/text assertions drift; provider registry/SSE assertions
+drift; and Settings/App assertions expect superseded UI. These do not share a
+safe one-line root cause. Repairing them would expand this Video Gate task into
+unrelated product/test maintenance, so they were not weakened, excluded, or
+modified.
+
+## Commands and evidence
+
+| Command | Result |
+| --- | --- |
+| `corepack pnpm --version` | 0 — `10.33.2` |
+| `corepack pnpm install --frozen-lockfile` in each detached A/B baseline | 0 — same lockfile/install; only expected missing pre-build daemon bin warnings |
+| `corepack pnpm guard` | 0 — residual JS, test layout, E2E layout, Web test layout, and tools layout all passed |
+| `corepack pnpm typecheck` | 0 — all 12 workspace projects plus root scripts TypeScript check passed; packaged showed `corepack pnpm --filter @taolong/desktop build` |
+| Full `corepack pnpm --filter @taolong/web exec vitest run -c vitest.config.ts` in A and B | 1 — identical 70-failure baseline, classified above |
+| Video Web focused suite (registry, NewProjectPanel media/form, mobile entry) | 0 — 24/24 passed. Historical reports record 23/23; no repository evidence identifies a valid 29-test Video-only set. |
+| Video daemon route/recovery/persistence suite | 0 — 17/17 passed |
+| `corepack pnpm --filter @taolong/daemon build` | 0 |
+| PowerShell equivalent Web production build: `$env:NEXT_DISABLE_TURBOPACK='1'; corepack pnpm --filter @taolong/web exec next build` | 0 — optimized build, 18 static pages and 2 exports |
+| `git diff --check` | 0 |
+| `git ls-files --others --exclude-standard` | only the authorized Task Packet before docs commit; no generated build artifact is tracked |
+
+## Residual risk and next action
+
+The full Web suite remains red for the 70 pre-existing, non-Video failures.
+It remains a release-Gate red light and prevents any production or paid
+Provider operation under this report. The Web package `build` script itself
+uses POSIX inline environment syntax and exits 1 in Windows PowerShell; the
+documented PowerShell-equivalent Corepack build passed. Changing that
+cross-platform script was not needed to close the pnpm fallback or Video scope
+and is left for a separately authorized maintenance task.
+
+The next action is a bounded non-Video Web test/configuration maintenance
+packet that can classify and repair those independent failure families, then
+repeat this report's local Gates before any new production authorization.
