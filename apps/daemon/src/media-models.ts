@@ -88,7 +88,7 @@ export const VIDEO_MODELS: MediaModel[] = [
   { id: 'doubao-seedance-1-0-lite-i2v-250428', label: 'seedance-1.0-lite-i2v', hint: '字节跳动 · 图生视频', provider: 'volcengine', caps: ['i2v'] },
   { id: 'doubao-seedance-1-0-lite-t2v-250428', label: 'seedance-1.0-lite-t2v', hint: '字节跳动 · 文生视频', provider: 'volcengine', caps: ['t2v'] },
 
-  { id: 'grok-imagine-video', label: 'grok-imagine-video', hint: 'xAI · 720p 文生视频 + 图生视频 + 内置音频', provider: 'grok', caps: ['t2v', 'i2v', 'audio'] },
+  { id: 'grok-imagine-video', label: 'grok-imagine-video', hint: 'xAI · 720p 文生视频 + 图生视频 + 内置音频', provider: 'grok', caps: ['t2v', 'i2v', 'audio'], default: true },
 
   { id: 'kling-2.0', label: 'kling-2.0', hint: '快手 · 最新版', provider: 'kling', caps: ['t2v', 'i2v'] },
   { id: 'kling-1.6', label: 'kling-1.6', hint: '快手', provider: 'kling', caps: ['t2v', 'i2v'] },
@@ -125,7 +125,7 @@ export const AUDIO_MODELS_BY_KIND: Record<AudioKind, MediaModel[]> = {
 };
 
 export const MEDIA_ASPECTS = ['1:1', '16:9', '9:16', '4:3', '3:4'];
-export const VIDEO_LENGTHS_SEC = [3, 5, 8, 10, 15, 30];
+export const VIDEO_LENGTHS_SEC = [5, 10, 15];
 export const AUDIO_DURATIONS_SEC = [5, 10, 15, 30, 60, 120];
 
 export function findMediaModel(id: string): MediaModel | null {

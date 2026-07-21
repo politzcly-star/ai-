@@ -4392,6 +4392,25 @@ button.ghost.danger:hover:not(:disabled) {
   flex-direction: column;
   gap: 14px;
 }
+.newproj-video-provider-cost {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 3px 12px;
+  margin: -2px 0 0;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 6%, var(--bg-subtle));
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+.newproj-video-provider-cost strong {
+  color: var(--text-strong);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.newproj-video-provider-cost small { grid-column: 1 / -1; color: var(--text-muted); }
 .newproj-media-field,
 .newproj-media-options .newproj-label {
   display: flex;

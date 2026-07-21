@@ -6,6 +6,7 @@ import { runConnectorsToolCli } from './tools-connectors-cli.js';
 import { runLiveArtifactsToolCli } from './tools-live-artifacts-cli.js';
 import { splitResearchSubcommand } from './research/cli-args.js';
 import { openBrowser } from './browser-open.js';
+import { randomUUID } from 'node:crypto';
 
 const argv = process.argv.slice(2);
 
@@ -367,6 +368,7 @@ async function runMediaGenerate(rawArgs) {
     compositionDir: flags['composition-dir'],
     image: flags.image,
     language: flags.language,
+    ...(surface === 'video' ? { clientRequestId: `video:${randomUUID()}` } : {}),
   };
   if (flags.length != null) body.length = Number(flags.length);
   if (flags.duration != null) body.duration = Number(flags.duration);
@@ -472,7 +474,7 @@ async function pollUntilDoneOrBudget(daemonUrl, taskId, sinceStart) {
     }
     if (typeof snap.nextSince === 'number') since = snap.nextSince;
 
-    if (snap.status === 'done') {
+    if (snap.status === 'done' || snap.status === 'succeeded') {
       const file = snap.file || {};
       const warnings = Array.isArray(file.warnings) ? file.warnings : [];
       for (const w of warnings) {

@@ -109,6 +109,12 @@ export interface ProjectMetadata {
   videoModel?: string;
   videoLength?: number;
   videoAspect?: MediaAspect;
+  videoGeneration?: {
+    status: 'queued' | 'running' | 'succeeded' | 'failed';
+    taskId?: string;
+    artifact?: string;
+    error?: string;
+  };
   audioKind?: AudioKind;
   audioModel?: string;
   audioDuration?: number;

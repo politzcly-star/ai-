@@ -78,6 +78,11 @@ import { generateDashboardArtifact } from './modules/dashboard/workflow.js';
 import { registerWordRoutes } from './modules/word/routes.js';
 import { generateWordArtifacts } from './modules/word/workflow.js';
 import { createWordReportPlanComposer } from './modules/word/report-plan.js';
+import {
+  VIDEO_BETA,
+  expectedVideoBetaProviderCostUsd,
+  isVideoBetaInput,
+} from './modules/video/definition.js';
 import { createAiTextProvider } from './ai/providers/text-provider.js';
 import { lintArtifact, renderFindingsForAgent } from './lint-artifact.js';
 import { loadCraftSections } from './craft.js';
@@ -2036,9 +2041,12 @@ function notifyTaskWaiters(db, task) {
 }
 
 function mediaTaskSnapshot(task, since = 0) {
+  const publicStatus = task.surface === 'video' && task.status === 'done'
+    ? 'succeeded'
+    : task.status;
   const snapshot = {
     taskId: task.id,
-    status: task.status,
+    status: publicStatus,
     startedAt: task.startedAt,
     endedAt: task.endedAt,
     progress: task.progress.slice(since),
@@ -2050,6 +2058,7 @@ function mediaTaskSnapshot(task, since = 0) {
   }
   const billing = task.metadata?.billing;
   if (billing) snapshot.billing = { state: billing.state, points: billing.points, sizeTier: billing.sizeTier };
+  if (task.metadata?.videoBeta) snapshot.videoBeta = task.metadata.videoBeta;
   return snapshot;
 }
 
@@ -2338,6 +2347,20 @@ export async function startServer({
     try {
       refundPoints(db, billing.userId, billing.points, 'media_task_interrupted', { refTxId: billing.consumeTxId, mediaTaskId: task.id });
       updateMediaTask(db, task.id, { metadata: { ...task.metadata, billing: { ...billing, state: 'refunded' } } });
+      if (task.surface === 'video') {
+        const project = getProject(db, task.projectId, billing.userId);
+        if (project) {
+          updateProject(db, project.id, billing.userId, {
+            metadata: {
+              ...project.metadata,
+              videoGeneration: {
+                status: 'failed', taskId: task.id,
+                error: 'Video task interrupted by daemon restart. Please retry.',
+              },
+            },
+          });
+        }
+      }
     } catch (error) {
       console.error(`[media/reconcile] refund failed task=${task.id.slice(0, 8)} message=${String(error instanceof Error ? error.message : error).slice(0, 160)}`);
     }
@@ -6504,15 +6527,28 @@ export async function startServer({
       const requestedSizeTier = req.body?.sizeTier as unknown;
       const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
       const explicitImageRequest = project.metadata?.kind === 'image';
+      const explicitVideoRequest = project.metadata?.kind === 'video';
+      if (surface === 'video' && !explicitVideoRequest) {
+        return res.status(400).json({ error: { code: 'VIDEO_PROJECT_REQUIRED', message: 'Video generation requires a Video Beta project.' } });
+      }
+      if (explicitVideoRequest && surface !== 'video') {
+        return res.status(400).json({ error: { code: 'VIDEO_SURFACE_REQUIRED', message: 'Video Beta projects only accept video generation.' } });
+      }
       const requestedOutput = typeof req.body?.output === 'string' && req.body.output.trim()
         ? req.body.output.trim()
         : undefined;
       // A UUID-backed default prevents a successful regeneration from
       // overwriting an earlier image in the same project.
-      const output = requestedOutput ?? (explicitImageRequest ? `generated-image-${taskId}.png` : undefined);
+      const output = requestedOutput ?? (
+        explicitImageRequest ? `generated-image-${taskId}.png`
+          : explicitVideoRequest ? `generated-video-${taskId}.mp4`
+            : undefined
+      );
       const clientRequestId = typeof req.body?.clientRequestId === 'string' ? req.body.clientRequestId.trim() : '';
       const allowedAspects = new Set(MEDIA_ASPECTS);
       let sizeTier = null;
+      let videoLength;
+      let videoBetaMetadata = null;
       let cost;
       if (explicitImageRequest) {
         if (surface !== 'image' || model !== 'gpt-image-2') return res.status(400).json({ error: { code: 'UNSUPPORTED_IMAGE_REQUEST', message: 'Only explicit gpt-image-2 image generation is supported.' } });
@@ -6540,6 +6576,40 @@ export async function startServer({
         if (currentSameRequest) return res.status(202).json(mediaTaskSnapshot(getLiveMediaTask(db, currentSameRequest.id)));
         const currentActiveTask = currentTasks.find((candidate) => candidate.status === 'queued' || candidate.status === 'running');
         if (currentActiveTask) return res.status(409).json({ error: { code: 'MEDIA_TASK_ACTIVE', message: 'An image generation task is already active.' }, task: mediaTaskSnapshot(getLiveMediaTask(db, currentActiveTask.id)) });
+      } else if (explicitVideoRequest) {
+        if (!isVideoBetaInput({ model, aspect, length: req.body?.length, prompt, clientRequestId })) {
+          return res.status(400).json({
+            error: {
+              code: 'INVALID_VIDEO_BETA_REQUEST',
+              message: `Video Beta requires ${VIDEO_BETA.modelId}, a non-empty prompt, one of ${VIDEO_BETA.allowedLengthsSec.join('/') } seconds, and a supported aspect ratio.`,
+            },
+          });
+        }
+        if (req.body?.image || req.body?.compositionDir || req.body?.audioKind || req.body?.voice) {
+          return res.status(400).json({
+            error: { code: 'VIDEO_BETA_TEXT_ONLY', message: 'Video Beta supports text-to-video only; image, audio, and composition inputs are not available.' },
+          });
+        }
+        if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.mp4$/i.test(output) || sanitizeName(output) !== output) {
+          return res.status(400).json({ error: { code: 'INVALID_OUTPUT', message: 'Output must be a safe MP4 filename.' } });
+        }
+        videoLength = req.body.length;
+        videoBetaMetadata = {
+          providerId: VIDEO_BETA.providerId,
+          modelId: VIDEO_BETA.modelId,
+          resolution: VIDEO_BETA.resolution,
+          durationSec: videoLength,
+          expectedProviderCostUsd: expectedVideoBetaProviderCostUsd(videoLength),
+        };
+        const existingTasks = listMediaTasksByProject(db, projectId, { includeTerminal: true });
+        const sameRequest = existingTasks.find((candidate) => candidate.metadata?.clientRequestId === clientRequestId);
+        if (sameRequest) return res.status(202).json(mediaTaskSnapshot(getLiveMediaTask(db, sameRequest.id)));
+        const activeTask = existingTasks.find((candidate) => candidate.status === 'queued' || candidate.status === 'running');
+        if (activeTask) return res.status(409).json({ error: { code: 'MEDIA_TASK_ACTIVE', message: 'A video generation task is already active.' }, task: mediaTaskSnapshot(getLiveMediaTask(db, activeTask.id)) });
+
+        // Points remain the product ledger unit; the independently recorded
+        // `expectedProviderCostUsd` above is the xAI 720p per-second price.
+        cost = getAiConfig(db)?.costPerCall ?? 1;
       } else {
         cost = getAiConfig(db)?.costPerCall ?? 1;
       }
@@ -6553,7 +6623,9 @@ export async function startServer({
       const task = createMediaTask(db, taskId, projectId, {
         surface,
         model,
-        metadata: explicitImageRequest ? { clientRequestId } : null,
+        metadata: explicitImageRequest || explicitVideoRequest
+          ? { clientRequestId, ...(videoBetaMetadata ? { videoBeta: videoBetaMetadata } : {}) }
+          : null,
       });
       let consumed;
       try {
@@ -6561,8 +6633,8 @@ export async function startServer({
           db,
           user.userId,
           cost,
-          explicitImageRequest ? `image generation ${model}/${sizeTier}` : 'media task (image/video/audio)',
-          explicitImageRequest ? { mediaTaskId: taskId, model, sizeTier } : undefined,
+          explicitImageRequest ? `image generation ${model}/${sizeTier}` : explicitVideoRequest ? `video beta ${model}/${videoLength}s` : 'media task (image/video/audio)',
+          explicitImageRequest || explicitVideoRequest ? { mediaTaskId: taskId, model, ...(explicitImageRequest ? { sizeTier } : {}) } : undefined,
         );
       } catch (error) {
         mediaTasks.delete(taskId);
@@ -6574,7 +6646,7 @@ export async function startServer({
         deleteMediaTask(db, taskId);
         return res.status(402).json({ error: { code: 'INSUFFICIENT_POINTS', message: '积分不足，请充值后再试' } });
       }
-      if (explicitImageRequest) {
+      if (explicitImageRequest || explicitVideoRequest) {
         task.metadata.billing = { state: 'reserved', points: cost, sizeTier, consumeTxId: consumed.txId, userId: user.userId };
         try {
           persistMediaTask(db, task);
@@ -6584,6 +6656,11 @@ export async function startServer({
           deleteMediaTask(db, taskId);
           throw error;
         }
+      }
+      if (explicitVideoRequest) {
+        updateProject(db, project.id, user.userId, {
+          metadata: { ...project.metadata, videoGeneration: { status: 'queued', taskId } },
+        });
       }
       console.error(
         `[task ${taskId.slice(0, 8)}] queued model=${req.body?.model} ` +
@@ -6601,6 +6678,11 @@ export async function startServer({
         deleteMediaTask(db, taskId);
         throw error;
       }
+      if (explicitVideoRequest) {
+        updateProject(db, project.id, user.userId, {
+          metadata: { ...project.metadata, videoGeneration: { status: 'running', taskId } },
+        });
+      }
       const abortController = new AbortController();
       mediaTaskAbortControllers.set(taskId, abortController);
       mediaGenerator({
@@ -6614,7 +6696,7 @@ export async function startServer({
         aspect,
         sizeTier: explicitImageRequest ? sizeTier : undefined,
         length:
-          typeof req.body?.length === 'number' ? req.body.length : undefined,
+          explicitVideoRequest ? videoLength : typeof req.body?.length === 'number' ? req.body.length : undefined,
         duration:
           typeof req.body?.duration === 'number'
             ? req.body.duration
@@ -6626,14 +6708,35 @@ export async function startServer({
         image: req.body?.image,
         onProgress: (line) => appendTaskProgress(db, task, line),
         signal: abortController.signal,
+        requireRealVideo: explicitVideoRequest,
       })
         .then((meta) => {
+          if (explicitVideoRequest && (
+            meta?.providerId !== VIDEO_BETA.providerId
+            || meta?.model !== VIDEO_BETA.modelId
+            || meta?.surface !== 'video'
+            || meta?.mime !== 'video/mp4'
+            || !Number.isFinite(meta?.size)
+            || meta.size <= 0
+            || meta?.usedStubFallback
+            || meta?.intentionalStub
+            || meta?.providerError
+          )) {
+            throw Object.assign(new Error('Video provider did not return a real non-empty MP4 artifact.'), {
+              code: 'VIDEO_REAL_ARTIFACT_REQUIRED', status: 502,
+            });
+          }
           mediaTaskAbortControllers.delete(taskId);
           task.status = 'done';
           task.file = meta;
           if (task.metadata?.billing) task.metadata.billing.state = 'charged';
           task.endedAt = Date.now();
           persistMediaTask(db, task);
+          if (explicitVideoRequest) {
+            updateProject(db, project.id, user.userId, {
+              metadata: { ...project.metadata, videoGeneration: { status: 'succeeded', taskId, artifact: meta.name } },
+            });
+          }
           notifyTaskWaiters(db, task);
           // Trigger render complete notification
           triggerRenderCompleteNotification(db, user.userId, project.name, taskId);
@@ -6666,6 +6769,11 @@ export async function startServer({
           };
           task.endedAt = Date.now();
           persistMediaTask(db, task);
+          if (explicitVideoRequest) {
+            updateProject(db, project.id, user.userId, {
+              metadata: { ...project.metadata, videoGeneration: { status: 'failed', taskId, error: task.error.message } },
+            });
+          }
           notifyTaskWaiters(db, task);
           // Trigger render failed notification
           triggerRenderFailedNotification(db, user.userId, project.name, task.error.message);
@@ -6679,7 +6787,8 @@ export async function startServer({
         taskId,
         status: task.status,
         startedAt: task.startedAt,
-        ...(explicitImageRequest ? { billing: { state: 'reserved', points: cost, sizeTier } } : {}),
+        ...(explicitImageRequest || explicitVideoRequest ? { billing: { state: 'reserved', points: cost, sizeTier } } : {}),
+        ...(videoBetaMetadata ? { videoBeta: videoBetaMetadata } : {}),
       });
     } catch (err) {
       const status = typeof err?.status === 'number' ? err.status : 400;
@@ -6799,7 +6908,7 @@ export async function startServer({
       includeTerminal: includeDone,
     }).map((t) => ({
       taskId: t.id,
-      status: t.status,
+      status: t.surface === 'video' && t.status === 'done' ? 'succeeded' : t.status,
       startedAt: t.startedAt,
       endedAt: t.endedAt,
       elapsed: Math.round(((t.endedAt ?? Date.now()) - t.startedAt) / 1000),
@@ -6810,6 +6919,7 @@ export async function startServer({
       ...(t.status === 'done' ? { file: t.file } : {}),
       ...(t.status === 'failed' || t.status === 'interrupted' ? { error: t.error } : {}),
       ...(t.metadata?.billing ? { billing: { state: t.metadata.billing.state, points: t.metadata.billing.points, sizeTier: t.metadata.billing.sizeTier } } : {}),
+      ...(t.metadata?.videoBeta ? { videoBeta: t.metadata.videoBeta } : {}),
     }));
     tasks.sort((a, b) => b.startedAt - a.startedAt);
     res.json({ tasks });

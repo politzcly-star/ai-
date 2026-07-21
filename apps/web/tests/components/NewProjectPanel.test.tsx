@@ -236,8 +236,8 @@ describe('NewProjectPanel design system defaults', () => {
       'GPT Image 2 image',
       '仪表盘 Beta',
       'Word 文档',
+      'Video Beta',
     ]);
-    expect(screen.queryByRole('tab', { name: 'Video Beta' })).toBeNull();
     expect(screen.queryByRole('tab', { name: 'AI narration Beta' })).toBeNull();
     expect(screen.queryByRole('tab', { name: /Live artifact/i })).toBeNull();
     expect(screen.queryByRole('tab', { name: 'Other' })).toBeNull();
@@ -432,14 +432,14 @@ describe('NewProjectPanel design system defaults', () => {
       'new-project-tab-image',
       'new-project-tab-dashboard',
       'new-project-tab-word',
+      'new-project-tab-video',
     ]);
-    expect(screen.queryByTestId('new-project-tab-video')).toBeNull();
     expect(screen.queryByTestId('new-project-tab-audio')).toBeNull();
     expect(screen.queryByTestId('new-project-tab-live-artifact')).toBeNull();
     expect(screen.queryByTestId('new-project-tab-other')).toBeNull();
   });
 
-  it('preserves legacy video and audio metadata construction without public tabs', () => {
+  it('preserves legacy video and audio metadata construction', () => {
     const base = {
       fidelity: 'high-fidelity' as const,
       speakerNotes: false,

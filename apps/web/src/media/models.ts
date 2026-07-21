@@ -241,7 +241,6 @@ export const IMAGE_MODELS: MediaModel[] = [
     hint: 'OpenAI · 4K, native multimodal',
     provider: 'openai',
     caps: ['t2i', 'i2i', 'inpaint'],
-    default: true,
   },
   {
     id: 'gpt-image-1.5',
@@ -384,6 +383,7 @@ export const VIDEO_MODELS: MediaModel[] = [
     hint: 'xAI · 720p 文生视频 + 图生视频 + 内置音频',
     provider: 'grok',
     caps: ['t2v', 'i2v', 'audio'],
+    default: true,
   },
 
   // Kuaishou Kling.
@@ -426,7 +426,9 @@ export const AUDIO_MODELS_BY_KIND: Record<AudioKind, MediaModel[]> = {
 
 export const MEDIA_ASPECTS: MediaAspect[] = ['1:1', '16:9', '9:16', '4:3', '3:4'];
 
-export const VIDEO_LENGTHS_SEC: number[] = [3, 5, 8, 10, 15, 30];
+// Route B Video Beta uses one documented 720p xAI model.  Keep the picker
+// within the officially supported maximum and the frozen billing bands.
+export const VIDEO_LENGTHS_SEC: number[] = [5, 10, 15];
 export const AUDIO_DURATIONS_SEC: number[] = [5, 10, 15, 30, 60, 120];
 
 export const DEFAULT_IMAGE_MODEL =

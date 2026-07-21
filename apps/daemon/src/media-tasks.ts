@@ -34,9 +34,16 @@ export interface MediaTaskMetadata {
   billing?: {
     state: 'reserved' | 'charged' | 'refunded';
     points: number;
-    sizeTier: '1K' | '2K' | '4K';
+    sizeTier?: '1K' | '2K' | '4K';
     consumeTxId?: string;
     userId?: string;
+  };
+  videoBeta?: {
+    providerId: 'grok';
+    modelId: 'grok-imagine-video';
+    resolution: '720p';
+    durationSec: 5 | 10 | 15;
+    expectedProviderCostUsd: number;
   };
 }
 
@@ -88,6 +95,7 @@ const VALID_STATUSES: ReadonlySet<string> = new Set([
   'queued',
   'running',
   'done',
+  'succeeded',
   'failed',
   'interrupted',
 ]);
@@ -273,7 +281,7 @@ export function reconcileMediaTasksOnBoot(
     const interrupted = db
       .prepare(
         `UPDATE media_tasks
-            SET status = 'interrupted',
+            SET status = CASE WHEN surface = 'video' THEN 'failed' ELSE 'interrupted' END,
                 error_json = ?,
                 ended_at = COALESCE(ended_at, ?),
                 updated_at = ?

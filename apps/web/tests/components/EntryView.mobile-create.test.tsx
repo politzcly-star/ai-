@@ -103,8 +103,8 @@ describe('mobile project creation entry', () => {
       'new-project-tab-image',
       'new-project-tab-dashboard',
       'new-project-tab-word',
+      'new-project-tab-video',
     ]);
-    expect(form.queryByTestId('new-project-tab-video')).toBeNull();
     expect(form.queryByTestId('new-project-tab-audio')).toBeNull();
     expect(form.queryByTestId('new-project-tab-live-artifact')).toBeNull();
     expect(form.queryByTestId('new-project-tab-other')).toBeNull();

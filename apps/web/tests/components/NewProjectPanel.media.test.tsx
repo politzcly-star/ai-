@@ -45,4 +45,35 @@ describe('NewProjectPanel media provider badges', () => {
     expect(openaiGroup?.textContent).toContain('Configured');
     expect(openaiGroup?.textContent).not.toContain('Integrated');
   });
+
+  it('shows only the frozen Grok Video Beta model and supported duration bands', () => {
+    render(
+      <NewProjectPanel
+        skills={[]}
+        designSystems={[]}
+        defaultDesignSystemId={null}
+        templates={[]}
+        promptTemplates={[]}
+        onCreate={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Video Beta' }));
+
+    expect(screen.getByText('grok-imagine-video')).toBeTruthy();
+    expect(screen.queryByText('seedance-2.0')).toBeNull();
+    expect(screen.queryByText('hyperframes-html')).toBeNull();
+    expect(screen.getByRole('option', { name: '5s' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: '10s' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: '15s' })).toBeTruthy();
+    expect(screen.queryByRole('option', { name: '30s' })).toBeNull();
+    expect(screen.getByText('$0.35 USD')).toBeTruthy();
+    expect(screen.getByText(/Provider estimate only; Taolong points are charged separately/)).toBeTruthy();
+
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '10' } });
+    expect(screen.getByText('$0.70 USD')).toBeTruthy();
+
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '15' } });
+    expect(screen.getByText('$1.05 USD')).toBeTruthy();
+  });
 });

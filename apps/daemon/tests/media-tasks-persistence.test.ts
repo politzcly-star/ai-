@@ -152,6 +152,27 @@ describe('media task persistence', () => {
     expect(done?.status).toBe('done');
   });
 
+  it('recovers an in-flight Video Beta task as failed rather than a previewable success', () => {
+    insertMediaTask(db, {
+      id: 'video-running', projectId: 'p1', status: 'running', surface: 'video',
+      model: 'grok-imagine-video', startedAt: 100, updatedAt: 100,
+      metadata: {
+        clientRequestId: 'video:restart-0001',
+        videoBeta: {
+          providerId: 'grok', modelId: 'grok-imagine-video', resolution: '720p',
+          durationSec: 5, expectedProviderCostUsd: 0.35,
+        },
+      },
+    });
+
+    reconcileMediaTasksOnBoot(db, { terminalTtlMs: 10_000, now: 1_000 });
+
+    expect(getMediaTask(db, 'video-running')).toMatchObject({
+      status: 'failed', file: null,
+      error: { code: 'DAEMON_RESTART' },
+    });
+  });
+
   it('keeps recent terminal rows and deletes expired terminal rows by TTL', () => {
     insertMediaTask(db, {
       id: 'recent',

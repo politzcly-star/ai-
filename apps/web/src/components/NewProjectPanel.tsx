@@ -1864,6 +1864,7 @@ function MediaProjectOptions(props:
   }
 
   if (props.surface === 'video') {
+    const providerCostUsd = (props.videoLength * 0.07).toFixed(2);
     return (
       <div className="newproj-media-options">
         <MediaModelCards
@@ -1886,6 +1887,11 @@ function MediaProjectOptions(props:
             ))}
           </select>
         </label>
+        <p className="newproj-video-provider-cost" aria-live="polite">
+          <span>Provider estimate · xAI · 720p</span>
+          <strong>${providerCostUsd} USD</strong>
+          <small>Provider estimate only; Taolong points are charged separately.</small>
+        </p>
       </div>
     );
   }

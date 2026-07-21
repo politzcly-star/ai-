@@ -256,6 +256,8 @@ export async function generateMedia(args: {
   projectRoot: string; projectsRoot: string; projectId: string; surface: MediaSurface; model: string;
   prompt?: string; output?: string; aspect?: string; sizeTier?: MediaSizeTier; length?: number; duration?: number; voice?: string;
   audioKind?: AudioKind; language?: string; compositionDir?: string; image?: string; onProgress?: ProgressFn; signal?: AbortSignal;
+  /** Route B Video Beta forbids stub/fallback/empty artifacts. */
+  requireRealVideo?: boolean;
 }) {
   const {
     projectRoot,
@@ -502,6 +504,23 @@ export async function generateMedia(args: {
     providerNote = `[stub] ${providerNote}`;
   }
 
+  // The broad legacy dispatcher can still be exercised with fixtures, but
+  // the Route B video route must never persist a fallback placeholder as a
+  // playable result.  Validate before writeFile so a failed task has no
+  // misleading media artifact to preview or download.
+  if (args.requireRealVideo) {
+    if (surface !== 'video' || def.provider !== 'grok') {
+      throw Object.assign(new Error('Route B Video Beta requires the xAI grok-imagine-video renderer.'), {
+        code: 'VIDEO_PROVIDER_REQUIRED', status: 400,
+      });
+    }
+    if (intentionalStub || usedStubFallback || providerError || !isMp4Artifact(bytes) || suggestedExt !== '.mp4') {
+      throw Object.assign(new Error('Video provider did not return a real non-empty MP4 artifact.'), {
+        code: 'VIDEO_REAL_ARTIFACT_REQUIRED', status: 502,
+      });
+    }
+  }
+
   // If the real provider returned a different extension than the
   // requested filename, swap it. Saves the agent from having to guess
   // (.png vs .jpg vs .webp) before it knows what the model emits.
@@ -530,6 +549,14 @@ export async function generateMedia(args: {
     intentionalStub,
     warnings,
   };
+}
+
+function isMp4Artifact(bytes: Buffer): boolean {
+  // ISO Base Media File Format starts its first box with a 32-bit length then
+  // the `ftyp` brand.  This is deliberately a cheap structural guard, not a
+  // media-quality assertion; it prevents an HTML/JSON error page or empty
+  // placeholder from being persisted and labelled as a downloadable MP4.
+  return bytes.length >= 12 && bytes.subarray(4, 8).toString('ascii') === 'ftyp';
 }
 
 function autoOutputName(surface: MediaSurface, model: string, audioKind?: AudioKind): string {

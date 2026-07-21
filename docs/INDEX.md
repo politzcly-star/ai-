@@ -10,6 +10,7 @@ and has passed its stated Gate.
 - [M9 Task Packet](../tasks/PLATFORM-HISTORY-CLOSURE-MODULAR-MONOLITH-M9.md)
 - [Route B Dashboard MVP Task Packet](../tasks/ROUTE-B-DASHBOARD-MVP.md)
 - [Route B entry governance Task Packet](../tasks/ROUTE-B-ENTRY-GOVERNANCE.md)
+- [Route B Video Beta MVP Task Packet](../tasks/ROUTE-B-VIDEO-BETA-MVP.md)
 
 ## Retained historical evidence
 

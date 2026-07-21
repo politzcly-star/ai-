@@ -16,6 +16,7 @@ describe('public capability registry', () => {
       'gpt-image-2',
       'dashboard',
       'word',
+      'video-beta',
     ]);
     expect(PUBLIC_CREATION_CAPABILITIES.map((capability) => capability.entry)).toEqual([
       'prototype',
@@ -24,6 +25,7 @@ describe('public capability registry', () => {
       'image',
       'dashboard',
       'word',
+      'video',
     ]);
     expect(CAPABILITY_REGISTRY.find((capability) => capability.id === 'dashboard'))
       .toMatchObject({ entry: 'dashboard', projectKind: 'dashboard', public: true, state: 'beta' });
@@ -31,21 +33,20 @@ describe('public capability registry', () => {
       .toMatchObject({ entry: 'word', projectKind: 'word', public: true, state: 'beta', beta: true });
   });
 
-  it('retains hidden media and legacy definitions for compatibility only', () => {
+  it('publishes the frozen single-model Video Beta while retaining other legacy media hidden', () => {
     expect(CAPABILITY_REGISTRY.find((capability) => capability.id === 'video-beta'))
-      .toMatchObject({ entry: 'video', public: false, state: 'beta' });
+      .toMatchObject({ entry: 'video', public: true, state: 'beta', modelIds: ['grok-imagine-video'] });
     expect(CAPABILITY_REGISTRY.find((capability) => capability.id === 'ai-narration-beta'))
       .toMatchObject({ entry: 'audio', public: false, state: 'beta' });
     expect(PUBLIC_CREATION_CAPABILITIES.map((capability) => capability.entry))
-      .not.toEqual(expect.arrayContaining(['video', 'audio', 'live-artifact', 'other']));
+      .not.toEqual(expect.arrayContaining(['audio', 'live-artifact', 'other']));
   });
 
   it('filters Beta media to backend renderer and TTS model IDs only', () => {
     const video = modelsForCapability('video-beta', VIDEO_MODELS);
     const narration = modelsForCapability('ai-narration-beta', AUDIO_MODELS_BY_KIND.speech);
 
-    expect(video).not.toHaveLength(0);
-    expect(video.every((model) => model.id === 'grok-imagine-video' || model.provider === 'volcengine' || model.id === 'hyperframes-html')).toBe(true);
+    expect(video.map((model) => model.id)).toEqual(['grok-imagine-video']);
     expect(narration.map((model) => model.id)).toEqual([
       'gpt-4o-mini-tts',
       'minimax-tts',
