@@ -249,9 +249,10 @@ export function App() {
         const localCfg = loadConfig();
         const merged = mergeDaemonConfig(localCfg, daemonCfg);
         const mergedWithPet = userPet ? { ...merged, pet: userPet } : merged;
-        const mergedWithMedia = mergeDaemonMediaProviders(mergedWithPet, daemonCfg?.mediaProviders ?? {});
-        if (shouldSyncLocalMediaProvidersToDaemon(mergedWithMedia.mediaProviders, daemonCfg?.mediaProviders ?? null)) {
-          syncMediaProvidersToDaemon(mergedWithMedia.mediaProviders);
+        const daemonMediaProviders = daemonCfg?.mediaProviders ?? {};
+        const mergedWithMedia = mergeDaemonMediaProviders(mergedWithPet, daemonMediaProviders);
+        if (shouldSyncLocalMediaProvidersToDaemon(mergedWithMedia.mediaProviders, daemonMediaProviders)) {
+          syncMediaProvidersToDaemon(mergedWithMedia.mediaProviders, { daemonProviders: daemonMediaProviders });
         }
         setConfig(mergedWithMedia);
         saveConfig(mergedWithMedia);

@@ -105,7 +105,7 @@ describe('useFinalizeProject', () => {
     expect(result.current.status).toBe('error');
     expect(result.current.error?.code).toBe('NETWORK_ERROR');
     expect(result.current.error?.message).toBe(
-      "Couldn't reach the daemon. Make sure it's running.",
+      '无法连接后台服务，请确保服务正在运行。',
     );
   });
 
@@ -132,7 +132,7 @@ describe('useFinalizeProject', () => {
 
     expect(result.current.status).toBe('error');
     expect(result.current.error?.code).toBe('UPSTREAM_UNAVAILABLE');
-    expect(result.current.error?.message).toBe('The Anthropic API is unavailable right now.');
+    expect(result.current.error?.message).toBe('上游 API 当前不可用。');
     expect(result.current.error?.details).toBe(usageCapDetails);
   });
 
@@ -254,7 +254,7 @@ describe('useFinalizeProject', () => {
       expect(result.current.status).toBe('error');
       expect(result.current.error?.code).toBe('TIMEOUT');
       expect(result.current.error?.message).toBe(
-        'Finalize timed out after 130 s. The daemon may still be running.',
+        '打包超时（130秒），后台可能仍在运行。',
       );
     } finally {
       vi.useRealTimers();
@@ -265,7 +265,7 @@ describe('useFinalizeProject', () => {
 describe('messageForCode', () => {
   it('returns the network-error catch-all for unknown codes', () => {
     expect(messageForCode('SOME_NEW_CODE_THE_DAEMON_WILL_ADD')).toBe(
-      "Couldn't reach the daemon. Make sure it's running.",
+      '无法连接后台服务，请确保服务正在运行。',
     );
   });
 });

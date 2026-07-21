@@ -67,7 +67,7 @@ vi.mock('../../src/components/SettingsDialog', () => ({
   }: {
     initial: AppConfig;
     initialSection?: string;
-    onPersist: (next: AppConfig) => void;
+    onPersist: (next: AppConfig, options?: { forceMediaProviderSync?: boolean }) => void;
     onClose: () => void;
   }) => (
     <div role="dialog" aria-label="Settings dialog">
@@ -84,7 +84,7 @@ vi.mock('../../src/components/SettingsDialog', () => ({
                 model: '',
               },
             },
-          })
+          }, { forceMediaProviderSync: true })
         }
       >
         Save media provider
@@ -250,7 +250,7 @@ describe('App media provider sync flows', () => {
             model: '',
           },
         },
-        { daemonProviders: {}, force: undefined, throwOnError: undefined },
+        { force: true, throwOnError: true },
       );
     });
 

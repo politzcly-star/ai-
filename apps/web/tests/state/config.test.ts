@@ -162,7 +162,7 @@ describe('user pet daemon config', () => {
       petId: 'custom',
       custom: { name: 'Pixel', glyph: 'P' },
     });
-    expect(fetchMock).toHaveBeenCalledWith('/api/user-pet', { headers: {} });
+    expect(fetchMock).toHaveBeenCalledWith('/api/user-pet');
   });
 
   it('migrates legacy bundled pet custom text to Chinese when fetched', async () => {

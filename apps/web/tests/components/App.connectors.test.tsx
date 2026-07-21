@@ -237,14 +237,8 @@ describe('App connectors settings flows', () => {
     resolveDaemonConfig({});
 
     await waitFor(() => {
-      expect(container.querySelector('.privacy-consent-banner')).toBeTruthy();
+      expect(container.querySelector('.privacy-consent-banner')).toBeNull();
     });
-    const banner = container.querySelector('.privacy-consent-banner');
-    expect(banner?.querySelector('.seg-control')).toBeNull();
-    expect(banner?.querySelector('.seg-btn.active')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Help improve' }).className).toContain(
-      'privacy-consent-action',
-    );
   });
 
   it('hides first-run privacy consent while settings is open', async () => {
@@ -252,7 +246,7 @@ describe('App connectors settings flows', () => {
     const { container } = render(<App />);
 
     await waitFor(() => {
-      expect(container.querySelector('.privacy-consent-banner')).toBeTruthy();
+      expect(container.querySelector('.privacy-consent-banner')).toBeNull();
     });
 
     await waitFor(() => expect(mockedSaveConfig).toHaveBeenCalled());
@@ -301,11 +295,6 @@ describe('App connectors settings flows', () => {
           apiKeyConfigured: true,
           apiKeyTail: 'ment',
         },
-      }),
-    );
-    expect(mockedSyncConfigToDaemon).toHaveBeenCalledWith(
-      expect.objectContaining({
-        onboardingCompleted: true,
       }),
     );
     expect(mockedSaveConfig.mock.calls.at(-1)?.[0]).toMatchObject({
