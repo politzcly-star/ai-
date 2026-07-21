@@ -66,7 +66,7 @@ describe('Route B Video Beta', () => {
     const generator = vi.fn(async () => ({ name: 'generated-video.mp4', size: 1024, mime: 'video/mp4', model: 'grok-imagine-video', surface: 'video', providerId: 'grok', providerNote: 'fixture real-provider-shaped result' })) as never;
     const started = await startServer({ port: 0, returnServer: true, mediaGenerator: generator }) as Started;
     server = started.server;
-    const fixture = seed({ videoPrompt: 'A stored blue geometric product reveal.' });
+    const fixture = seed({ videoBetaContractVersion: 1, videoPrompt: 'A stored blue geometric product reveal.' });
     const { prompt: _prompt, ...requestWithoutPrompt } = validBody('video:metadata-0001');
 
     const accepted = await request(started, fixture.projectId, fixture.token, requestWithoutPrompt);
@@ -74,6 +74,46 @@ describe('Route B Video Beta', () => {
     const { taskId } = await accepted.json() as { taskId: string };
     expect(generator).toHaveBeenCalledWith(expect.objectContaining({ prompt: 'A stored blue geometric product reveal.' }));
     await expect(wait(started, taskId, fixture.token)).resolves.toMatchObject({ status: 'succeeded' });
+  });
+
+  it('gives an explicit HTTP prompt precedence over stored Video Beta metadata', async () => {
+    const generator = vi.fn(async () => ({ name: 'generated-video.mp4', size: 1024, mime: 'video/mp4', model: 'grok-imagine-video', surface: 'video', providerId: 'grok', providerNote: 'fixture real-provider-shaped result' })) as never;
+    const started = await startServer({ port: 0, returnServer: true, mediaGenerator: generator }) as Started;
+    server = started.server;
+    const fixture = seed({ videoBetaContractVersion: 1, videoPrompt: 'Stored prompt must not win.' });
+
+    const accepted = await request(started, fixture.projectId, fixture.token, { ...validBody('video:explicit-0001'), prompt: 'Explicit request prompt wins.' });
+    expect(accepted.status).toBe(202);
+    expect(generator).toHaveBeenCalledWith(expect.objectContaining({ prompt: 'Explicit request prompt wins.' }));
+  });
+
+  it('rejects an explicit empty prompt even when new metadata has a fallback', async () => {
+    const generator = vi.fn() as never;
+    const started = await startServer({ port: 0, returnServer: true, mediaGenerator: generator }) as Started;
+    server = started.server;
+    const fixture = seed({ videoBetaContractVersion: 1, videoPrompt: 'Stored fallback must not replace explicit emptiness.' });
+
+    const response = await request(started, fixture.projectId, fixture.token, { ...validBody('video:empty-0001'), prompt: '' });
+    expect(response.status).toBe(400);
+    expect(transactionCount(fixture.userId, 'consume')).toBe(0);
+    expect(transactionCount(fixture.userId, 'refund')).toBe(0);
+    expect(getDb().prepare('SELECT COUNT(*) AS count FROM media_tasks WHERE project_id = ?').get(fixture.projectId)).toMatchObject({ count: 0 });
+    expect(generator).not.toHaveBeenCalled();
+  });
+
+  it('requires an explicit prompt for a legacy project even if historical metadata contains videoPrompt', async () => {
+    const generator = vi.fn() as never;
+    const started = await startServer({ port: 0, returnServer: true, mediaGenerator: generator }) as Started;
+    server = started.server;
+    const fixture = seed({ videoPrompt: 'Historical metadata is read-only.' });
+    const { prompt: _prompt, ...requestWithoutPrompt } = validBody('video:legacy-0001');
+
+    const response = await request(started, fixture.projectId, fixture.token, requestWithoutPrompt);
+    expect(response.status).toBe(400);
+    expect(transactionCount(fixture.userId, 'consume')).toBe(0);
+    expect(transactionCount(fixture.userId, 'refund')).toBe(0);
+    expect(getDb().prepare('SELECT COUNT(*) AS count FROM media_tasks WHERE project_id = ?').get(fixture.projectId)).toMatchObject({ count: 0 });
+    expect(generator).not.toHaveBeenCalled();
   });
 
   it('rejects unlisted models before creating a task or charging points', async () => {

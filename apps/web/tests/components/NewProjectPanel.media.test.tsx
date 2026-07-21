@@ -104,6 +104,7 @@ describe('NewProjectPanel media provider badges', () => {
         kind: 'video',
         videoModel: 'grok-imagine-video',
         videoPrompt: 'A blue geometric product reveal.',
+        videoBetaContractVersion: 1,
         videoAspect: '16:9',
         videoLength: 5,
       },

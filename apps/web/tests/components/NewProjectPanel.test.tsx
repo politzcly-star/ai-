@@ -465,6 +465,7 @@ describe('NewProjectPanel design system defaults', () => {
       kind: 'video',
       videoModel: 'grok-imagine-video',
       videoPrompt: 'Frozen beta prompt',
+      videoBetaContractVersion: 1,
       videoAspect: '9:16',
       videoLength: 10,
     });

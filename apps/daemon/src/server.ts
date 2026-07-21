@@ -6529,13 +6529,15 @@ export async function startServer({
       const explicitVideoRequest = project.metadata?.kind === 'video';
       // An explicitly supplied prompt always wins (including an explicit
       // empty/invalid value, which validation rejects). Only a missing Video
-      // Beta prompt may use the new project metadata fallback. Legacy video
-      // metadata has no `videoPrompt`, so it continues to require an
-      // explicit request prompt and cannot influence the parameter allowlist.
+      // Beta prompt may use metadata from a project created under this
+      // contract version. Legacy metadata is never a prompt fallback, even
+      // if it happens to contain a similarly named historical field.
       const hasExplicitPrompt = req.body != null
         && typeof req.body === 'object'
         && Object.prototype.hasOwnProperty.call(req.body, 'prompt');
-      const metadataVideoPrompt = explicitVideoRequest && typeof project.metadata?.videoPrompt === 'string'
+      const metadataVideoPrompt = explicitVideoRequest
+        && project.metadata?.videoBetaContractVersion === VIDEO_BETA.contractVersion
+        && typeof project.metadata?.videoPrompt === 'string'
         ? project.metadata.videoPrompt.trim()
         : '';
       const prompt = hasExplicitPrompt

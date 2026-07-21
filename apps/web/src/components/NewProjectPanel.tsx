@@ -2190,6 +2190,7 @@ export function buildMetadata(input: {
       // frozen Video Beta metadata contract.
       videoModel: VIDEO_BETA.modelId,
       videoPrompt: input.videoPrompt.trim(),
+      videoBetaContractVersion: VIDEO_BETA.contractVersion,
       videoAspect: VIDEO_BETA.allowedAspects.includes(input.videoAspect as VideoBetaAspect)
         ? input.videoAspect
         : '16:9',

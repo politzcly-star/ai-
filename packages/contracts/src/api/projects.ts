@@ -109,6 +109,8 @@ export interface ProjectMetadata {
   videoModel?: string;
   /** Video Beta only: the user-authored text prompt for the project. */
   videoPrompt?: string;
+  /** Marks a post-contract-closure Video Beta project eligible for prompt fallback. */
+  videoBetaContractVersion?: 1;
   videoLength?: number;
   videoAspect?: MediaAspect;
   videoGeneration?: {

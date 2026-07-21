@@ -10,6 +10,7 @@ export const VIDEO_BETA = {
   providerId: 'grok',
   modelId: 'grok-imagine-video',
   resolution: '720p',
+  contractVersion: 1,
   allowedAspects: ['1:1', '16:9', '9:16'] as const satisfies readonly MediaAspect[],
   allowedLengthsSec: [5, 10, 15] as const,
   priceUsdPerSecond: 0.07,
