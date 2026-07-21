@@ -217,7 +217,25 @@ describe('ProjectView pending prompt seeding', () => {
         videoBetaContractVersion: 1,
         videoAspect: '16:9',
         videoLength: 5,
-      },
+      } as unknown as Project['metadata'],
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('video-generation-pane')).toBeTruthy();
+    });
+    expect(screen.queryByTestId('chat-composer-input')).toBeNull();
+  });
+
+  it('routes a legacy frozen Video Beta contract without kind through the dedicated pane', async () => {
+    renderProjectView({
+      ...project('legacy-video-project'),
+      metadata: {
+        videoModel: 'grok-imagine-video',
+        videoPrompt: 'A floating geometric logo',
+        videoBetaContractVersion: 1,
+        videoAspect: '16:9',
+        videoLength: 5,
+      } as unknown as Project['metadata'],
     });
 
     await waitFor(() => {

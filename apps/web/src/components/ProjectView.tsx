@@ -56,6 +56,7 @@ import { DEFAULT_NOTIFICATIONS } from '../state/config';
 import { notifyLowPoints } from '../state/lowPointsBus';
 import { DashboardProjectPane } from '../modules/dashboard/DashboardProjectPane';
 import { WordProjectPane } from '../modules/word/WordProjectPane';
+import { VIDEO_BETA, type VideoBetaAspect, type VideoBetaLength } from '../modules/video/definition';
 import type { TodoItem } from '../runtime/todos';
 import { appendErrorStatusEvent } from '../runtime/chat-events';
 import { isLiveArtifactTabId, liveArtifactTabId } from '../types';
@@ -118,6 +119,22 @@ import { useTerminalLaunch } from '../hooks/useTerminalLaunch';
 import { buildClipboardPrompt } from '../lib/build-clipboard-prompt';
 import { copyToClipboard } from '../lib/copy-to-clipboard';
 import { effectiveMaxTokens } from '../state/maxTokens';
+
+// Some projects created while Video Beta was being rolled out retained the
+// frozen contract fields but not the UI routing discriminator. Treat that
+// complete, versioned contract as a video project too; do not infer it from a
+// name, prompt, or any partial metadata.
+export function isVideoProject(project: Project): boolean {
+  const metadata = project.metadata;
+  return metadata?.kind === 'video' || (
+    metadata?.videoBetaContractVersion === VIDEO_BETA.contractVersion
+    && metadata.videoModel === VIDEO_BETA.modelId
+    && typeof metadata.videoPrompt === 'string'
+    && metadata.videoPrompt.trim().length > 0
+    && VIDEO_BETA.allowedAspects.includes(metadata.videoAspect as VideoBetaAspect)
+    && VIDEO_BETA.allowedLengthsSec.includes(metadata.videoLength as VideoBetaLength)
+  );
+}
 
 interface Props {
   project: Project;
@@ -2342,7 +2359,7 @@ export function ProjectView({
                 onProjectsRefresh();
               }}
             />
-          ) : project.metadata?.kind === 'video' ? (
+          ) : isVideoProject(project) ? (
             <VideoGenerationPane
               project={project}
               onGenerated={(fileName) => {
