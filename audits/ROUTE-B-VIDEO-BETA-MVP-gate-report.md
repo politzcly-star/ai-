@@ -119,3 +119,11 @@ Decision: **GO — source complete and locally verified; not deployed and not pr
   response was read or recorded.
 - No production mutation, database migration, deployment, restart, remote
   write, push, or paid call was performed.
+
+## Static public-entry naming increment (2026-07-21)
+
+After this Gate, an authorized S1 local-only follow-up shortens the ordinary
+creation labels to 网页/图片 (Web/Image) and matching form titles. It preserves
+the prototype and `gpt-image-2` execution mappings, all Video Beta code, and
+the previous no-deployment/no-real-provider boundary. Its focused checks and
+independent local commit are recorded with that follow-up.

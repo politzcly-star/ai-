@@ -132,7 +132,7 @@ describe('NewProjectPanel design system defaults', () => {
     expect(screen.getByRole('button', { name: 'Wireframe' }).getAttribute('aria-pressed')).toBe('true');
 
     fireEvent.click(screen.getByRole('tab', { name: 'PPT' }));
-    fireEvent.click(screen.getByRole('tab', { name: 'Web / app prototype' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Web' }));
     expect(screen.getByRole('button', { name: 'Wireframe' }).getAttribute('aria-pressed')).toBe('true');
 
     fireEvent.click(screen.getByTestId('create-project'));
@@ -208,7 +208,7 @@ describe('NewProjectPanel design system defaults', () => {
 
     expect(onCreate).toHaveBeenCalledWith(
       expect.objectContaining({
-        name: expect.stringMatching(/^Web \/ app prototype\b/),
+        name: expect.stringMatching(/^Web\b/),
         metadata: expect.objectContaining({
           kind: 'prototype',
           fidelity: 'high-fidelity',
@@ -230,10 +230,10 @@ describe('NewProjectPanel design system defaults', () => {
     );
 
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
-      'Web / app prototype',
+      'Web',
       'PPT',
       'From template',
-      'GPT Image 2 image',
+      'Image',
       '仪表盘 Beta',
       'Word 文档',
       'Video Beta',
@@ -388,7 +388,7 @@ describe('NewProjectPanel design system defaults', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('tab', { name: 'GPT Image 2 image' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Image' }));
     fireEvent.change(screen.getByTestId('new-project-name'), {
       target: { value: 'Image payload metadata' },
     });

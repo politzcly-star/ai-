@@ -105,6 +105,16 @@ describe('mobile project creation entry', () => {
       'new-project-tab-word',
       'new-project-tab-video',
     ]);
+    expect(tabs.map((tab) => tab.textContent)).toEqual([
+      'Web',
+      'PPT',
+      'From template',
+      'Image',
+      '仪表盘 Beta',
+      'Word 文档',
+      'Video Beta',
+    ]);
+    expect(form.queryByRole('tab', { name: /Web \/ app prototype|GPT Image 2 image/i })).toBeNull();
     expect(form.queryByTestId('new-project-tab-audio')).toBeNull();
     expect(form.queryByTestId('new-project-tab-live-artifact')).toBeNull();
     expect(form.queryByTestId('new-project-tab-other')).toBeNull();

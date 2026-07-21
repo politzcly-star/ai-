@@ -39,7 +39,7 @@ describe('NewProjectPanel media provider badges', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('tab', { name: 'GPT Image 2 image' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Image' }));
 
     const openaiGroup = screen.getByText('OpenAI').closest('.newproj-model-group');
     expect(openaiGroup?.textContent).toContain('Configured');

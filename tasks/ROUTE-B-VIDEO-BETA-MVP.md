@@ -16,3 +16,12 @@ Native verification: TypeScript/构建、项目原生 focused tests、UI 在桌�
 Independent review requirement: 实现后由独立 luna_verifier 进行只读复审；P0/P1=0 且 Luna GO 才可 Gate PASS。
 Stop conditions: Provider/真实模型或计价/异步协议不可证明；扣费退款不安全；伪成功/重复付费风险；兼容或回归破坏；三次同一具体修复仍无法通过。
 Gate Report path: `audits/ROUTE-B-VIDEO-BETA-MVP-gate-report.md`
+
+## Static public-entry naming increment (2026-07-21)
+
+Authorized S1 follow-up on commit `585d98f`: public creation labels change
+only from 网页/应用原型 to 网页 and GPT Image 2 图片 to 图片 (English: Web and
+Image), including matching form titles and focused tests. Registry IDs,
+project kinds, intents, skills, execution carriers, provider/model contracts,
+artifacts, routes, old-project display names, billing, and Video Beta behavior
+remain frozen. This is local-only, not a deployment or Provider-run claim.

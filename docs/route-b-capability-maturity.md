@@ -8,9 +8,9 @@ media-quality Gate.
 
 | Capability | Public state | Integrated execution evidence | Public claim |
 | --- | --- | --- | --- |
-| 网页/应用原型 | available | Existing prototype workflow | Formal capability |
+| 网页 | available | Existing prototype workflow | Formal capability; interactive front-end prototype only |
 | PPT | available | Existing deck/PPT workflow | Formal capability |
-| GPT Image 2 图片 | available | Existing `gpt-image-2` media renderer | Formal capability |
+| 图片 | available | Existing `gpt-image-2` media renderer | Formal capability; public short name only |
 | 从模板创建 | available | Existing saved-template snapshot reuse | Creation mode; preserves snapshot semantics |
 | 视频 | public Beta | xAI `grok-imagine-video` only; asynchronous task polling and project-local MP4 persistence | Beta: text-to-video only, 720p, 5/10/15 seconds, 16:9/9:16/1:1; no reference image, editing, extension, audio controls, public link, or provider choice |
 | AI 配音 | hidden | Compatibility definition retained; no ordinary creation entry | Not publicly exposed pending its dedicated acceptance thread |
@@ -74,6 +74,14 @@ The current public order is prototype, deck, template, image, Dashboard Beta,
 Word Beta, and Video Beta. Audio, live-artifact/web, and other/freeform
 definitions remain for compatibility but have no public creation entry and
 must not return synthetic success responses.
+
+## Static public-entry naming increment (2026-07-21)
+
+The ordinary creation entry now renders `网页` / `Web` and `图片` / `Image`.
+This is presentation-only: the former remains the interactive prototype
+workflow, and the latter still uses the existing `gpt-image-2` renderer. No
+capability ID, project kind, intent, model, provider, artifact type, route,
+old project display name, deployment, or public-link promise changed.
 
 ## Screenshot anomaly acceptance
 
