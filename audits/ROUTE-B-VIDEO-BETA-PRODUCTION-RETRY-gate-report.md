@@ -123,3 +123,12 @@ does not repair the product P1.
   checks.  Future work must constrain the Video Beta controls and add a
   production-relevant regression for text-only/no-audio and exactly the three
   allowed ratios, then repeat the entire release sequence.
+
+## Follow-up link (source repair only)
+
+The historical **NO-GO / rolled-back** decision above is unchanged. The
+authorized local source/test remediation is tracked by
+[ROUTE-B-VIDEO-BETA-UI-CONTRACT-CLOSURE.md](../tasks/ROUTE-B-VIDEO-BETA-UI-CONTRACT-CLOSURE.md).
+Its separate Gate Report is the only place that may record the subsequent
+local verification outcome; this link does not imply a new deployment, real
+provider call, spend, or production PASS.

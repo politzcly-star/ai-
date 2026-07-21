@@ -60,13 +60,17 @@ describe('NewProjectPanel media provider badges', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'Video Beta' }));
 
-    expect(screen.getByText('grok-imagine-video')).toBeTruthy();
+    expect(screen.getByTestId('video-beta-model-contract').textContent).toContain('xAI · grok-imagine-video');
+    expect(screen.getByTestId('video-beta-model-contract').textContent).toContain('Text-to-video only · 720p');
     expect(screen.queryByText('seedance-2.0')).toBeNull();
     expect(screen.queryByText('hyperframes-html')).toBeNull();
     expect(screen.getByRole('option', { name: '5s' })).toBeTruthy();
     expect(screen.getByRole('option', { name: '10s' })).toBeTruthy();
     expect(screen.getByRole('option', { name: '15s' })).toBeTruthy();
     expect(screen.queryByRole('option', { name: '30s' })).toBeNull();
+    expect(screen.queryByText('4:3')).toBeNull();
+    expect(screen.queryByText('3:4')).toBeNull();
+    expect(screen.queryByText(/image-to-video|reference image|upload image|built-in audio|voiceover|subtitles/i)).toBeNull();
     expect(screen.getByText('$0.35 USD')).toBeTruthy();
     expect(screen.getByText(/Provider estimate only; Taolong points are charged separately/)).toBeTruthy();
 
@@ -75,5 +79,34 @@ describe('NewProjectPanel media provider badges', () => {
 
     fireEvent.change(screen.getByRole('combobox'), { target: { value: '15' } });
     expect(screen.getByText('$1.05 USD')).toBeTruthy();
+  });
+
+  it('creates fixed Video Beta metadata without a prompt template or general-catalogue state', () => {
+    const onCreate = vi.fn();
+    render(
+      <NewProjectPanel
+        skills={[]}
+        designSystems={[]}
+        defaultDesignSystemId={null}
+        templates={[]}
+        promptTemplates={[]}
+        onCreate={onCreate}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Video Beta' }));
+    fireEvent.change(screen.getByTestId('new-project-name'), { target: { value: 'Contract video' } });
+    fireEvent.change(screen.getByTestId('video-prompt'), { target: { value: 'A blue geometric product reveal.' } });
+    fireEvent.click(screen.getByTestId('create-project'));
+
+    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({
+      metadata: {
+        kind: 'video',
+        videoModel: 'grok-imagine-video',
+        videoPrompt: 'A blue geometric product reveal.',
+        videoAspect: '16:9',
+        videoLength: 5,
+      },
+    }));
   });
 });

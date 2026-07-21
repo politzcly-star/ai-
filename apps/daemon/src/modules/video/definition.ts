@@ -27,16 +27,19 @@ export function isVideoBetaInput(input: {
   model: unknown;
   aspect: unknown;
   length: unknown;
+  resolution: unknown;
   prompt: unknown;
   clientRequestId: unknown;
 }): input is {
   model: typeof VIDEO_BETA.modelId;
   aspect: SupportedVideoBetaAspect;
   length: VideoBetaLength;
+  resolution: typeof VIDEO_BETA.resolution;
   prompt: string;
   clientRequestId: string;
 } {
   return input.model === VIDEO_BETA.modelId
+    && input.resolution === VIDEO_BETA.resolution
     && typeof input.prompt === 'string'
     && input.prompt.trim().length > 0
     && input.prompt.trim().length <= 12_000

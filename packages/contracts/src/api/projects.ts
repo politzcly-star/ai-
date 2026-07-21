@@ -107,6 +107,8 @@ export interface ProjectMetadata {
   imageSizeTier?: ImageSizeTier;
   imageStyle?: string;
   videoModel?: string;
+  /** Video Beta only: the user-authored text prompt for the project. */
+  videoPrompt?: string;
   videoLength?: number;
   videoAspect?: MediaAspect;
   videoGeneration?: {

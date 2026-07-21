@@ -357,21 +357,33 @@ async function runMediaGenerate(rawArgs) {
     process.exit(2);
   }
 
-  const body = {
-    surface,
-    model: flags.model,
-    prompt: flags.prompt,
-    output: flags.output,
-    aspect: flags.aspect,
-    voice: flags.voice,
-    audioKind: flags['audio-kind'],
-    compositionDir: flags['composition-dir'],
-    image: flags.image,
-    language: flags.language,
-    ...(surface === 'video' ? { clientRequestId: `video:${randomUUID()}` } : {}),
-  };
-  if (flags.length != null) body.length = Number(flags.length);
-  if (flags.duration != null) body.duration = Number(flags.duration);
+  // Video Beta's transport contract is intentionally narrower than the
+  // generic media CLI. Keep its request shape aligned with the daemon's
+  // allowlist so an old output/image/audio flag cannot leak into a new run.
+  const body: Record<string, unknown> = surface === 'video'
+    ? {
+      surface,
+      model: flags.model,
+      resolution: '720p',
+      prompt: flags.prompt,
+      aspect: flags.aspect,
+      length: flags.length == null ? undefined : Number(flags.length),
+      clientRequestId: `video:${randomUUID()}`,
+    }
+    : {
+      surface,
+      model: flags.model,
+      prompt: flags.prompt,
+      output: flags.output,
+      aspect: flags.aspect,
+      voice: flags.voice,
+      audioKind: flags['audio-kind'],
+      compositionDir: flags['composition-dir'],
+      image: flags.image,
+      language: flags.language,
+    };
+  if (surface !== 'video' && flags.length != null) body.length = Number(flags.length);
+  if (surface !== 'video' && flags.duration != null) body.duration = Number(flags.duration);
 
   const url = `${daemonUrl.replace(/\/$/, '')}/api/projects/${encodeURIComponent(projectId)}/media/generate`;
   let resp;

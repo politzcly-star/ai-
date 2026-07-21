@@ -4,8 +4,8 @@ import { useT } from '../i18n';
 import {
   DEFAULT_AUDIO_MODEL,
   DEFAULT_IMAGE_MODEL,
-  DEFAULT_VIDEO_MODEL,
 } from '../media/models';
+import { VIDEO_BETA } from '../modules/video/definition';
 import type {
   AgentInfo,
   AppConfig,
@@ -847,7 +847,7 @@ function metadataForSkill(skill: SkillSummary): ProjectMetadata {
     return { kind, imageModel: DEFAULT_IMAGE_MODEL, imageAspect: '1:1' };
   }
   if (kind === 'video') {
-    return { kind, videoModel: DEFAULT_VIDEO_MODEL, videoAspect: '16:9', videoLength: 5 };
+    return { kind, videoModel: VIDEO_BETA.modelId, videoAspect: '16:9', videoLength: 5 };
   }
   if (kind === 'audio') {
     return {

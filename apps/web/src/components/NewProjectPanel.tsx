@@ -27,13 +27,10 @@ import {
   AUDIO_MODELS_BY_KIND,
   DEFAULT_AUDIO_MODEL,
   DEFAULT_IMAGE_MODEL,
-  DEFAULT_VIDEO_MODEL,
   findProvider,
   IMAGE_MODELS,
   MEDIA_ASPECTS,
   type MediaModel,
-  VIDEO_LENGTHS_SEC,
-  VIDEO_MODELS,
 } from '../media/models';
 import { Icon } from './Icon';
 import { Skeleton } from './Loading';
@@ -60,6 +57,12 @@ import {
   WORD_TITLE,
   wordMetadata,
 } from '../modules/word/definition';
+import {
+  VIDEO_BETA,
+  expectedVideoBetaProviderCostUsd,
+  type VideoBetaAspect,
+  type VideoBetaLength,
+} from '../modules/video/definition';
 
 /**
  * Best-effort flattening of the `details` field that the
@@ -234,9 +237,9 @@ export function NewProjectPanel({
   const [imageModel, setImageModel] = useState(DEFAULT_IMAGE_MODEL);
   const [imageAspect, setImageAspect] = useState<MediaAspect>('1:1');
   const [imageStyle, setImageStyle] = useState('');
-  const [videoModel, setVideoModel] = useState(DEFAULT_VIDEO_MODEL);
-  const [videoAspect, setVideoAspect] = useState<MediaAspect>('16:9');
-  const [videoLength, setVideoLength] = useState(5);
+  const [videoPrompt, setVideoPrompt] = useState('');
+  const [videoAspect, setVideoAspect] = useState<VideoBetaAspect>('16:9');
+  const [videoLength, setVideoLength] = useState<VideoBetaLength>(5);
   const [audioKind, setAudioKind] = useState<AudioKind>('speech');
   const [audioModel, setAudioModel] = useState(DEFAULT_AUDIO_MODEL.speech);
   const [audioDuration, setAudioDuration] = useState(10);
@@ -247,8 +250,6 @@ export function NewProjectPanel({
   // what gets carried to the agent — that's the "optimize the template"
   // affordance the design brief asks for.
   const [imagePromptTemplate, setImagePromptTemplate] =
-    useState<PromptTemplatePick | null>(null);
-  const [videoPromptTemplate, setVideoPromptTemplate] =
     useState<PromptTemplatePick | null>(null);
 
   // Design system is meaningful only for the structured/visual surfaces
@@ -353,7 +354,8 @@ export function NewProjectPanel({
     !loading &&
     (tab !== 'template' || templateId != null) &&
     (tab !== 'dashboard' || dashboardBrief.trim().length > 0) &&
-    (tab !== 'word' || wordRequirement.trim().length > 0);
+    (tab !== 'word' || wordRequirement.trim().length > 0) &&
+    (tab !== 'video' || videoPrompt.trim().length > 0);
 
   function updateTabScrollState() {
     const el = tabsRef.current;
@@ -409,11 +411,7 @@ export function NewProjectPanel({
     const { primary: primaryDs, inspirations } =
       buildDesignSystemCreateSelection(showDesignSystemPicker, selectedDsIds);
     const promptTemplatePick =
-      tab === 'image'
-        ? imagePromptTemplate
-        : tab === 'video'
-          ? videoPromptTemplate
-          : null;
+      tab === 'image' ? imagePromptTemplate : null;
     const metadata = tab === 'dashboard'
       ? dashboardMetadata(dashboardBrief)
       : tab === 'word'
@@ -428,7 +426,7 @@ export function NewProjectPanel({
       imageModel,
       imageAspect,
       imageStyle,
-      videoModel,
+      videoPrompt,
       videoAspect,
       videoLength,
       audioKind,
@@ -609,6 +607,21 @@ export function NewProjectPanel({
           </div>
         ) : null}
 
+        {tab === 'video' ? (
+          <div className="newproj-section" data-testid="video-prompt-field">
+            <label className="newproj-label" htmlFor="video-prompt">Video prompt</label>
+            <textarea
+              id="video-prompt"
+              className="newproj-name"
+              data-testid="video-prompt"
+              placeholder="Describe the video you want to generate"
+              value={videoPrompt}
+              onChange={(e) => setVideoPrompt(e.target.value)}
+              rows={4}
+            />
+          </div>
+        ) : null}
+
         {showDesignSystemPicker ? (
           <DesignSystemPicker
             designSystems={designSystems}
@@ -627,15 +640,6 @@ export function NewProjectPanel({
             templates={promptTemplates}
             value={imagePromptTemplate}
             onChange={setImagePromptTemplate}
-          />
-        ) : null}
-
-        {tab === 'video' ? (
-          <PromptTemplatePicker
-            surface="video"
-            templates={promptTemplates}
-            value={videoPromptTemplate}
-            onChange={setVideoPromptTemplate}
           />
         ) : null}
 
@@ -696,11 +700,8 @@ export function NewProjectPanel({
         {tab === 'video' ? (
           <MediaProjectOptions
             surface="video"
-            videoModel={videoModel}
             videoAspect={videoAspect}
             videoLength={videoLength}
-            mediaProviders={mediaProviders}
-            onVideoModel={setVideoModel}
             onVideoAspect={setVideoAspect}
             onVideoLength={setVideoLength}
           />
@@ -1813,13 +1814,10 @@ function MediaProjectOptions(props:
     }
   | {
       surface: 'video';
-      videoModel: string;
-      videoAspect: MediaAspect;
-      videoLength: number;
-      mediaProviders?: Record<string, MediaProviderCredentials>;
-      onVideoModel: (value: string) => void;
-      onVideoAspect: (value: MediaAspect) => void;
-      onVideoLength: (value: number) => void;
+      videoAspect: VideoBetaAspect;
+      videoLength: VideoBetaLength;
+      onVideoAspect: (value: VideoBetaAspect) => void;
+      onVideoLength: (value: VideoBetaLength) => void;
     }
   | {
       surface: 'audio';
@@ -1864,25 +1862,26 @@ function MediaProjectOptions(props:
   }
 
   if (props.surface === 'video') {
-    const providerCostUsd = (props.videoLength * 0.07).toFixed(2);
+    const providerCostUsd = expectedVideoBetaProviderCostUsd(props.videoLength);
     return (
       <div className="newproj-media-options">
-        <MediaModelCards
-          label={t('newproj.modelLabel')}
-          models={supportedModels('video-beta', VIDEO_MODELS)}
-          mediaProviders={props.mediaProviders}
-          value={props.videoModel}
-          onChange={props.onVideoModel}
-        />
+        <div className="newproj-media-field" data-testid="video-beta-model-contract">
+          <div className="newproj-label">{t('newproj.modelLabel')}</div>
+          <div className="newproj-card newproj-model-card active" aria-label="Video Beta model">
+            <span className="newproj-model-name">{VIDEO_BETA.providerLabel} · {VIDEO_BETA.modelId}</span>
+            <span className="newproj-model-hint">Text-to-video only · {VIDEO_BETA.resolution}</span>
+          </div>
+        </div>
         <AspectCards
           label={t('newproj.aspectLabel')}
           value={props.videoAspect}
-          onChange={props.onVideoAspect}
+          onChange={(value) => props.onVideoAspect(value as VideoBetaAspect)}
+          aspects={VIDEO_BETA.allowedAspects}
         />
         <label className="newproj-label">
           <span>{t('newproj.videoLengthLabel')}</span>
-          <select value={props.videoLength} onChange={(e) => props.onVideoLength(Number(e.target.value))}>
-            {VIDEO_LENGTHS_SEC.map((sec) => (
+          <select value={props.videoLength} onChange={(e) => props.onVideoLength(Number(e.target.value) as VideoBetaLength)}>
+            {VIDEO_BETA.allowedLengthsSec.map((sec) => (
               <option key={sec} value={sec}>{t('newproj.videoLengthSeconds', { n: sec })}</option>
             ))}
           </select>
@@ -2047,17 +2046,19 @@ function AspectCards({
   label,
   value,
   onChange,
+  aspects = MEDIA_ASPECTS,
 }: {
   label: string;
   value: MediaAspect;
   onChange: (value: MediaAspect) => void;
+  aspects?: readonly MediaAspect[];
 }) {
   const t = useT();
   return (
     <div className="newproj-media-field">
       <div className="newproj-label">{label}</div>
       <div className="newproj-option-grid aspect-grid">
-        {MEDIA_ASPECTS.map((aspect) => (
+        {aspects.map((aspect) => (
           <button
             key={aspect}
             type="button"
@@ -2130,7 +2131,8 @@ export function buildMetadata(input: {
   imageModel: string;
   imageAspect: MediaAspect;
   imageStyle: string;
-  videoModel: string;
+  videoPrompt: string;
+  videoModel?: string;
   videoAspect: MediaAspect;
   videoLength: number;
   audioKind: AudioKind;
@@ -2184,11 +2186,16 @@ export function buildMetadata(input: {
   if (input.tab === 'video') {
     return {
       kind,
-      videoModel: input.videoModel,
-      videoAspect: input.videoAspect,
-      videoLength: input.videoLength,
-      ...buildPromptTemplateMetadata(input.promptTemplate),
-      ...inspirations,
+      // Do not carry generic-catalogue selections or template state into the
+      // frozen Video Beta metadata contract.
+      videoModel: VIDEO_BETA.modelId,
+      videoPrompt: input.videoPrompt.trim(),
+      videoAspect: VIDEO_BETA.allowedAspects.includes(input.videoAspect as VideoBetaAspect)
+        ? input.videoAspect
+        : '16:9',
+      videoLength: VIDEO_BETA.allowedLengthsSec.includes(input.videoLength as VideoBetaLength)
+        ? input.videoLength
+        : 5,
     };
   }
   if (input.tab === 'audio') {

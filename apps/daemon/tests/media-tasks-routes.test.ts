@@ -118,11 +118,11 @@ describe('media task route recovery', () => {
     const duplicateResponses = await Promise.all([
       fetch(`${restarted.url}/api/projects/${encodeURIComponent(projectId)}/media/generate`, {
         method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-        body: JSON.stringify({ surface: 'video', model: 'grok-imagine-video', prompt: 'A blue geometric product reveal.', aspect: '16:9', length: 5, clientRequestId: 'video:restart-0001' }),
+        body: JSON.stringify({ surface: 'video', model: 'grok-imagine-video', resolution: '720p', prompt: 'A blue geometric product reveal.', aspect: '16:9', length: 5, clientRequestId: 'video:restart-0001' }),
       }),
       fetch(`${restarted.url}/api/projects/${encodeURIComponent(projectId)}/media/generate`, {
         method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-        body: JSON.stringify({ surface: 'video', model: 'grok-imagine-video', prompt: 'A blue geometric product reveal.', aspect: '16:9', length: 5, clientRequestId: 'video:restart-0001' }),
+        body: JSON.stringify({ surface: 'video', model: 'grok-imagine-video', resolution: '720p', prompt: 'A blue geometric product reveal.', aspect: '16:9', length: 5, clientRequestId: 'video:restart-0001' }),
       }),
     ]);
     expect(duplicateResponses.map((response) => response.status)).toEqual([202, 202]);

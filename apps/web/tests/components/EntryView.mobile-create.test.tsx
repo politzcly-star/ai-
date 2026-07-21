@@ -120,6 +120,12 @@ describe('mobile project creation entry', () => {
     expect(form.queryByTestId('new-project-tab-other')).toBeNull();
     expect(shell).not.toBeNull();
 
+    fireEvent.click(form.getByRole('tab', { name: 'Video Beta' }));
+    expect(form.getByTestId('video-beta-model-contract').textContent).toContain('xAI · grok-imagine-video');
+    expect(form.queryByText('4:3')).toBeNull();
+    expect(form.queryByText('3:4')).toBeNull();
+    expect(form.queryByText(/image-to-video|built-in audio|reference image|upload image/i)).toBeNull();
+
     const styles = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8');
     expect(styles).toMatch(/\.newproj-tabs-shell\s*\{[^}]*overflow:\s*hidden;/);
     expect(styles).toMatch(/\.newproj-tabs\s*\{[^}]*overflow-x:\s*auto;/);

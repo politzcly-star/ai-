@@ -98,3 +98,14 @@ are PPT, image, document, dashboard, video, and audio. Shared layers retain
 only auth, project, task, provider, artifact, billing, and audit concerns.
 Existing PPT and image paths remain behavior-compatible while this boundary is
 introduced.
+
+## Video Beta UI-contract closure follow-up (2026-07-21)
+
+The second production-retry Gate remains a **NO-GO / rolled-back** historical
+fact. Its remediation is frozen in
+[ROUTE-B-VIDEO-BETA-UI-CONTRACT-CLOSURE.md](../tasks/ROUTE-B-VIDEO-BETA-UI-CONTRACT-CLOSURE.md):
+the public Video Beta form and new-generation HTTP boundary now use a module
+owned allowlist rather than the broad media catalogue. The only new-generation
+contract is xAI `grok-imagine-video`, fixed 720p, text-only, 1:1/16:9/9:16,
+and 5/10/15 seconds with the recorded provider estimates. This source-level
+follow-up is not a deployment or a production acceptance result.

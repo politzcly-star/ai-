@@ -34,7 +34,7 @@ describe('Route B Video Beta', () => {
   }
 
   function validBody(clientRequestId = 'video:req-0001') {
-    return { surface: 'video', model: 'grok-imagine-video', prompt: 'A blue geometric product reveal.', aspect: '16:9', length: 5, clientRequestId };
+    return { surface: 'video', model: 'grok-imagine-video', resolution: '720p', prompt: 'A blue geometric product reveal.', aspect: '16:9', length: 5, clientRequestId };
   }
 
   async function wait(started: Started, taskId: string, token: string) {
@@ -75,16 +75,29 @@ describe('Route B Video Beta', () => {
     expect(generator).not.toHaveBeenCalled();
   });
 
-  it('keeps the MVP text-only and rejects image-to-video before billing', async () => {
+  it('rejects forged image, audio, frame, resolution, and extension inputs before provider or billing', async () => {
     const generator = vi.fn() as never;
     const started = await startServer({ port: 0, returnServer: true, mediaGenerator: generator }) as Started;
     server = started.server;
     const fixture = seed();
 
-    const response = await request(started, fixture.projectId, fixture.token, { ...validBody(), image: 'first-frame.png' });
-    expect(response.status).toBe(400);
-    await expect(response.json()).resolves.toMatchObject({ error: { code: 'VIDEO_BETA_TEXT_ONLY' } });
+    for (const forged of [
+      { image: 'reference.png' },
+      { audio: true },
+      { firstFrame: 'first.png' },
+      { lastFrame: 'last.png' },
+      { resolution: '1080p' },
+      { aspect: '4:3' },
+      { length: 30 },
+      { template: 'promo' },
+    ]) {
+      const response = await request(started, fixture.projectId, fixture.token, { ...validBody(), ...forged });
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toMatchObject({ error: { code: 'INVALID_VIDEO_BETA_REQUEST' } });
+    }
     expect(transactionCount(fixture.userId, 'consume')).toBe(0);
+    expect(transactionCount(fixture.userId, 'refund')).toBe(0);
+    expect(getDb().prepare('SELECT COUNT(*) AS count FROM media_tasks WHERE project_id = ?').get(fixture.projectId)).toMatchObject({ count: 0 });
     expect(generator).not.toHaveBeenCalled();
   });
 

@@ -449,6 +449,7 @@ describe('NewProjectPanel design system defaults', () => {
       imageModel: 'gpt-image-2',
       imageAspect: '1:1' as const,
       imageStyle: '',
+      videoPrompt: '  Frozen beta prompt  ',
       videoModel: 'doubao-seedance-2-0-260128',
       videoAspect: '9:16' as const,
       videoLength: 10,
@@ -462,7 +463,8 @@ describe('NewProjectPanel design system defaults', () => {
 
     expect(buildMetadata({ ...base, tab: 'video' })).toEqual({
       kind: 'video',
-      videoModel: 'doubao-seedance-2-0-260128',
+      videoModel: 'grok-imagine-video',
+      videoPrompt: 'Frozen beta prompt',
       videoAspect: '9:16',
       videoLength: 10,
     });

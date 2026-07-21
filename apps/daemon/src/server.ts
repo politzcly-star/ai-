@@ -6577,17 +6577,17 @@ export async function startServer({
         const currentActiveTask = currentTasks.find((candidate) => candidate.status === 'queued' || candidate.status === 'running');
         if (currentActiveTask) return res.status(409).json({ error: { code: 'MEDIA_TASK_ACTIVE', message: 'An image generation task is already active.' }, task: mediaTaskSnapshot(getLiveMediaTask(db, currentActiveTask.id)) });
       } else if (explicitVideoRequest) {
-        if (!isVideoBetaInput({ model, aspect, length: req.body?.length, prompt, clientRequestId })) {
+        const videoRequestKeys = new Set(['surface', 'model', 'resolution', 'prompt', 'aspect', 'length', 'clientRequestId']);
+        const hasOnlyVideoBetaKeys = req.body != null
+          && typeof req.body === 'object'
+          && !Array.isArray(req.body)
+          && Object.keys(req.body).every((key) => videoRequestKeys.has(key));
+        if (!hasOnlyVideoBetaKeys || !isVideoBetaInput({ model, aspect, length: req.body?.length, resolution: req.body?.resolution, prompt, clientRequestId })) {
           return res.status(400).json({
             error: {
               code: 'INVALID_VIDEO_BETA_REQUEST',
-              message: `Video Beta requires ${VIDEO_BETA.modelId}, a non-empty prompt, one of ${VIDEO_BETA.allowedLengthsSec.join('/') } seconds, and a supported aspect ratio.`,
+              message: `Video Beta requires ${VIDEO_BETA.modelId} at ${VIDEO_BETA.resolution}, a non-empty prompt, one of ${VIDEO_BETA.allowedLengthsSec.join('/') } seconds, and a supported aspect ratio without extension fields.`,
             },
-          });
-        }
-        if (req.body?.image || req.body?.compositionDir || req.body?.audioKind || req.body?.voice) {
-          return res.status(400).json({
-            error: { code: 'VIDEO_BETA_TEXT_ONLY', message: 'Video Beta supports text-to-video only; image, audio, and composition inputs are not available.' },
           });
         }
         if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.mp4$/i.test(output) || sanitizeName(output) !== output) {
