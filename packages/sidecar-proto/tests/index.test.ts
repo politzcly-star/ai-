@@ -6,7 +6,7 @@ import {
   normalizeDesktopSidecarMessage,
   normalizeNamespace,
   normalizeSidecarStamp,
-  OPEN_DESIGN_SIDECAR_CONTRACT,
+  TAOLONG_SIDECAR_CONTRACT,
   SIDECAR_MESSAGES,
   SIDECAR_SOURCES,
   SIDECAR_STAMP_FIELDS,
@@ -26,10 +26,10 @@ const validStamp = {
   source: SIDECAR_SOURCES.TOOLS_DEV,
 };
 
-describe("open-design sidecar contract", () => {
+describe("taolong sidecar contract", () => {
   it("exports the canonical five-field stamp descriptor", () => {
     expect(SIDECAR_STAMP_FIELDS).toEqual(["app", "mode", "namespace", "ipc", "source"]);
-    expect(OPEN_DESIGN_SIDECAR_CONTRACT.stampFlags).toEqual({
+    expect(TAOLONG_SIDECAR_CONTRACT.stampFlags).toEqual({
       app: STAMP_APP_FLAG,
       ipc: STAMP_IPC_FLAG,
       mode: STAMP_MODE_FLAG,

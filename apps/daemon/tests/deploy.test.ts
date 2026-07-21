@@ -1483,6 +1483,7 @@ describe('cloudflare pages deploys', () => {
       const db = openDatabase(root, { dataDir: path.join(root, '.od') });
       insertProject(db, {
         id: 'project-1',
+        userId: 'deployment-test-user',
         name: 'Project 1',
         skillId: null,
         designSystemId: null,

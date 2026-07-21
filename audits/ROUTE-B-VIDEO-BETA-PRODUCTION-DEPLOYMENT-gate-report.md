@@ -103,3 +103,12 @@ independently rechecked risks an unclear recovery/charge outcome during the
 sole authorized paid 5-second request.
 
 Next action: the source owner should repair or explicitly resolve the two independent failing daemon tests (especially `media-tasks-routes.test.ts`) and the workspace typecheck blocker, then request a fresh controlled deployment run. That run must repeat preflight before building a new timestamped candidate tag and must submit at most one real video request.
+
+## Historical NO-GO follow-up (2026-07-21)
+
+This report's historical **NO-GO / BLOCKED** decision and its zero-production-
+action evidence are unchanged. The three local P1 blockers are addressed in
+[the separate blocker-closure report](ROUTE-B-VIDEO-BETA-DEPLOYMENT-BLOCKER-CLOSURE-gate-report.md).
+That local closure is not a production release or acceptance decision: any
+deployment attempt must repeat the frozen controlled-deployment preflight and
+authorization boundary.

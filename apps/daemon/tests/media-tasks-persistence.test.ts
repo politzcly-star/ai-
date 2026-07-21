@@ -152,7 +152,7 @@ describe('media task persistence', () => {
     expect(done?.status).toBe('done');
   });
 
-  it('recovers an in-flight Video Beta task as failed rather than a previewable success', () => {
+  it('fails an unrecoverable in-flight Video Beta task rather than publishing a previewable success', () => {
     insertMediaTask(db, {
       id: 'video-running', projectId: 'p1', status: 'running', surface: 'video',
       model: 'grok-imagine-video', startedAt: 100, updatedAt: 100,
