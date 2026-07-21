@@ -103,6 +103,7 @@ import { AppChromeHeader } from './AppChromeHeader';
 import { AvatarMenu } from './AvatarMenu';
 import { ChatPane } from './ChatPane';
 import { ImageGenerationPane } from './ImageGenerationPane';
+import { VideoGenerationPane } from './VideoGenerationPane';
 import { decideAutoOpenAfterWrite } from './auto-open-file';
 import { FileWorkspace } from './FileWorkspace';
 import { CenteredLoader } from './Loading';
@@ -2335,6 +2336,15 @@ export function ProjectView({
             <ImageGenerationPane
               project={project}
               onProjectChange={onProjectChange}
+              onGenerated={(fileName) => {
+                void refreshWorkspaceItems();
+                requestOpenFile(fileName);
+                onProjectsRefresh();
+              }}
+            />
+          ) : project.metadata?.kind === 'video' ? (
+            <VideoGenerationPane
+              project={project}
               onGenerated={(fileName) => {
                 void refreshWorkspaceItems();
                 requestOpenFile(fileName);

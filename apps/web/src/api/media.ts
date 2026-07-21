@@ -30,6 +30,32 @@ export async function generateImage(projectId: string, input: {
   });
 }
 
+/**
+ * Frozen Video Beta request. Keep this payload intentionally closed: the
+ * daemon rejects extension fields for video projects so the UI cannot drift
+ * from the creation-time contract.
+ */
+export async function generateVideo(projectId: string, input: {
+  prompt: string;
+  aspect: Extract<MediaAspect, '1:1' | '16:9' | '9:16'>;
+  length: 5 | 10 | 15;
+  clientRequestId: string;
+}): Promise<ImageMediaTask> {
+  return request(`/api/projects/${encodeURIComponent(projectId)}/media/generate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      surface: 'video',
+      model: 'grok-imagine-video',
+      resolution: '720p',
+      prompt: input.prompt,
+      aspect: input.aspect,
+      length: input.length,
+      clientRequestId: input.clientRequestId,
+    }),
+  });
+}
+
 export async function listImageTasks(projectId: string): Promise<ImageMediaTask[]> {
   const response = await request<{ tasks?: ImageMediaTask[] }>(`/api/projects/${encodeURIComponent(projectId)}/media/tasks?includeDone=1`);
   return response.tasks ?? [];

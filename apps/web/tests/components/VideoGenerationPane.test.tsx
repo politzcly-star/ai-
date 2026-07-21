@@ -1,0 +1,83 @@
+// @vitest-environment jsdom
+
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { Project } from '../../src/types';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../src/api/media', () => ({
+  cancelImageTask: vi.fn(),
+  generateVideo: vi.fn(),
+  listImageTasks: vi.fn(),
+  waitImageTask: vi.fn(),
+}));
+
+vi.mock('../../src/utils/uuid', () => ({ randomUUID: () => 'request-1' }));
+
+import { generateVideo, listImageTasks } from '../../src/api/media';
+import { VideoGenerationPane } from '../../src/components/VideoGenerationPane';
+
+const mockedGenerateVideo = vi.mocked(generateVideo);
+const mockedListImageTasks = vi.mocked(listImageTasks);
+
+const videoProject: Project = {
+  id: 'video-project',
+  name: 'Video project',
+  skillId: null,
+  designSystemId: null,
+  createdAt: 1,
+  updatedAt: 1,
+  metadata: {
+    kind: 'video',
+    videoModel: 'grok-imagine-video',
+    videoPrompt: 'A geometric paper sculpture unfolds',
+    videoBetaContractVersion: 1,
+    videoAspect: '16:9',
+    videoLength: 5,
+  },
+};
+
+describe('VideoGenerationPane', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockedListImageTasks.mockResolvedValue([]);
+  });
+
+  afterEach(cleanup);
+
+  it('uses frozen metadata and shows the 5 second $0.35 provider estimate', async () => {
+    mockedGenerateVideo.mockResolvedValue({ taskId: 'task-1', status: 'done', startedAt: 1 });
+    render(<VideoGenerationPane project={videoProject} onGenerated={vi.fn()} />);
+
+    expect(screen.getByText('$0.35')).toBeTruthy();
+    expect(screen.getByDisplayValue('A geometric paper sculpture unfolds')).toHaveProperty('readOnly', true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Generate video' }));
+    await waitFor(() => {
+      expect(mockedGenerateVideo).toHaveBeenCalledWith('video-project', {
+        prompt: 'A geometric paper sculpture unfolds',
+        aspect: '16:9',
+        length: 5,
+        clientRequestId: 'video:request-1',
+      });
+    });
+  });
+
+  it('keeps an uncertain request key for a safe retry and opens MP4 files from the real succeeded API status', async () => {
+    const onGenerated = vi.fn();
+    mockedGenerateVideo.mockRejectedValue(new Error('Network interrupted'));
+    render(<VideoGenerationPane project={videoProject} onGenerated={onGenerated} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Generate video' }));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Network interrupted'));
+    fireEvent.click(screen.getByRole('button', { name: 'Generate video' }));
+    await waitFor(() => expect(mockedGenerateVideo).toHaveBeenCalledTimes(2));
+    expect(mockedGenerateVideo.mock.calls[0]![1].clientRequestId)
+      .toBe(mockedGenerateVideo.mock.calls[1]![1].clientRequestId);
+
+    mockedListImageTasks.mockResolvedValueOnce([{
+      taskId: 'task-1', status: 'succeeded' as never, startedAt: 1, file: { name: 'generated-video-task-1.mp4', mime: 'video/mp4' },
+    }]);
+    render(<VideoGenerationPane project={videoProject} onGenerated={onGenerated} />);
+    await waitFor(() => expect(onGenerated).toHaveBeenCalledWith('generated-video-task-1.mp4'));
+  });
+});

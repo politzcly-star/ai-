@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../src/api/auth', () => ({ authFetch: vi.fn() }));
 
 import { authFetch } from '../../src/api/auth';
-import { cancelImageTask, generateImage, listImageTasks, waitImageTask } from '../../src/api/media';
+import { cancelImageTask, generateImage, generateVideo, listImageTasks, waitImageTask } from '../../src/api/media';
 
 const mockedAuthFetch = vi.mocked(authFetch);
 
@@ -28,6 +28,27 @@ describe('image media API', () => {
       aspect: '16:9',
       sizeTier: '4K',
       clientRequestId: 'image:req-1',
+    });
+  });
+
+  it('sends only the frozen Video Beta contract fields', async () => {
+    mockedAuthFetch.mockResolvedValue(new Response(JSON.stringify({ taskId: 'video_1', status: 'queued' }), { status: 202 }));
+
+    await generateVideo('project / 1', {
+      prompt: 'A geometric paper sculpture unfolds',
+      aspect: '16:9',
+      length: 5,
+      clientRequestId: 'video:req-1',
+    });
+
+    expect(JSON.parse(String(mockedAuthFetch.mock.calls[0]![1]!.body))).toEqual({
+      surface: 'video',
+      model: 'grok-imagine-video',
+      resolution: '720p',
+      prompt: 'A geometric paper sculpture unfolds',
+      aspect: '16:9',
+      length: 5,
+      clientRequestId: 'video:req-1',
     });
   });
 

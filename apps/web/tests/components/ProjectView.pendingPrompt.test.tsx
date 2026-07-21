@@ -107,6 +107,10 @@ vi.mock('../../src/components/ChatPane', () => ({
   ),
 }));
 
+vi.mock('../../src/components/VideoGenerationPane', () => ({
+  VideoGenerationPane: () => <div data-testid="video-generation-pane" />,
+}));
+
 const mockedListConversations = vi.mocked(listConversations);
 const mockedCreateConversation = vi.mocked(createConversation);
 const mockedListMessages = vi.mocked(listMessages);
@@ -200,6 +204,26 @@ describe('ProjectView pending prompt seeding', () => {
     await waitFor(() => {
       expect(composerValue()).toBe('');
     });
+  });
+
+  it('uses the dedicated video pane at a mobile viewport instead of ChatPane', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+    renderProjectView({
+      ...project('video-project'),
+      metadata: {
+        kind: 'video',
+        videoModel: 'grok-imagine-video',
+        videoPrompt: 'A floating geometric logo',
+        videoBetaContractVersion: 1,
+        videoAspect: '16:9',
+        videoLength: 5,
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('video-generation-pane')).toBeTruthy();
+    });
+    expect(screen.queryByTestId('chat-composer-input')).toBeNull();
   });
 
   it('does not leak a prior project prompt into a template project without one', async () => {

@@ -907,7 +907,8 @@ code {
   min-width: 0;
 }
 
-.image-generation-pane {
+.image-generation-pane,
+.video-generation-pane {
   height: 100%;
   overflow: auto;
   padding: 28px 26px;
@@ -939,10 +940,12 @@ code {
 .image-generation-skeleton p { margin: 14px 0 0; color: var(--text-soft); font-size: 12px; }
 .image-generation-error { margin-top: 14px; border-left: 3px solid var(--red); padding: 9px 12px; background: color-mix(in srgb, var(--red) 8%, transparent); color: var(--red); font-size: 12px; }
 .image-generation-actions { flex-wrap: wrap; margin-top: 18px; }
+.video-generation-retry-boundary { margin: 14px 0 0; color: var(--text-muted); font-size: 12px; line-height: 1.5; }
 @keyframes image-generation-breathe { 50% { opacity: .35; transform: scale(.82); } }
 @keyframes image-generation-scan { to { background-position: -200% 0; } }
 @media (max-width: 760px) {
-  .image-generation-pane { padding: 20px 16px; }
+  .image-generation-pane,
+  .video-generation-pane { padding: 20px 16px; }
   .image-generation-head { align-items: flex-start; }
   .image-generation-prompt textarea { min-height: 190px; }
 }
