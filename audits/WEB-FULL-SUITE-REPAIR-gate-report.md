@@ -16,8 +16,10 @@ remote mutation, or push occurred.
 - Web full Vitest: 95 files / 766 tests, 0 failures.
 - Daemon full Vitest: 0 failures; final run completed in 57.9 seconds.
 - Points/package, project ownership, live-artifact, MCP, parser, and Windows
-  link fixtures now match checked-in product contracts without skips or broad
-  exclusions.
+  link fixtures now match checked-in product contracts without newly introduced
+  skips or broad exclusions. Two baseline Win32-only conditional skips remain:
+  the filesystem-backed agent-bin precedence case in `agents.test.ts`, and the
+  relocatable sidecar-IPC discovery case in `mcp-daemon-url.test.ts`.
 - Two product-path repairs were required: reject invalid point packages before
   payment-channel configuration, and keep finalize abort refunds in scope for
   the outer error handler. Orbit now preserves its activity summary when
