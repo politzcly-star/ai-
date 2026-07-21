@@ -126,14 +126,14 @@ import { effectiveMaxTokens } from '../state/maxTokens';
 // name, prompt, or any partial metadata.
 export function isVideoProject(project: Project): boolean {
   const metadata = project.metadata;
-  return metadata?.kind === 'video' || (
+  return metadata?.kind === 'video' || (metadata?.kind == null && (
     metadata?.videoBetaContractVersion === VIDEO_BETA.contractVersion
     && metadata.videoModel === VIDEO_BETA.modelId
     && typeof metadata.videoPrompt === 'string'
     && metadata.videoPrompt.trim().length > 0
     && VIDEO_BETA.allowedAspects.includes(metadata.videoAspect as VideoBetaAspect)
     && VIDEO_BETA.allowedLengthsSec.includes(metadata.videoLength as VideoBetaLength)
-  );
+  ));
 }
 
 interface Props {
