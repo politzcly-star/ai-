@@ -35,7 +35,7 @@ describe('public capability registry', () => {
 
   it('publishes the frozen single-model Video Beta while retaining other legacy media hidden', () => {
     expect(CAPABILITY_REGISTRY.find((capability) => capability.id === 'video-beta'))
-      .toMatchObject({ entry: 'video', public: true, state: 'beta', modelIds: ['grok-imagine-video'] });
+      .toMatchObject({ entry: 'video', public: true, state: 'beta', modelIds: ['happyhorse-1.1-t2v'] });
     expect(CAPABILITY_REGISTRY.find((capability) => capability.id === 'ai-narration-beta'))
       .toMatchObject({ entry: 'audio', public: false, state: 'beta' });
     expect(PUBLIC_CREATION_CAPABILITIES.map((capability) => capability.entry))
@@ -46,7 +46,7 @@ describe('public capability registry', () => {
     const video = modelsForCapability('video-beta', VIDEO_MODELS);
     const narration = modelsForCapability('ai-narration-beta', AUDIO_MODELS_BY_KIND.speech);
 
-    expect(video.map((model) => model.id)).toEqual(['grok-imagine-video']);
+    expect(video.map((model) => model.id)).toEqual(['happyhorse-1.1-t2v']);
     expect(narration.map((model) => model.id)).toEqual([
       'gpt-4o-mini-tts',
       'minimax-tts',

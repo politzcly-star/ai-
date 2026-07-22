@@ -29,9 +29,9 @@ const videoProject: Project = {
   updatedAt: 1,
   metadata: {
     kind: 'video',
-    videoModel: 'grok-imagine-video',
+    videoModel: 'happyhorse-1.1-t2v',
     videoPrompt: 'A geometric paper sculpture unfolds',
-    videoBetaContractVersion: 1,
+    videoBetaContractVersion: 2,
     videoAspect: '16:9',
     videoLength: 5,
   },
@@ -45,11 +45,12 @@ describe('VideoGenerationPane', () => {
 
   afterEach(cleanup);
 
-  it('uses frozen metadata and shows the 5 second $0.35 provider estimate', async () => {
+  it('uses frozen metadata and shows the 5 second $0.70 provider estimate and 51 point charge', async () => {
     mockedGenerateVideo.mockResolvedValue({ taskId: 'task-1', status: 'done', startedAt: 1 });
     render(<VideoGenerationPane project={videoProject} onGenerated={vi.fn()} />);
 
-    expect(screen.getByText('$0.35')).toBeTruthy();
+    expect(screen.getByText('$0.70')).toBeTruthy();
+    expect(screen.getByText('51 points')).toBeTruthy();
     expect(screen.getByDisplayValue('A geometric paper sculpture unfolds')).toHaveProperty('readOnly', true);
 
     fireEvent.click(screen.getByRole('button', { name: 'Generate video' }));
@@ -89,7 +90,7 @@ describe('VideoGenerationPane', () => {
       startedAt: 1,
       error: {
         code: 'VIDEO_PROVIDER_NOT_CONFIGURED',
-        message: 'Video generation is unavailable because the xAI provider is not configured.',
+        message: 'Video generation is unavailable because the HappyHorse / Jinsha provider is not configured.',
       },
     }]);
 
@@ -102,6 +103,6 @@ describe('VideoGenerationPane', () => {
     expect(await screen.findByText('视频 / 直接生成')).toBeTruthy();
     expect(screen.getByText('已冻结的提示词')).toBeTruthy();
     expect(screen.getByRole('button', { name: '重新尝试生成视频' })).toBeTruthy();
-    expect(screen.getByRole('alert').textContent).toContain('无法生成视频：xAI 服务商尚未配置。');
+    expect(screen.getByRole('alert').textContent).toContain('无法生成视频：HappyHorse / Jinsha 服务商尚未配置。');
   });
 });

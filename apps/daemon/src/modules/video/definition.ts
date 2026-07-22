@@ -5,20 +5,18 @@ type VideoBetaAspect = '16:9' | '9:16' | '1:1';
  * not follow the broad legacy media catalogue: this module exposes exactly
  * one documented provider/model pair.
  *
- * Source: https://docs.x.ai/developers/model-capabilities/video/generation
- * and https://docs.x.ai/developers/models/grok-imagine-video
- * and https://docs.x.ai/developers/rest-api-reference/inference/videos
+ * Source: HappyHorse international 720P list price: USD $0.14 / second.
  */
 export const VIDEO_BETA = {
-  providerId: 'grok',
-  modelId: 'grok-imagine-video',
+  providerId: 'jinsha',
+  modelId: 'happyhorse-1.1-t2v',
   resolution: '720p',
-  contractVersion: 1,
+  contractVersion: 2,
   allowedLengthsSec: [5, 10, 15] as const,
   allowedAspects: ['16:9', '9:16', '1:1'] as const satisfies readonly VideoBetaAspect[],
   pollTimeoutMs: 8 * 60 * 1000,
-  priceUsdPerSecond: 0.07,
-  officialRestApiUrl: 'https://docs.x.ai/developers/rest-api-reference/inference/videos',
+  priceUsdPerSecond: 0.14,
+  officialRestApiUrl: 'https://jinshaxinxi.cn/v1/videos',
 } as const;
 
 export type VideoBetaLength = (typeof VIDEO_BETA.allowedLengthsSec)[number];
@@ -52,4 +50,14 @@ export function isVideoBetaInput(input: {
 
 export function expectedVideoBetaProviderCostUsd(length: VideoBetaLength): number {
   return Number((length * VIDEO_BETA.priceUsdPerSecond).toFixed(2));
+}
+
+const VIDEO_BETA_POINTS: Record<VideoBetaLength, number> = {
+  5: 51,
+  10: 101,
+  15: 152,
+};
+
+export function videoBetaPointsForLength(length: VideoBetaLength): number {
+  return VIDEO_BETA_POINTS[length];
 }

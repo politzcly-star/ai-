@@ -8,7 +8,7 @@ import {
   type ImageMediaTask,
 } from '../api/media';
 import { useT } from '../i18n';
-import { VIDEO_BETA, expectedVideoBetaProviderCostUsd, type VideoBetaAspect, type VideoBetaLength } from '../modules/video/definition';
+import { VIDEO_BETA, expectedVideoBetaProviderCostUsd, videoBetaPointsForLength, type VideoBetaAspect, type VideoBetaLength } from '../modules/video/definition';
 import { randomUUID } from '../utils/uuid';
 
 type VideoSettings = {
@@ -26,6 +26,7 @@ const VIDEO_ERROR_KEYS = {
   VIDEO_SURFACE_REQUIRED: 'video.error.surfaceRequired',
   INVALID_VIDEO_BETA_REQUEST: 'video.error.invalidRequest',
   VIDEO_REAL_ARTIFACT_REQUIRED: 'video.error.realArtifactRequired',
+  LEGACY_VIDEO_BETA_READ_ONLY: 'video.error.legacyReadOnly',
 } as const;
 
 function localizeVideoError(
@@ -68,6 +69,12 @@ function frozenSettings(project: Project): VideoSettings | null {
   };
 }
 
+function isLegacyVideoProject(project: Project): boolean {
+  const metadata = project.metadata;
+  return metadata?.videoBetaContractVersion === 1
+    && metadata.videoModel === 'grok-imagine-video';
+}
+
 export function VideoGenerationPane({
   project,
   onGenerated,
@@ -77,6 +84,7 @@ export function VideoGenerationPane({
 }) {
   const t = useT();
   const settings = useMemo(() => frozenSettings(project), [project]);
+  const legacy = useMemo(() => isLegacyVideoProject(project), [project]);
   const [task, setTask] = useState<ImageMediaTask | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -160,10 +168,10 @@ export function VideoGenerationPane({
 
   if (!settings) {
     return (
-      <section className="video-generation-pane" aria-label={t('video.workspaceAria')}>
+      <section className="video-generation-pane" aria-label={t('video.workspaceAria')} data-testid="video-generation-pane">
         <h2>{t('video.unavailableTitle')}</h2>
         <div className="image-generation-error" role="alert">
-          {t('video.invalidContract')}
+          {legacy ? t('video.error.legacyReadOnly') : t('video.invalidContract')}
         </div>
       </section>
     );
@@ -171,13 +179,14 @@ export function VideoGenerationPane({
 
   const retryBoundary = task?.status === 'failed' || task?.status === 'interrupted';
   const price = expectedVideoBetaProviderCostUsd(settings.length);
+  const points = videoBetaPointsForLength(settings.length);
 
   return (
     <section className="video-generation-pane" aria-label={t('video.workspaceAria')} data-testid="video-generation-pane">
       <header className="image-generation-head">
         <div>
           <span className="image-generation-kicker">{t('video.kicker')}</span>
-          <h2>xAI grok-imagine-video</h2>
+          <h2>HappyHorse / Jinsha</h2>
         </div>
         <span className={`image-generation-status is-${task?.status ?? 'ready'}`} aria-live="polite">
           {active ? <span className="image-generation-pulse" aria-hidden="true" /> : null}{statusLabel}
@@ -189,6 +198,7 @@ export function VideoGenerationPane({
         <span>{t('video.metaAspect')} <strong>{settings.aspect}</strong></span>
         <span>{t('video.metaLength')} <strong>{t('video.metaSeconds', { n: settings.length })}</strong></span>
         <span>{t('video.metaEstimatedProviderCost')} <strong>${price}</strong></span>
+        <span>{t('video.metaPoints')} <strong>{t('video.metaPointsValue', { n: points })}</strong></span>
       </div>
       <label className="image-generation-prompt">
         <span>{t('video.frozenPrompt')}</span>

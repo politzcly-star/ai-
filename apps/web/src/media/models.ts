@@ -31,6 +31,7 @@ export type MediaProviderId =
   | 'openai'
   | 'volcengine'
   | 'grok'
+  | 'jinsha'
   | 'hyperframes'
   | 'nanobanana'
   | 'bfl'
@@ -97,6 +98,13 @@ export const MEDIA_PROVIDERS: MediaProvider[] = [
     integrated: true,
     defaultBaseUrl: 'https://api.x.ai/v1',
     docsUrl: 'https://docs.x.ai/developers/model-capabilities/video/generation',
+  },
+  {
+    id: 'jinsha',
+    label: 'HappyHorse / Jinsha',
+    hint: 'happyhorse-1.1-t2v · 720P text-to-video',
+    integrated: true,
+    defaultBaseUrl: 'https://jinshaxinxi.cn/v1',
   },
   {
     id: 'hyperframes',
@@ -384,6 +392,13 @@ export const VIDEO_MODELS: MediaModel[] = [
     provider: 'grok',
     caps: ['t2v', 'i2v', 'audio'],
     default: true,
+  },
+  {
+    id: 'happyhorse-1.1-t2v',
+    label: 'happyhorse-1.1-t2v',
+    hint: 'HappyHorse / Jinsha · 720P text-to-video',
+    provider: 'jinsha',
+    caps: ['t2v'],
   },
 
   // Kuaishou Kling.

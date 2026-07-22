@@ -60,6 +60,7 @@ import {
 import {
   VIDEO_BETA,
   expectedVideoBetaProviderCostUsd,
+  videoBetaPointsForLength,
   type VideoBetaAspect,
   type VideoBetaLength,
 } from '../modules/video/definition';
@@ -1863,6 +1864,7 @@ function MediaProjectOptions(props:
 
   if (props.surface === 'video') {
     const providerCostUsd = expectedVideoBetaProviderCostUsd(props.videoLength);
+    const points = videoBetaPointsForLength(props.videoLength);
     return (
       <div className="newproj-media-options">
         <div className="newproj-media-field" data-testid="video-beta-model-contract">
@@ -1887,8 +1889,9 @@ function MediaProjectOptions(props:
           </select>
         </label>
         <p className="newproj-video-provider-cost" aria-live="polite">
-          <span>{t('newproj.videoProviderEstimate')} · xAI · {VIDEO_BETA.resolution}</span>
+          <span>{t('newproj.videoProviderEstimate')} · {VIDEO_BETA.providerLabel} · {VIDEO_BETA.resolution}</span>
           <strong>${providerCostUsd} USD</strong>
+          <strong>{t('newproj.videoPointsCharge', { n: points })}</strong>
           <small>{t('newproj.videoProviderBillingNote')}</small>
         </p>
       </div>

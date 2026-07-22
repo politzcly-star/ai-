@@ -212,9 +212,9 @@ describe('ProjectView pending prompt seeding', () => {
       ...project('video-project'),
       metadata: {
         kind: 'video',
-        videoModel: 'grok-imagine-video',
+        videoModel: 'happyhorse-1.1-t2v',
         videoPrompt: 'A floating geometric logo',
-        videoBetaContractVersion: 1,
+        videoBetaContractVersion: 2,
         videoAspect: '16:9',
         videoLength: 5,
       } as unknown as Project['metadata'],
@@ -226,7 +226,7 @@ describe('ProjectView pending prompt seeding', () => {
     expect(screen.queryByTestId('chat-composer-input')).toBeNull();
   });
 
-  it('routes a legacy frozen Video Beta contract without kind through the dedicated pane', async () => {
+  it('keeps a legacy frozen Video Beta contract in a read-only video pane without a chat bypass', async () => {
     renderProjectView({
       ...project('legacy-video-project'),
       metadata: {
@@ -242,6 +242,7 @@ describe('ProjectView pending prompt seeding', () => {
       expect(screen.getByTestId('video-generation-pane')).toBeTruthy();
     });
     expect(screen.queryByTestId('chat-composer-input')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Generate video/i })).toBeNull();
   });
 
   it('does not leak a prior project prompt into a template project without one', async () => {

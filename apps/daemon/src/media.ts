@@ -82,7 +82,7 @@ type MediaContext = {
   imageRef: ImageRef | null;
   signal?: AbortSignal;
 };
-type RenderResult = { bytes: Buffer; providerNote: string; suggestedExt?: string };
+type RenderResult = { bytes: Buffer; providerNote: string; suggestedExt?: string; providerRequestId?: string };
 type JsonRecord = Record<string, unknown>;
 
 function isRecord(value: unknown): value is JsonRecord {
@@ -374,6 +374,7 @@ export async function generateMedia(args: {
   let bytes: Buffer;
   let providerNote: string;
   let suggestedExt: string | undefined;
+  let providerRequestId: string | undefined;
   // Tracks whether the bytes came from a real provider call or from the
   // stub fallback. Surfaces in the response so the CLI/agent can tell a
   // legitimate placeholder ("provider not integrated yet") apart from a
@@ -420,6 +421,12 @@ export async function generateMedia(args: {
       bytes = result.bytes;
       providerNote = result.providerNote;
       suggestedExt = result.suggestedExt;
+    } else if (def.provider === 'jinsha' && surface === 'video') {
+      const result = await renderJinshaVideo(ctx, credentials, args.onProgress);
+      bytes = result.bytes;
+      providerNote = result.providerNote;
+      suggestedExt = result.suggestedExt;
+      providerRequestId = result.providerRequestId;
     } else if (def.provider === 'nanobanana' && surface === 'image') {
       const result = await renderNanoBananaImage(ctx, credentials);
       bytes = result.bytes;
@@ -509,8 +516,8 @@ export async function generateMedia(args: {
   // playable result.  Validate before writeFile so a failed task has no
   // misleading media artifact to preview or download.
   if (args.requireRealVideo) {
-    if (surface !== 'video' || def.provider !== 'grok') {
-      throw Object.assign(new Error('Route B Video Beta requires the xAI grok-imagine-video renderer.'), {
+    if (surface !== 'video' || def.provider !== 'jinsha') {
+      throw Object.assign(new Error('Route B Video Beta requires the HappyHorse / Jinsha renderer.'), {
         code: 'VIDEO_PROVIDER_REQUIRED', status: 400,
       });
     }
@@ -544,6 +551,7 @@ export async function generateMedia(args: {
     surface,
     providerNote,
     providerId: def.provider,
+    ...(providerRequestId ? { providerRequestId } : {}),
     providerError,
     usedStubFallback,
     intentionalStub,
@@ -1390,6 +1398,202 @@ async function renderGrokVideo(ctx: MediaContext, credentials: ProviderConfig, o
     bytes,
     providerNote: `grok/${ctx.model} · ${aspectRatio} · ${durationSec}s · ${bytes.length} bytes`,
     suggestedExt: '.mp4',
+  };
+}
+
+type JinshaVideoResponse = JsonRecord & {
+  id?: unknown;
+  status?: unknown;
+  url?: unknown;
+  video_url?: unknown;
+  video?: unknown;
+  output?: unknown;
+  error?: unknown;
+};
+
+function jinshaAspectSize(aspect: string | undefined): '1280x720' | '720x1280' | '720x720' {
+  if (aspect === '9:16') return '720x1280';
+  if (aspect === '1:1') return '720x720';
+  return '1280x720';
+}
+
+function readJinshaVideoUrl(data: JinshaVideoResponse): string | null {
+  const candidates = [
+    data.url,
+    data.video_url,
+    isRecord(data.video) ? data.video.url : undefined,
+    isRecord(data.output) ? data.output.url : undefined,
+    Array.isArray(data.output) && isRecord(data.output[0]) ? data.output[0].url : undefined,
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string' && candidate.trim()) return candidate.trim();
+  }
+  return null;
+}
+
+function readJinshaStatus(data: JinshaVideoResponse): string {
+  return typeof data.status === 'string' ? data.status.trim().toLowerCase() : '';
+}
+
+function jinshaFailureReason(): string {
+  return 'upstream reported a failed video task';
+}
+
+function jinshaPollIntervalMs(): number {
+  const configured = Number(process.env.OD_JINSHA_VIDEO_POLL_INTERVAL_MS);
+  return Number.isFinite(configured) && configured >= 0 ? configured : 4_000;
+}
+
+function jinshaPollTimeoutMs(): number {
+  const configured = Number(process.env.OD_JINSHA_VIDEO_MAX_POLL_MS);
+  return Number.isFinite(configured) && configured >= 0 ? configured : 8 * 60 * 1000;
+}
+
+async function sleepWithSignal(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) throw new DOMException('Video generation cancelled', 'AbortError');
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(done, ms);
+    const abort = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', abort);
+      reject(new DOMException('Video generation cancelled', 'AbortError'));
+    };
+    function done() {
+      signal?.removeEventListener('abort', abort);
+      resolve();
+    }
+    signal?.addEventListener('abort', abort, { once: true });
+  });
+}
+
+async function readJinshaJson(response: Response, operation: string): Promise<JinshaVideoResponse> {
+  if (!response.ok) {
+    throw new Error(`jinsha video ${operation} failed with status ${response.status}`);
+  }
+  const text = await response.text();
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (!isRecord(parsed)) throw new Error('not an object');
+    return parsed as JinshaVideoResponse;
+  } catch {
+    throw new Error(`jinsha video ${operation} returned malformed JSON`);
+  }
+}
+
+async function downloadJinshaMp4(url: string, signal?: AbortSignal, authorization?: string): Promise<Buffer> {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new Error('jinsha video returned an invalid artifact URL');
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new Error('jinsha video returned an unsupported artifact URL');
+  }
+  const response = await fetch(parsed, {
+    signal,
+    ...(authorization ? { headers: { authorization } } : {}),
+  });
+  if (!response.ok) throw new Error(`jinsha video content ${response.status}`);
+  const contentType = response.headers.get('content-type') || '';
+  if (!/^video\/mp4(?:;|$)/i.test(contentType)) {
+    throw Object.assign(new Error('jinsha video content has an invalid MIME type'), {
+      code: 'VIDEO_REAL_ARTIFACT_REQUIRED', status: 502,
+    });
+  }
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (!isMp4Artifact(bytes)) {
+    throw Object.assign(new Error('jinsha video content is not a non-empty MP4 artifact'), {
+      code: 'VIDEO_REAL_ARTIFACT_REQUIRED', status: 502,
+    });
+  }
+  return bytes;
+}
+
+async function renderJinshaVideo(ctx: MediaContext, credentials: ProviderConfig, onProgress?: ProgressFn): Promise<RenderResult> {
+  if (ctx.signal?.aborted) throw new DOMException('Video generation cancelled', 'AbortError');
+  if (!credentials.apiKey) {
+    throw new Error('no Jinsha API key — configure it in Settings or set OD_JINSHA_API_KEY');
+  }
+  const baseUrl = (credentials.baseUrl || 'https://jinshaxinxi.cn/v1').replace(/\/$/, '');
+  const seconds = ctx.length || 5;
+  const size = jinshaAspectSize(ctx.aspect);
+  const form = new FormData();
+  form.set('prompt', ctx.prompt || 'A short cinematic clip.');
+  form.set('model', ctx.model);
+  form.set('seconds', String(seconds));
+  form.set('size', size);
+
+  const submitResponse = await fetch(`${baseUrl}/videos`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${credentials.apiKey}` },
+    body: form,
+    signal: ctx.signal,
+  });
+  let task = await readJinshaJson(submitResponse, 'submit');
+  const taskId = typeof task.id === 'string' && task.id.trim() ? task.id.trim() : '';
+  let videoUrl = readJinshaVideoUrl(task);
+  let status = readJinshaStatus(task);
+  if (!taskId && !videoUrl) {
+    throw new Error('jinsha video submit returned no task id or artifact URL');
+  }
+  if (['failed', 'cancelled', 'canceled', 'expired'].includes(status)) {
+    throw new Error(`jinsha video task ${status}: ${jinshaFailureReason()}`);
+  }
+
+  if (!videoUrl && taskId && !['completed', 'succeeded', 'success', 'done'].includes(status)) {
+    const startedAt = Date.now();
+    const maxMs = jinshaPollTimeoutMs();
+    onProgress?.(`jinsha t2v task ${taskId} accepted; polling status…`);
+    while (Date.now() - startedAt < maxMs) {
+      await sleepWithSignal(jinshaPollIntervalMs(), ctx.signal);
+      const pollResponse = await fetch(`${baseUrl}/videos/${encodeURIComponent(taskId)}`, {
+        headers: { authorization: `Bearer ${credentials.apiKey}` },
+        signal: ctx.signal,
+      });
+      task = await readJinshaJson(pollResponse, 'poll');
+      status = readJinshaStatus(task);
+      videoUrl = readJinshaVideoUrl(task);
+      onProgress?.(`jinsha task ${taskId} status=${status || 'pending'} (elapsed ${Math.round((Date.now() - startedAt) / 1000)}s)`);
+      if (['failed', 'cancelled', 'canceled', 'expired'].includes(status)) {
+        throw new Error(`jinsha video task ${status}: ${jinshaFailureReason()}`);
+      }
+      if (videoUrl || ['completed', 'succeeded', 'success', 'done'].includes(status)) break;
+    }
+    if (!videoUrl && !['completed', 'succeeded', 'success', 'done'].includes(status)) {
+      throw new Error(`jinsha video timed out waiting for task ${taskId} (last status: ${status || 'pending'})`);
+    }
+  }
+
+  const providerContentUrl = taskId ? `${baseUrl}/videos/${encodeURIComponent(taskId)}/content` : null;
+  if (!videoUrl && !providerContentUrl) {
+    throw new Error('jinsha video completed without an artifact URL or task id');
+  }
+
+  // Returned artifact URLs can be CDN or other third-party hosts. They are
+  // always fetched without credentials. If that direct download is unusable,
+  // retry only the gateway-owned /content endpoint with Jinsha credentials.
+  // This preserves the documented fallback without ever disclosing a bearer
+  // token to a URL returned by the upstream task payload.
+  let bytes: Buffer;
+  if (videoUrl) {
+    try {
+      bytes = await downloadJinshaMp4(videoUrl, ctx.signal);
+    } catch (directError) {
+      if (ctx.signal?.aborted || (directError as { name?: unknown })?.name === 'AbortError') {
+        throw directError;
+      }
+      if (!providerContentUrl) throw directError;
+      bytes = await downloadJinshaMp4(providerContentUrl, ctx.signal, `Bearer ${credentials.apiKey}`);
+    }
+  } else {
+    bytes = await downloadJinshaMp4(providerContentUrl!, ctx.signal, `Bearer ${credentials.apiKey}`);
+  }
+  return {
+    bytes,
+    providerNote: `jinsha/${ctx.model} · ${size} · ${seconds}s · ${bytes.length} bytes${taskId ? ` · task ${taskId}` : ''}`,
+    suggestedExt: '.mp4',
+    ...(taskId ? { providerRequestId: taskId } : {}),
   };
 }
 

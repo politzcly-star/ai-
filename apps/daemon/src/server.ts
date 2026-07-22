@@ -82,6 +82,7 @@ import {
   VIDEO_BETA,
   expectedVideoBetaProviderCostUsd,
   isVideoBetaInput,
+  videoBetaPointsForLength,
 } from './modules/video/definition.js';
 import { createAiTextProvider } from './ai/providers/text-provider.js';
 import { lintArtifact, renderFindingsForAgent } from './lint-artifact.js';
@@ -2154,6 +2155,8 @@ export interface StartServerOptions {
   desktopPdfExporter?: DesktopPdfExporter | null;
   /** Test seam for exercising media-task lifecycle without a paid provider call. */
   mediaGenerator?: typeof generateMedia;
+  /** Test seam for an otherwise durable media-task state transition. */
+  mediaTaskPersister?: typeof persistMediaTask;
   host?: string;
   port?: number;
   returnServer?: boolean;
@@ -2186,6 +2189,7 @@ export async function startServer({
   returnServer = false,
   desktopPdfExporter = null,
   mediaGenerator = generateMedia,
+  mediaTaskPersister = persistMediaTask,
 }: StartServerOptions = {}) {
   let resolvedPort = port;
   let daemonShuttingDown = false;
@@ -6534,7 +6538,14 @@ export async function startServer({
       const aspect = req.body?.aspect;
       const requestedSizeTier = req.body?.sizeTier as unknown;
       const explicitImageRequest = project.metadata?.kind === 'image';
-      const explicitVideoRequest = project.metadata?.kind === 'video';
+      const isVideoProject = project.metadata?.kind === 'video';
+      // V1 Grok projects remain readable, but are deliberately not
+      // executable. Never infer V2 eligibility from a name or partial fields:
+      // that would silently redirect a legacy paid project to Jinsha.
+      const explicitVideoRequest = isVideoProject
+        && project.metadata?.videoBetaContractVersion === VIDEO_BETA.contractVersion
+        && project.metadata?.videoModel === VIDEO_BETA.modelId;
+      const legacyVideoProject = isVideoProject && !explicitVideoRequest;
       // An explicitly supplied prompt always wins (including an explicit
       // empty/invalid value, which validation rejects). Only a missing Video
       // Beta prompt may use metadata from a project created under this
@@ -6544,17 +6555,27 @@ export async function startServer({
         && typeof req.body === 'object'
         && Object.prototype.hasOwnProperty.call(req.body, 'prompt');
       const metadataVideoPrompt = explicitVideoRequest
-        && project.metadata?.videoBetaContractVersion === VIDEO_BETA.contractVersion
         && typeof project.metadata?.videoPrompt === 'string'
         ? project.metadata.videoPrompt.trim()
         : '';
       const prompt = hasExplicitPrompt
         ? (typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '')
         : metadataVideoPrompt;
+      if (surface === 'video' && legacyVideoProject) {
+        const legacyClientRequestId = typeof req.body?.clientRequestId === 'string'
+          ? req.body.clientRequestId.trim()
+          : '';
+        const priorTask = legacyClientRequestId
+          ? listMediaTasksByProject(db, projectId, { includeTerminal: true })
+            .find((candidate) => candidate.metadata?.clientRequestId === legacyClientRequestId)
+          : null;
+        if (priorTask) return res.status(202).json(mediaTaskSnapshot(getLiveMediaTask(db, priorTask.id)));
+        return res.status(409).json({ error: { code: 'LEGACY_VIDEO_BETA_READ_ONLY', message: 'Legacy Video Beta projects are read-only and cannot start a new provider generation.' } });
+      }
       if (surface === 'video' && !explicitVideoRequest) {
         return res.status(400).json({ error: { code: 'VIDEO_PROJECT_REQUIRED', message: 'Video generation requires a Video Beta project.' } });
       }
-      if (explicitVideoRequest && surface !== 'video') {
+      if (isVideoProject && surface !== 'video') {
         return res.status(400).json({ error: { code: 'VIDEO_SURFACE_REQUIRED', message: 'Video Beta projects only accept video generation.' } });
       }
       const requestedOutput = typeof req.body?.output === 'string' && req.body.output.trim()
@@ -6623,6 +6644,7 @@ export async function startServer({
           resolution: VIDEO_BETA.resolution,
           durationSec: videoLength,
           expectedProviderCostUsd: expectedVideoBetaProviderCostUsd(videoLength),
+          points: videoBetaPointsForLength(videoLength),
         };
         const existingTasks = listMediaTasksByProject(db, projectId, { includeTerminal: true });
         const sameRequest = existingTasks.find((candidate) => candidate.metadata?.clientRequestId === clientRequestId);
@@ -6631,21 +6653,22 @@ export async function startServer({
         if (activeTask) return res.status(409).json({ error: { code: 'MEDIA_TASK_ACTIVE', message: 'A video generation task is already active.' }, task: mediaTaskSnapshot(getLiveMediaTask(db, activeTask.id)) });
 
         // This must happen before either task creation or the points reserve:
-        // xAI credential failures are deterministic configuration failures,
+        // Jinsha credential failures are deterministic configuration failures,
         // not billable provider attempts.
-        const grokConfig = await resolveProviderConfig(PROJECT_ROOT, VIDEO_BETA.providerId);
-        if (!grokConfig.apiKey) {
+        const jinshaConfig = await resolveProviderConfig(PROJECT_ROOT, VIDEO_BETA.providerId);
+        if (!jinshaConfig.apiKey) {
           return res.status(503).json({
             error: {
               code: 'VIDEO_PROVIDER_NOT_CONFIGURED',
-              message: 'Video generation is unavailable because the xAI provider is not configured.',
+              message: 'Video generation is unavailable because the HappyHorse / Jinsha provider is not configured.',
             },
           });
         }
 
-        // Points remain the product ledger unit; the independently recorded
-        // `expectedProviderCostUsd` above is the xAI 720p per-second price.
-        cost = getAiConfig(db)?.costPerCall ?? 1;
+        // This frozen provider schedule is intentionally independent from
+        // global AI costPerCall: a video reservation must remain stable even
+        // when text/image pricing changes.
+        cost = videoBetaPointsForLength(videoLength);
       } else {
         cost = getAiConfig(db)?.costPerCall ?? 1;
       }
@@ -6685,7 +6708,7 @@ export async function startServer({
       if (explicitImageRequest || explicitVideoRequest) {
         task.metadata.billing = { state: 'reserved', points: cost, sizeTier, consumeTxId: consumed.txId, userId: user.userId };
         try {
-          persistMediaTask(db, task);
+          mediaTaskPersister(db, task);
         } catch (error) {
           refundPoints(db, user.userId, cost, 'media_task_persist_failed', { refTxId: consumed.txId, mediaTaskId: taskId });
           mediaTasks.delete(taskId);
@@ -6707,7 +6730,7 @@ export async function startServer({
 
       task.status = 'running';
       try {
-        persistMediaTask(db, task);
+        mediaTaskPersister(db, task);
       } catch (error) {
         refundPoints(db, user.userId, cost, 'media_task_persist_failed', { refTxId: consumed.txId, mediaTaskId: taskId });
         mediaTasks.delete(taskId);
@@ -6765,9 +6788,12 @@ export async function startServer({
           mediaTaskAbortControllers.delete(taskId);
           task.status = 'done';
           task.file = meta;
+          if (explicitVideoRequest && typeof meta?.providerRequestId === 'string' && meta.providerRequestId) {
+            task.metadata.videoBeta.providerRequestId = meta.providerRequestId;
+          }
           if (task.metadata?.billing) task.metadata.billing.state = 'charged';
           task.endedAt = Date.now();
-          persistMediaTask(db, task);
+          mediaTaskPersister(db, task);
           if (explicitVideoRequest) {
             updateProject(db, project.id, user.userId, {
               metadata: { ...project.metadata, videoGeneration: { status: 'succeeded', taskId, artifact: meta.name } },
@@ -6804,7 +6830,16 @@ export async function startServer({
             code: abortController.signal.aborted ? 'CANCELLED' : err?.code,
           };
           task.endedAt = Date.now();
-          persistMediaTask(db, task);
+          // A completion-persistence failure is still a failed billable
+          // attempt: refund first, then make one best-effort terminal-state
+          // write. If storage is unavailable for that write too, keep the
+          // in-memory task terminal for current waiters and leave the durable
+          // recovery path to reconcile the previously persisted active task.
+          try {
+            mediaTaskPersister(db, task);
+          } catch (persistError) {
+            console.error(`[media/generate] failed task persistence failed: ${(persistError as Error).message}`);
+          }
           if (explicitVideoRequest) {
             updateProject(db, project.id, user.userId, {
               metadata: { ...project.metadata, videoGeneration: { status: 'failed', taskId, error: task.error.message } },

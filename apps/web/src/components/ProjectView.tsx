@@ -120,20 +120,22 @@ import { buildClipboardPrompt } from '../lib/build-clipboard-prompt';
 import { copyToClipboard } from '../lib/copy-to-clipboard';
 import { effectiveMaxTokens } from '../state/maxTokens';
 
-// Some projects created while Video Beta was being rolled out retained the
-// frozen contract fields but not the UI routing discriminator. Treat that
-// complete, versioned contract as a video project too; do not infer it from a
-// name, prompt, or any partial metadata.
+// Every video project remains on the Video Beta route. V1 stays there as an
+// unavailable/read-only pane so it cannot fall through to ChatPane and launch
+// a generic agent path; the adjacent FileWorkspace remains available.
 export function isVideoProject(project: Project): boolean {
   const metadata = project.metadata;
-  return metadata?.kind === 'video' || (metadata?.kind == null && (
-    metadata?.videoBetaContractVersion === VIDEO_BETA.contractVersion
-    && metadata.videoModel === VIDEO_BETA.modelId
+  if (metadata?.kind === 'video') return true;
+  return metadata?.kind == null && (
+    (metadata?.videoBetaContractVersion === VIDEO_BETA.contractVersion
+      && metadata.videoModel === VIDEO_BETA.modelId
+      || metadata?.videoBetaContractVersion === 1
+      && metadata.videoModel === 'grok-imagine-video')
     && typeof metadata.videoPrompt === 'string'
     && metadata.videoPrompt.trim().length > 0
     && VIDEO_BETA.allowedAspects.includes(metadata.videoAspect as VideoBetaAspect)
     && VIDEO_BETA.allowedLengthsSec.includes(metadata.videoLength as VideoBetaLength)
-  ));
+  );
 }
 
 interface Props {

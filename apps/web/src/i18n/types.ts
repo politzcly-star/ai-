@@ -718,6 +718,7 @@ export interface Dict {
   'newproj.videoTextToVideoOnly': string;
   'newproj.videoProviderEstimate': string;
   'newproj.videoProviderBillingNote': string;
+  'newproj.videoPointsCharge': string;
   'newproj.videoLengthLabel': string;
   'newproj.videoLengthSeconds': string;
   'newproj.audioKindLabel': string;
@@ -2020,6 +2021,8 @@ export interface Dict {
   'video.metaLength': string;
   'video.metaSeconds': string;
   'video.metaEstimatedProviderCost': string;
+  'video.metaPoints': string;
+  'video.metaPointsValue': string;
   'video.frozenPrompt': string;
   'video.progressAria': string;
   'video.progressMessage': string;
@@ -2035,6 +2038,7 @@ export interface Dict {
   'video.error.surfaceRequired': string;
   'video.error.invalidRequest': string;
   'video.error.realArtifactRequired': string;
+  'video.error.legacyReadOnly': string;
   'video.error.generic': string;
 
   // C-end settings (added by r_p0_19 ~ r_p0_22)

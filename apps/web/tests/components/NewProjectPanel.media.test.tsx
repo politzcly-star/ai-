@@ -47,7 +47,7 @@ describe('NewProjectPanel media provider badges', () => {
     expect(openaiGroup?.textContent).not.toContain('Integrated');
   });
 
-  it('shows only the frozen Grok Video Beta model and supported duration bands', () => {
+  it('shows only the frozen HappyHorse Video Beta model, provider estimate, and points bands', () => {
     render(
       <NewProjectPanel
         skills={[]}
@@ -61,7 +61,7 @@ describe('NewProjectPanel media provider badges', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'Video Beta' }));
 
-    expect(screen.getByTestId('video-beta-model-contract').textContent).toContain('xAI · grok-imagine-video');
+    expect(screen.getByTestId('video-beta-model-contract').textContent).toContain('HappyHorse / Jinsha · happyhorse-1.1-t2v');
     expect(screen.getByTestId('video-beta-model-contract').textContent).toContain('Text-to-video only · 720p');
     expect(screen.queryByText('seedance-2.0')).toBeNull();
     expect(screen.queryByText('hyperframes-html')).toBeNull();
@@ -72,14 +72,17 @@ describe('NewProjectPanel media provider badges', () => {
     expect(screen.queryByText('4:3')).toBeNull();
     expect(screen.queryByText('3:4')).toBeNull();
     expect(screen.queryByText(/image-to-video|reference image|upload image|built-in audio|voiceover|subtitles/i)).toBeNull();
-    expect(screen.getByText('$0.35 USD')).toBeTruthy();
-    expect(screen.getByText(/Provider estimate only; Taolong points are charged separately/)).toBeTruthy();
+    expect(screen.getByText('$0.70 USD')).toBeTruthy();
+    expect(screen.getByText('51 points')).toBeTruthy();
+    expect(screen.getByText(/Official 720P list-price estimate/)).toBeTruthy();
 
     fireEvent.change(screen.getByRole('combobox'), { target: { value: '10' } });
-    expect(screen.getByText('$0.70 USD')).toBeTruthy();
+    expect(screen.getByText('$1.40 USD')).toBeTruthy();
+    expect(screen.getByText('101 points')).toBeTruthy();
 
     fireEvent.change(screen.getByRole('combobox'), { target: { value: '15' } });
-    expect(screen.getByText('$1.05 USD')).toBeTruthy();
+    expect(screen.getByText('$2.10 USD')).toBeTruthy();
+    expect(screen.getByText('152 points')).toBeTruthy();
   });
 
   it('creates fixed Video Beta metadata without a prompt template or general-catalogue state', () => {
@@ -103,9 +106,9 @@ describe('NewProjectPanel media provider badges', () => {
     expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({
       metadata: {
         kind: 'video',
-        videoModel: 'grok-imagine-video',
+        videoModel: 'happyhorse-1.1-t2v',
         videoPrompt: 'A blue geometric product reveal.',
-        videoBetaContractVersion: 1,
+        videoBetaContractVersion: 2,
         videoAspect: '16:9',
         videoLength: 5,
       },
@@ -130,6 +133,6 @@ describe('NewProjectPanel media provider badges', () => {
 
     expect(screen.getByLabelText('视频提示词').getAttribute('placeholder')).toBe('描述你想生成的视频内容');
     expect(screen.getByTestId('video-beta-model-contract').textContent).toContain('仅支持文生视频 · 720p');
-    expect(screen.getByText('此费用仅为服务商预估，淘龙积分将单独扣除。')).toBeTruthy();
+    expect(screen.getByText('按 720P 官方原价预估；下方积分会为本次请求预扣。')).toBeTruthy();
   });
 });

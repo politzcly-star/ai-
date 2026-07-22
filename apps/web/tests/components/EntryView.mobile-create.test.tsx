@@ -121,7 +121,7 @@ describe('mobile project creation entry', () => {
     expect(shell).not.toBeNull();
 
     fireEvent.click(form.getByRole('tab', { name: 'Video Beta' }));
-    expect(form.getByTestId('video-beta-model-contract').textContent).toContain('xAI · grok-imagine-video');
+    expect(form.getByTestId('video-beta-model-contract').textContent).toContain('HappyHorse / Jinsha · happyhorse-1.1-t2v');
     expect(form.queryByText('4:3')).toBeNull();
     expect(form.queryByText('3:4')).toBeNull();
     expect(form.queryByText(/image-to-video|built-in audio|reference image|upload image/i)).toBeNull();

@@ -463,9 +463,9 @@ describe('NewProjectPanel design system defaults', () => {
 
     expect(buildMetadata({ ...base, tab: 'video' })).toEqual({
       kind: 'video',
-      videoModel: 'grok-imagine-video',
+      videoModel: 'happyhorse-1.1-t2v',
       videoPrompt: 'Frozen beta prompt',
-      videoBetaContractVersion: 1,
+      videoBetaContractVersion: 2,
       videoAspect: '9:16',
       videoLength: 10,
     });

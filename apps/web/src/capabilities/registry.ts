@@ -137,7 +137,7 @@ export const CAPABILITY_REGISTRY: readonly CapabilityDefinition[] = [
     beta: true,
     labelKey: 'newproj.surfaceVideo',
     titleKey: 'newproj.titleVideo',
-    modelIds: ['grok-imagine-video'],
+    modelIds: ['happyhorse-1.1-t2v'],
   },
   // Legacy paths remain compatible for existing projects but are not public
   // creation choices. There is deliberately no new route or fallback here.

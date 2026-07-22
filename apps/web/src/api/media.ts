@@ -1,5 +1,6 @@
 import type { ImageSizeTier, MediaAspect } from '@taolong/contracts';
 import { authFetch } from './auth';
+import { VIDEO_BETA } from '../modules/video/definition';
 
 export type ImageMediaTaskStatus = 'queued' | 'running' | 'done' | 'failed' | 'interrupted';
 export interface ImageMediaTask {
@@ -11,9 +12,18 @@ export interface ImageMediaTask {
   model?: string;
   progress?: string[];
   nextSince?: number;
-  file?: { name: string; mime?: string; size?: number };
+  file?: { name: string; mime?: string; size?: number; providerRequestId?: string };
   error?: { message: string; code?: string; status?: number };
   billing?: { state: 'reserved' | 'charged' | 'refunded'; points: number; sizeTier: ImageSizeTier };
+  videoBeta?: {
+    providerId: string;
+    modelId: string;
+    resolution: string;
+    durationSec: 5 | 10 | 15;
+    expectedProviderCostUsd: number;
+    points: number;
+    providerRequestId?: string;
+  };
 }
 
 export async function generateImage(projectId: string, input: {
@@ -46,8 +56,8 @@ export async function generateVideo(projectId: string, input: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       surface: 'video',
-      model: 'grok-imagine-video',
-      resolution: '720p',
+      model: VIDEO_BETA.modelId,
+      resolution: VIDEO_BETA.resolution,
       prompt: input.prompt,
       aspect: input.aspect,
       length: input.length,

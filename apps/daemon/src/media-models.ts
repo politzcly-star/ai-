@@ -32,6 +32,7 @@ export const MEDIA_PROVIDERS: MediaProvider[] = [
   { id: 'openai', label: 'OpenAI', hint: 'gpt-image-2 / dall-e-3', integrated: true, defaultBaseUrl: 'https://api.openai.com/v1' },
   { id: 'volcengine', label: 'Volcengine Ark (Doubao)', hint: 'Seedance 2.0 / Seedream', integrated: true, defaultBaseUrl: 'https://ark.cn-beijing.volces.com/api/v3' },
   { id: 'grok', label: 'xAI Grok Imagine', hint: 'grok-imagine — image + video with native audio', integrated: true, defaultBaseUrl: 'https://api.x.ai/v1' },
+  { id: 'jinsha', label: 'HappyHorse / Jinsha', hint: 'happyhorse-1.1-t2v · 720P text-to-video', integrated: true, defaultBaseUrl: 'https://jinshaxinxi.cn/v1' },
   { id: 'hyperframes', label: 'HyperFrames', hint: 'Local HTML -> MP4 renderer', integrated: true, credentialsRequired: false, settingsVisible: false },
   { id: 'nanobanana', label: 'Nano Banana', hint: 'Google official by default; custom gateway configurable', integrated: true, defaultBaseUrl: 'https://generativelanguage.googleapis.com', supportsCustomModel: true },
   { id: 'bfl', label: 'Black Forest Labs', hint: 'FLUX 1.1 Pro / FLUX Pro / Dev', integrated: false, defaultBaseUrl: 'https://api.bfl.ai' },
@@ -89,6 +90,7 @@ export const VIDEO_MODELS: MediaModel[] = [
   { id: 'doubao-seedance-1-0-lite-t2v-250428', label: 'seedance-1.0-lite-t2v', hint: '字节跳动 · 文生视频', provider: 'volcengine', caps: ['t2v'] },
 
   { id: 'grok-imagine-video', label: 'grok-imagine-video', hint: 'xAI · 720p 文生视频 + 图生视频 + 内置音频', provider: 'grok', caps: ['t2v', 'i2v', 'audio'], default: true },
+  { id: 'happyhorse-1.1-t2v', label: 'happyhorse-1.1-t2v', hint: 'HappyHorse / Jinsha · 720P 文生视频', provider: 'jinsha', caps: ['t2v'] },
 
   { id: 'kling-2.0', label: 'kling-2.0', hint: '快手 · 最新版', provider: 'kling', caps: ['t2v', 'i2v'] },
   { id: 'kling-1.6', label: 'kling-1.6', hint: '快手', provider: 'kling', caps: ['t2v', 'i2v'] },

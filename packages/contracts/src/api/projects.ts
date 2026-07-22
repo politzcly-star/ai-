@@ -110,7 +110,7 @@ export interface ProjectMetadata {
   /** Video Beta only: the user-authored text prompt for the project. */
   videoPrompt?: string;
   /** Marks a post-contract-closure Video Beta project eligible for prompt fallback. */
-  videoBetaContractVersion?: 1;
+  videoBetaContractVersion?: 1 | 2;
   videoLength?: number;
   videoAspect?: MediaAspect;
   videoGeneration?: {

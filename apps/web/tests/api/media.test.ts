@@ -43,7 +43,7 @@ describe('image media API', () => {
 
     expect(JSON.parse(String(mockedAuthFetch.mock.calls[0]![1]!.body))).toEqual({
       surface: 'video',
-      model: 'grok-imagine-video',
+      model: 'happyhorse-1.1-t2v',
       resolution: '720p',
       prompt: 'A geometric paper sculpture unfolds',
       aspect: '16:9',
