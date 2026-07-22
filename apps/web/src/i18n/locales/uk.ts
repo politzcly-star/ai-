@@ -382,6 +382,7 @@ export const uk: Partial<Dict> = {
   'newproj.noTemplatesBody':
     'Відкрийте будь-який проект, а потім за допомогою меню Поділитися всередині переглядача файлів перетворіть його на шаблон. Шаблони з\'являтимуться тут.',
   'newproj.savedTemplate': 'Збережений шаблон',
+  'newproj.officialTemplate': 'Офіційний шаблон',
   'newproj.fileSingular': 'файл',
   'newproj.filePlural': 'файли',
   'newproj.create': 'Створити',

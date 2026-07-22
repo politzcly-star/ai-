@@ -379,6 +379,7 @@ export const ar: Partial<Dict> = {
   'newproj.noTemplatesBody':
     'افتح أي مشروع، ثم استخدم قائمة المشاركة داخل عارض الملفات لتحويله إلى قالب. ستظهر القوالب هنا.',
   'newproj.savedTemplate': 'قالب محفوظ',
+  'newproj.officialTemplate': 'قالب رسمي',
   'newproj.fileSingular': 'ملف',
   'newproj.filePlural': 'ملفات',
   'newproj.create': 'إنشاء',

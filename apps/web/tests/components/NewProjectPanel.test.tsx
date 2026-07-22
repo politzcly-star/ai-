@@ -234,7 +234,7 @@ describe('NewProjectPanel design system defaults', () => {
       'PPT',
       'From template',
       'Image',
-      '仪表盘 Beta',
+      '仪表盘',
       'Word 文档',
       'Video Beta',
     ]);
@@ -286,7 +286,7 @@ describe('NewProjectPanel design system defaults', () => {
         onCreate={onCreate}
       />,
     );
-    fireEvent.click(screen.getByRole('tab', { name: '仪表盘 Beta' }));
+    fireEvent.click(screen.getByRole('tab', { name: '仪表盘' }));
     expect((screen.getByTestId('create-project') as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByTestId('new-project-name'), { target: { value: '季度经营概览' } });
     fireEvent.change(screen.getByTestId('dashboard-brief'), { target: { value: '展示销售趋势和渠道占比' } });

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { en } from '../../src/i18n/locales/en';
 import { id } from '../../src/i18n/locales/id';
+import { zhCN } from '../../src/i18n/locales/zh-CN';
 import { LOCALES, LOCALE_LABEL, type Dict, type Locale } from '../../src/i18n/types';
 
 const EXPECTED_LOCALES = ['en', 'id', 'de', 'zh-CN', 'zh-TW', 'pt-BR', 'es-ES', 'ru', 'fa', 'ar', 'ja', 'ko', 'pl', 'hu', 'fr', 'uk', 'tr', 'th'];
@@ -111,6 +112,15 @@ describe('i18n locales', () => {
     for (const key of translatedKeys) {
       expect(id[key], key).not.toBe(en[key]);
     }
+  });
+
+  it('keeps the approved Chinese creation and consent wording', () => {
+    expect(zhCN['entry.tabDesignSystems']).toBe('UI设计');
+    expect(zhCN['newproj.tabPrototype']).toBe('网页');
+    expect(zhCN['newproj.tabTemplate']).toBe('模板');
+    expect(zhCN['newproj.surfaceVideo']).toBe('视频');
+    expect(zhCN['newproj.audioKindMusic']).toBe('音乐');
+    expect(zhCN['auth.privacyPolicyAgreed']).toBe('阅读并同意《隐私政策》和《用户协议》');
   });
 
   it('declares CI-sensitive Indonesian fallback keys explicitly', () => {

@@ -466,6 +466,7 @@ export const id: Partial<Dict> = {
   'newproj.noTemplatesTitle': 'Belum ada templat',
   'newproj.noTemplatesBody': 'Buka proyek apa pun, lalu pakai menu Share di penampil berkas untuk mengubahnya menjadi templat.',
   'newproj.savedTemplate': 'Templat tersimpan',
+  'newproj.officialTemplate': 'Template resmi',
   'newproj.fileSingular': 'berkas',
   'newproj.filePlural': 'berkas',
   'newproj.create': 'Buat',

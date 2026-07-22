@@ -380,6 +380,7 @@ export const ptBR: Partial<Dict> = {
   'newproj.noTemplatesBody':
     'Abra qualquer projeto e use o menu Compartilhar no visualizador de arquivos para convertê-lo em template. Os templates aparecem aqui.',
   'newproj.savedTemplate': 'Template salvo',
+  'newproj.officialTemplate': 'Template oficial',
   'newproj.fileSingular': 'arquivo',
   'newproj.filePlural': 'arquivos',
   'newproj.create': 'Criar',

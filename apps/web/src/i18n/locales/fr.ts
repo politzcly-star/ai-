@@ -367,6 +367,7 @@ export const fr: Partial<Dict> = {
   'newproj.noTemplatesBody':
     'Ouvrez un projet, puis utilisez le menu Partager dans la visionneuse de fichiers pour le convertir en modèle. Les modèles apparaissent ici.',
   'newproj.savedTemplate': 'Modèle enregistré',
+  'newproj.officialTemplate': 'Modèle officiel',
   'newproj.fileSingular': 'fichier',
   'newproj.filePlural': 'fichiers',
   'newproj.create': 'Créer',

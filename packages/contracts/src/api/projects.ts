@@ -158,6 +158,8 @@ export interface ProjectTemplate {
   files: Array<{ name: string; content: string }>;
   description?: string;
   createdAt: number;
+  /** Bundled templates are shared read-only catalog entries; others are private user snapshots. */
+  origin?: 'builtin' | 'user';
 }
 
 export interface Conversation {

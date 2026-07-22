@@ -129,8 +129,9 @@ describe('NewProjectPanel media provider badges', () => {
       </I18nProvider>,
     );
 
-    fireEvent.click(screen.getByRole('tab', { name: '视频 Beta' }));
+    fireEvent.click(screen.getByRole('tab', { name: '视频' }));
 
+    expect(screen.getByText('Beta 功能')).toBeTruthy();
     expect(screen.getByLabelText('视频提示词').getAttribute('placeholder')).toBe('描述你想生成的视频内容');
     expect(screen.getByTestId('video-beta-model-contract').textContent).toContain('仅支持文生视频 · 720p');
     expect(screen.getByText('按 720P 官方原价预估；下方积分会为本次请求预扣。')).toBeTruthy();

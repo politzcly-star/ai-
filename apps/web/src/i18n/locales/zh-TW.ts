@@ -425,6 +425,7 @@ export const zhTW: Partial<Dict> = {
   'newproj.noTemplatesBody':
     '開啟任意專案，在檔案檢視器內的「分享」選單將其儲存為範本，範本將出現在這裡。',
   'newproj.savedTemplate': '已儲存的範本',
+  'newproj.officialTemplate': '官方範本',
   'newproj.fileSingular': '個檔案',
   'newproj.filePlural': '個檔案',
   'newproj.create': '建立',

@@ -254,7 +254,7 @@ export function AuthModal({ onClose }: { onClose: () => void }) {
                 onChange={(e) => setPrivacyPolicyAgreed(e.target.checked)}
               />
               <span>
-                我已阅读并同意
+                阅读并同意
                 <a href="/faq/privacy" target="_blank">《隐私政策》</a>
                 和
                 <a href="/faq/terms" target="_blank">《用户协议》</a>

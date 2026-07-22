@@ -367,6 +367,7 @@ export const hu: Partial<Dict> = {
   'newproj.noTemplatesBody':
     'Nyiss meg egy projektet, majd a fájlnézőben a Megosztás menüvel alakítsd sablonná. A sablonok itt jelennek meg.',
   'newproj.savedTemplate': 'Mentett sablon',
+  'newproj.officialTemplate': 'Hivatalos sablon',
   'newproj.fileSingular': 'fájl',
   'newproj.filePlural': 'fájl',
   'newproj.create': 'Létrehozás',

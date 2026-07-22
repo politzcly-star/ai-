@@ -670,6 +670,7 @@ export interface Dict {
   'newproj.noTemplatesTitle': string;
   'newproj.noTemplatesBody': string;
   'newproj.savedTemplate': string;
+  'newproj.officialTemplate': string;
   'newproj.fileSingular': string;
   'newproj.filePlural': string;
   'newproj.create': string;

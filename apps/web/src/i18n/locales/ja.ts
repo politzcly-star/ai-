@@ -276,6 +276,7 @@ export const ja: Partial<Dict> = {
   'newproj.noTemplatesBody':
     'プロジェクトを開き、ファイルビューア内の共有メニューからテンプレートに変換してください。テンプレートはここに表示されます。',
   'newproj.savedTemplate': '保存済みテンプレート',
+  'newproj.officialTemplate': '公式テンプレート',
   'newproj.fileSingular': 'ファイル',
   'newproj.filePlural': 'ファイル',
   'newproj.create': '作成',

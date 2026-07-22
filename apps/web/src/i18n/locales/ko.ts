@@ -379,6 +379,7 @@ export const ko: Partial<Dict> = {
   'newproj.noTemplatesBody':
     '프로젝트를 열고 파일 뷰어 안의 공유(Share) 메뉴를 사용하여 템플릿으로 변환하세요. 생성된 템플릿이 여기에 표시됩니다.',
   'newproj.savedTemplate': '저장된 템플릿',
+  'newproj.officialTemplate': '공식 템플릿',
   'newproj.fileSingular': '파일',
   'newproj.filePlural': '파일들',
   'newproj.create': '생성',

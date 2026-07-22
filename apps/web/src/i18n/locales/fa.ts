@@ -370,6 +370,7 @@ export const fa: Partial<Dict> = {
   'newproj.noTemplatesBody':
     'هر پروژه‌ای را باز کنید، سپس از منوی اشتراک‌گذاری در داخل نمایشگر فایل آن را به قالب تبدیل کنید. قالب‌ها اینجا نمایش داده می‌شوند.',
   'newproj.savedTemplate': 'قالب ذخیره شده',
+  'newproj.officialTemplate': 'قالب رسمی',
   'newproj.fileSingular': 'فایل',
   'newproj.filePlural': 'فایل',
   'newproj.create': 'ایجاد',

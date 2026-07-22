@@ -62,12 +62,16 @@
       .play {
         width: 36px; height: 36px; border-radius: 50%;
         background: var(--ink); color: #fff;
-        display: grid; place-items: center;
+        display: grid; place-items: center; border: 0; cursor: pointer;
       }
+      .play:focus-visible, .timeline:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
       .timeline {
-        height: 4px; border-radius: 2px;
-        background: linear-gradient(90deg, var(--accent) 0 32%, var(--grid) 32% 100%);
+        width: 100%; height: 4px; margin: 0; appearance: none; cursor: pointer;
+        border-radius: 2px;
+        background: linear-gradient(90deg, var(--accent) 0 var(--progress, 0%), var(--grid) var(--progress, 0%) 100%);
       }
+      .timeline::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); }
+      .timeline::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: var(--accent); }
       .time {
         font-family: ui-monospace, 'SF Mono', Menlo, monospace;
         font-size: 11px; color: var(--muted);
@@ -80,6 +84,7 @@
         padding: 4px 8px; border-radius: 999px;
         background: rgba(201, 100, 66, 0.1);
       }
+      .audio-error { margin: 12px 0 0; color: #a4502f; font-size: 13px; }
     </style>
   </head>
   <body>
@@ -116,13 +121,61 @@
         <span style="--h:48%;--d:.95s"></span>
       </div>
       <div class="transport">
-        <div class="play" aria-hidden>
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M6 4v16l14-8z"/></svg>
-        </div>
-        <div class="timeline" aria-hidden></div>
-        <span class="time">00:09 / 00:30</span>
-        <span class="badge">MP3</span>
+        <button class="play" id="play" type="button" aria-label="播放原创咖啡店开业音乐" aria-pressed="false">
+          <svg id="play-icon" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M6 4v16l14-8z"/></svg>
+        </button>
+        <input class="timeline" id="timeline" type="range" min="0" max="0" value="0" step="0.01" aria-label="音乐播放进度" />
+        <span class="time" id="time">00:00 / 00:00</span>
+        <span class="badge">WAV</span>
       </div>
+      <p class="audio-error" id="audio-error" role="alert" hidden>原创示例音频加载失败，请稍后重试。</p>
+      <audio id="jingle" preload="metadata" src="/template-media/audio/coffee-shop-jingle-original.wav"></audio>
     </div>
+    <script>
+      (() => {
+        const audio = document.getElementById('jingle');
+        const play = document.getElementById('play');
+        const icon = document.getElementById('play-icon');
+        const timeline = document.getElementById('timeline');
+        const time = document.getElementById('time');
+        const error = document.getElementById('audio-error');
+        const formatTime = (seconds) => {
+          const value = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+          return `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(Math.floor(value % 60)).padStart(2, '0')}`;
+        };
+        const updateTime = () => {
+          const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+          timeline.max = String(duration);
+          timeline.value = String(Math.min(audio.currentTime, duration));
+          timeline.style.setProperty('--progress', duration ? `${(audio.currentTime / duration) * 100}%` : '0%');
+          time.textContent = `${formatTime(audio.currentTime)} / ${formatTime(duration)}`;
+        };
+        const setPlaying = (playing) => {
+          play.setAttribute('aria-pressed', String(playing));
+          play.setAttribute('aria-label', playing ? '暂停原创咖啡店开业音乐' : '播放原创咖啡店开业音乐');
+          icon.innerHTML = playing
+            ? '<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>'
+            : '<path d="M6 4v16l14-8z"/>';
+        };
+        play.addEventListener('click', async () => {
+          error.hidden = true;
+          if (audio.paused) {
+            try { await audio.play(); } catch { error.hidden = false; }
+          } else {
+            audio.pause();
+          }
+        });
+        timeline.addEventListener('input', () => {
+          audio.currentTime = Number(timeline.value);
+          updateTime();
+        });
+        audio.addEventListener('loadedmetadata', updateTime);
+        audio.addEventListener('timeupdate', updateTime);
+        audio.addEventListener('play', () => setPlaying(true));
+        audio.addEventListener('pause', () => setPlaying(false));
+        audio.addEventListener('ended', () => { setPlaying(false); updateTime(); });
+        audio.addEventListener('error', () => { error.hidden = false; setPlaying(false); });
+      })();
+    </script>
   </body>
 </html>

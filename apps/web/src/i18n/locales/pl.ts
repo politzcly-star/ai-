@@ -367,6 +367,7 @@ export const pl: Partial<Dict> = {
   'newproj.noTemplatesBody':
       'Otwórz dowolny projekt, a następnie użyj menu Udostępnij w przeglądarce plików, aby przekonwertować go na szablon. Szablony pojawią się tutaj.',
   'newproj.savedTemplate': 'Zapisany szablon',
+  'newproj.officialTemplate': 'Oficjalny szablon',
   'newproj.fileSingular': 'plik',
   'newproj.filePlural': 'pliki',
   'newproj.create': 'Utwórz',

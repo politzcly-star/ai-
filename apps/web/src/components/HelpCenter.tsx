@@ -107,12 +107,12 @@ export function HelpCenter({ isOpen, onClose }: HelpCenterProps) {
         onClick={(e) => e.stopPropagation()}
       >
         <header className="help-center-header">
-          <h2 id="help-center-title" className="help-center-title">{t('title' as keyof Dict)}</h2>
+          <h2 id="help-center-title" className="help-center-title">{t('help.title')}</h2>
           <button
             type="button"
             className="help-center-close"
             onClick={onClose}
-            aria-label={t('close' as keyof Dict) || 'Close'}
+            aria-label={t('common.close')}
           >
             ✕
           </button>
@@ -139,17 +139,17 @@ export function HelpCenter({ isOpen, onClose }: HelpCenterProps) {
               ref={searchInputRef}
               type="text"
               className="help-center-search-input"
-              placeholder={t('searchPlaceholder' as keyof Dict)}
+              placeholder={t('help.searchPlaceholder')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              aria-label={t('searchLabel' as keyof Dict)}
+              aria-label={t('help.searchLabel')}
             />
             {searchQuery && (
               <button
                 type="button"
                 className="help-center-search-clear"
                 onClick={clearSearch}
-                aria-label={t('clearSearch' as keyof Dict)}
+                aria-label={t('help.clearSearch')}
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <line x1="18" y1="6" x2="6" y2="18" />
@@ -160,7 +160,7 @@ export function HelpCenter({ isOpen, onClose }: HelpCenterProps) {
           </div>
           {debouncedQuery && (
             <p className="help-center-search-results">
-              {t('searchResults' as keyof Dict, { count: filteredFAQs.length })}
+              {t('help.searchResults', { count: filteredFAQs.length })}
             </p>
           )}
         </div>
@@ -170,9 +170,9 @@ export function HelpCenter({ isOpen, onClose }: HelpCenterProps) {
           <div className="help-center-content help-center-search-results-list">
             {filteredFAQs.length === 0 ? (
               <div className="help-center-empty">
-                <p>{t('noResults' as keyof Dict)}</p>
+                <p>{t('help.noResults')}</p>
                 <p className="help-center-empty-hint">
-                  {t('contactSupportHint' as keyof Dict)}
+                  {t('help.contactSupportHint')}
                 </p>
               </div>
             ) : (
@@ -224,8 +224,8 @@ export function HelpCenter({ isOpen, onClose }: HelpCenterProps) {
                   </svg>
                 </span>
                 <span className="help-center-item-text">
-                  <span className="help-center-item-title">{t('tourGuide' as keyof Dict)}</span>
-                  <span className="help-center-item-desc">{t('tourGuideDesc' as keyof Dict)}</span>
+                  <span className="help-center-item-title">{t('help.tourGuide')}</span>
+                  <span className="help-center-item-desc">{t('help.tourGuideDesc')}</span>
                 </span>
                 <span className="help-center-arrow" aria-hidden>›</span>
               </button>
@@ -241,8 +241,8 @@ export function HelpCenter({ isOpen, onClose }: HelpCenterProps) {
                   </svg>
                 </span>
                 <span className="help-center-item-text">
-                  <span className="help-center-item-title">{t('faq' as keyof Dict)}</span>
-                  <span className="help-center-item-desc">{t('faqDesc' as keyof Dict)}</span>
+                  <span className="help-center-item-title">{t('help.faq')}</span>
+                  <span className="help-center-item-desc">{t('help.faqDesc')}</span>
                 </span>
                 <span className="help-center-arrow" aria-hidden>›</span>
               </button>
@@ -256,8 +256,8 @@ export function HelpCenter({ isOpen, onClose }: HelpCenterProps) {
                   </svg>
                 </span>
                 <span className="help-center-item-text">
-                  <span className="help-center-item-title">{t('faqPage' as keyof Dict)}</span>
-                  <span className="help-center-item-desc">{t('faqPageDesc' as keyof Dict)}</span>
+                  <span className="help-center-item-title">{t('help.faqPage')}</span>
+                  <span className="help-center-item-desc">{t('help.faqPageDesc')}</span>
                 </span>
                 <span className="help-center-arrow" aria-hidden>›</span>
               </a>

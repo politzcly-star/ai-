@@ -277,6 +277,7 @@ export const esES: Partial<Dict> = {
   'newproj.noTemplatesBody':
     'Abre cualquier proyecto y usa el menú Compartir dentro del visor de archivos para convertirlo en plantilla. Las plantillas aparecerán aquí.',
   'newproj.savedTemplate': 'Plantilla guardada',
+  'newproj.officialTemplate': 'Plantilla oficial',
   'newproj.fileSingular': 'archivo',
   'newproj.filePlural': 'archivos',
   'newproj.create': 'Crear',

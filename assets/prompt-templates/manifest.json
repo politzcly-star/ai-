@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "assets": [
+    { "path": "image/game-screenshot-anime-fighting-game-captain-ryuuga-vs-kaze-renshin.jpg", "sha256": "445c7a87ff4680918a729f0aa718552c6bd5b173e5bc0403c6470b76f082c44f" },
+    { "path": "image/game-screenshot-three-kingdoms-guanyu-slaying-yanliang.jpg", "sha256": "c4d3284cd0ac5137e346f440b17a1b2d0697768bb78c66c4d8efa99e4e40c5e9" },
+    { "path": "image/game-screenshot-three-kingdoms-lyubu-yuanmen-archery.jpg", "sha256": "21476ee6328df1908e7bc5c69db053c16eccc701f7403d55c21be541dc1dcc06" },
+    { "path": "image/game-screenshot-three-kingdoms-zhaoyun-cradle-escape.jpg", "sha256": "a7fc76b9e6f6520449e06748d33cc717242634f53b3aa3b5c9a29d6901f33d00" },
+    { "path": "image/game-ui-ancient-china-open-world-mmo-hud.jpg", "sha256": "c08ab56e765d5d7369633cfc0cfb806ec260ea3c73be6382a0f5240213cf54d0" },
+    { "path": "image/illustration-crayon-kid-drawing-rework.jpg", "sha256": "adee327c796ca05449ae88de769cf5fe779b13ee4e4d9f90e30fee2e1d56d68d" },
+    { "path": "image/infographic-otaku-dance-choreography-breakdown-gokurakujodo-16-panels.jpg", "sha256": "4a6dd8c518c63352e034851b010925b245e727c58741d539042a4aea7499e3d3" },
+    { "path": "image/social-media-post-sensational-girl-dance-storyboard-8-shots.jpg", "sha256": "39d508f131db000ba5be3301531588f367ff542a6ae419c9dfc5a63cdaca6b74" },
+    { "path": "video/video-seedance-three-kingdoms-guanyu-slaying-yanliang-poster.jpg", "sha256": "c4d3284cd0ac5137e346f440b17a1b2d0697768bb78c66c4d8efa99e4e40c5e9" },
+    { "path": "video/video-seedance-three-kingdoms-guanyu-slaying-yanliang.mp4", "sha256": "49c7c6255d3b7876f3397e0cc981495e73f0a7d0d6f75c9fb83748ce68125e61" },
+    { "path": "video/video-seedance-three-kingdoms-lyubu-yuanmen-archery-poster.jpg", "sha256": "21476ee6328df1908e7bc5c69db053c16eccc701f7403d55c21be541dc1dcc06" },
+    { "path": "video/video-seedance-three-kingdoms-lyubu-yuanmen-archery.mp4", "sha256": "0de21a935d4064185d24c749700493c8d1b65c9bd408cadf1caa872c5f7158e4" },
+    { "path": "video/video-seedance-three-kingdoms-zhaoyun-cradle-escape-poster.jpg", "sha256": "a7fc76b9e6f6520449e06748d33cc717242634f53b3aa3b5c9a29d6901f33d00" },
+    { "path": "video/video-seedance-three-kingdoms-zhaoyun-cradle-escape.mp4", "sha256": "5aab1e68b817ef62e0bf4ab7c3e6fc6701f80a127877601388aa5d34794a0f7f" }
+  ],
+  "source": {
+    "repo": "nexu-io/open-design",
+    "url": "https://github.com/nexu-io/open-design",
+    "license": "Apache-2.0",
+    "author": "open-design contributors"
+  }
+}

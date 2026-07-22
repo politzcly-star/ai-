@@ -380,6 +380,7 @@ export const ru: Partial<Dict> = {
   'newproj.noTemplatesBody':
     'Откройте любой проект, затем используйте меню «Поделиться» в просмотре файлов, чтобы преобразовать его в шаблон. Шаблоны появятся здесь.',
   'newproj.savedTemplate': 'Сохраненный шаблон',
+  'newproj.officialTemplate': 'Официальный шаблон',
   'newproj.fileSingular': 'файл',
   'newproj.filePlural': 'файлов',
   'newproj.create': 'Создать',

@@ -354,6 +354,7 @@ export const th: Partial<Dict> = {
   'newproj.noTemplatesTitle': 'ยังไม่มีเทมเพลต',
   'newproj.noTemplatesBody': 'เปิดโปรเจกต์แล้วเลือกบันทึกเป็นเทมเพลตเพื่อใช้งานที่นี่',
   'newproj.savedTemplate': 'เทมเพลตที่บันทึกแล้ว',
+  'newproj.officialTemplate': 'เทมเพลตทางการ',
   'newproj.fileSingular': 'ไฟล์',
   'newproj.filePlural': 'ไฟล์',
   'newproj.create': 'สร้าง',

@@ -264,6 +264,7 @@ export const de: Partial<Dict> = {
   'newproj.noTemplatesBody':
     'Öffnen Sie ein Projekt und nutzen Sie dann das Teilen-Menü im File Viewer, um es in ein Template umzuwandeln. Templates erscheinen hier.',
   'newproj.savedTemplate': 'Gespeichertes Template',
+  'newproj.officialTemplate': 'Offizielle Vorlage',
   'newproj.fileSingular': 'Datei',
   'newproj.filePlural': 'Dateien',
   'newproj.create': 'Erstellen',

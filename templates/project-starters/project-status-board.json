@@ -1,0 +1,12 @@
+{
+  "id": "builtin:project-status-board",
+  "name": "项目进度看板",
+  "description": "适合汇总项目目标、当前进展、风险与下一步行动。",
+  "createdAt": 0,
+  "files": [
+    {
+      "name": "index.html",
+      "content": "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>项目进度看板</title><style>body{margin:0;background:#101512;color:#f6f4ed;font-family:Inter,Arial,sans-serif}main{max-width:1080px;margin:auto;padding:48px 28px}.meta{color:#9bb8a2}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:30px}.card{background:#1a221d;border:1px solid #324238;border-radius:14px;padding:22px}.value{font-size:36px;color:#9ae6b4;margin:14px 0}.next{border-left:3px solid #f48a4b;padding-left:14px}</style></head><body><main><p class=\"meta\">项目概览 · 本周</p><h1>让进度、风险和下一步保持同一视图。</h1><section class=\"grid\"><article class=\"card\"><b>当前进度</b><div class=\"value\">68%</div><span>替换为真实完成情况。</span></article><article class=\"card\"><b>关键风险</b><div class=\"value\">02</div><span>列出需要决策或跟进的事项。</span></article><article class=\"card next\"><b>下一步</b><p>填写下一项可执行行动及负责人。</p></article></section></main></body></html>"
+    }
+  ]
+}

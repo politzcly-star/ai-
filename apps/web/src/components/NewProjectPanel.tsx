@@ -538,7 +538,7 @@ export function NewProjectPanel({
               className={`newproj-tab ${tab === entry ? 'active' : ''}`}
               onClick={() => setTab(entry)}
             >
-              {entry === 'dashboard' ? DASHBOARD_LABEL : entry === 'word' ? WORD_LABEL : t(capability.labelKey)}
+              {entry === 'dashboard' ? DASHBOARD_LABEL.replace(/\s*Beta$/, '') : entry === 'word' ? WORD_LABEL : t(capability.labelKey)}
             </button>
             );
           })}
@@ -1090,7 +1090,10 @@ function TemplatePicker({
       ) : (
         <div className="template-list">
           {templates.map((tpl) => {
-            const fallbackDesc = `${t('newproj.savedTemplate')} · ${tpl.files.length} ${
+            const sourceLabel = tpl.origin === 'builtin'
+              ? t('newproj.officialTemplate')
+              : t('newproj.savedTemplate');
+            const fallbackDesc = `${sourceLabel} · ${tpl.files.length} ${
               tpl.files.length === 1
                 ? t('newproj.fileSingular')
                 : t('newproj.filePlural')
@@ -1101,7 +1104,7 @@ function TemplatePicker({
                 active={value === tpl.id}
                 onClick={() => onChange(tpl.id)}
                 name={tpl.name}
-                description={tpl.description ?? fallbackDesc}
+                description={tpl.description ? `${sourceLabel} · ${tpl.description}` : fallbackDesc}
               />
             );
           })}

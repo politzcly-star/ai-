@@ -361,6 +361,7 @@ export const tr: Partial<Dict> = {
   'newproj.noTemplatesBody':
     'Herhangi bir projeyi açın, ardından dosya görüntüleyicideki Paylaş menüsü ile bir şablona dönüştürün. Şablonlar burada görünür.',
   'newproj.savedTemplate': 'Şablon kaydedildi',
+  'newproj.officialTemplate': 'Resmî şablon',
   'newproj.fileSingular': 'dosya',
   'newproj.filePlural': 'dosyalar',
   'newproj.create': 'Oluştur',

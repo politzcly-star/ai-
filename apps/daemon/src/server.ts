@@ -69,6 +69,7 @@ import {
   FinalizeUpstreamError,
 } from './finalize-design.js';
 import { listPromptTemplates, readPromptTemplate } from './prompt-templates.js';
+import { listBuiltInTemplates, readBuiltInTemplate } from './built-in-templates.js';
 import { buildDocumentPreview } from './document-preview.js';
 import { registerDesignRunRoute } from './ai/routes/design-run-route.js';
 import { registerPptAgentRoute } from './ai/routes/ppt-agent-route.js';
@@ -1001,6 +1002,21 @@ const PROMPT_TEMPLATES_DIR = resolveDaemonResourceDir(
   DAEMON_RESOURCE_ROOT,
   'prompt-templates',
   path.join(PROJECT_ROOT, 'prompt-templates'),
+);
+const PROJECT_STARTERS_DIR = resolveDaemonResourceDir(
+  DAEMON_RESOURCE_ROOT,
+  'project-starters',
+  path.join(PROJECT_ROOT, 'templates', 'project-starters'),
+);
+const PROMPT_TEMPLATE_MEDIA_DIR = resolveDaemonResourceDir(
+  DAEMON_RESOURCE_ROOT,
+  'prompt-template-media',
+  path.join(PROJECT_ROOT, 'assets', 'prompt-templates'),
+);
+const TEMPLATE_AUDIO_MEDIA_DIR = resolveDaemonResourceDir(
+  DAEMON_RESOURCE_ROOT,
+  'template-media-audio',
+  path.join(PROJECT_ROOT, 'assets', 'template-media', 'audio'),
 );
 export function resolveDataDir(raw, projectRoot) {
   if (!raw) return path.join(projectRoot, '.od');
@@ -2400,6 +2416,20 @@ export async function startServer({
     console.warn('[od] Failed to recover stale live artifact refreshes:', error);
   });
 
+  // Curated template previews are release assets, not user project files.
+  // Mount them before the SSR proxy so browser media requests never depend on
+  // the web server and retain Express' native byte-range support for MP4/MP3.
+  const templateMediaStatic = {
+    fallthrough: false,
+    immutable: true,
+    maxAge: '1y',
+    setHeaders(res) {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    },
+  };
+  app.use('/template-media/prompt-templates', express.static(PROMPT_TEMPLATE_MEDIA_DIR, templateMediaStatic));
+  app.use('/template-media/audio', express.static(TEMPLATE_AUDIO_MEDIA_DIR, templateMediaStatic));
+
   const OD_WEB_OUTPUT_MODE = process.env.OD_WEB_OUTPUT_MODE;
   const isSSRMode = OD_WEB_OUTPUT_MODE === 'standalone' || OD_WEB_OUTPUT_MODE === 'server';
   const NEXTJS_PORT = parseInt(process.env.PORT || '3000', 10);
@@ -3083,7 +3113,9 @@ export async function startServer({
         metadata.kind === 'template' &&
         typeof metadata.templateId === 'string'
       ) {
-        const tpl = getTemplate(db, metadata.templateId, user.userId);
+        const tpl = metadata.templateId.startsWith('builtin:')
+          ? await readBuiltInTemplate(PROJECT_STARTERS_DIR, metadata.templateId)
+          : getTemplate(db, metadata.templateId, user.userId);
         if (tpl && Array.isArray(tpl.files) && tpl.files.length > 0) {
           await ensureProject(PROJECTS_DIR, id);
           for (const f of tpl.files) {
@@ -4003,20 +4035,27 @@ export async function startServer({
   // starting point. Created via the project's Share menu (snapshots
   // every .html file in the project folder at the moment of save).
 
-  app.get('/api/templates', (req, res) => {
+  app.get('/api/templates', async (req, res) => {
     const user = getAuthContext(req);
     if (!user) {
       return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Authentication required' } });
     }
-    res.json({ templates: listTemplates(db, user.userId) });
+    const builtIns = await listBuiltInTemplates(PROJECT_STARTERS_DIR);
+    const userTemplates = listTemplates(db, user.userId).map((template) => ({
+      ...template,
+      origin: 'user' as const,
+    }));
+    res.json({ templates: [...builtIns, ...userTemplates] });
   });
 
-  app.get('/api/templates/:id', (req, res) => {
+  app.get('/api/templates/:id', async (req, res) => {
     const user = getAuthContext(req);
     if (!user) {
       return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Authentication required' } });
     }
-    const t = getTemplate(db, req.params.id, user.userId);
+    const t = req.params.id.startsWith('builtin:')
+      ? await readBuiltInTemplate(PROJECT_STARTERS_DIR, req.params.id)
+      : getTemplate(db, req.params.id, user.userId);
     if (!t) return res.status(404).json({ error: 'not found' });
     res.json({ template: t });
   });
@@ -4080,6 +4119,9 @@ export async function startServer({
     const user = getAuthContext(req);
     if (!user) {
       return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Authentication required' } });
+    }
+    if (req.params.id.startsWith('builtin:')) {
+      return res.status(403).json({ error: 'built-in templates cannot be deleted' });
     }
     deleteTemplate(db, req.params.id, user.userId);
     res.json({ ok: true });
@@ -7118,7 +7160,9 @@ export async function startServer({
 
     const template =
       metadata?.kind === 'template' && typeof metadata.templateId === 'string'
-        ? (getTemplate(db, metadata.templateId) ?? undefined)
+        ? (metadata.templateId.startsWith('builtin:')
+          ? (await readBuiltInTemplate(PROJECT_STARTERS_DIR, metadata.templateId) ?? undefined)
+          : (getTemplate(db, metadata.templateId) ?? undefined))
         : undefined;
 
     // Thread the critique config plus the active design-system / skill data

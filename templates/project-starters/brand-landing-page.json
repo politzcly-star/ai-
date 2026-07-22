@@ -1,0 +1,12 @@
+{
+  "id": "builtin:brand-landing-page",
+  "name": "品牌产品落地页",
+  "description": "适合产品介绍、功能卖点与行动按钮的单页起点。",
+  "createdAt": 0,
+  "files": [
+    {
+      "name": "index.html",
+      "content": "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>品牌产品落地页</title><style>body{margin:0;font-family:Inter,Arial,sans-serif;color:#201d1a;background:#fffaf5}.hero{max-width:960px;margin:auto;padding:96px 32px}.tag{color:#c95024;font-weight:700}.hero h1{font-size:clamp(42px,8vw,76px);max-width:760px;margin:18px 0}.hero p{font-size:20px;line-height:1.7;max-width:620px}.cta{display:inline-block;margin-top:24px;padding:14px 22px;background:#ff5a1f;color:white;border-radius:10px;text-decoration:none;font-weight:700}</style></head><body><main class=\"hero\"><span class=\"tag\">品牌主张</span><h1>用一句清晰的话，说出产品为什么值得被选择。</h1><p>从这里替换品牌名称、核心价值与用户场景，再继续补充功能、案例和转化路径。</p><a class=\"cta\" href=\"#\">立即开始</a></main></body></html>"
+    }
+  ]
+}

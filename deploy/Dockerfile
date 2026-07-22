@@ -89,6 +89,9 @@ COPY --chown=taolong:taolong skills ./skills
 COPY --chown=taolong:taolong design-systems ./design-systems
 COPY --chown=taolong:taolong craft ./craft
 COPY --chown=taolong:taolong prompt-templates ./prompt-templates
+COPY --chown=taolong:taolong templates/project-starters ./templates/project-starters
+COPY --chown=taolong:taolong assets/prompt-templates ./assets/prompt-templates
+COPY --chown=taolong:taolong assets/template-media/audio ./assets/template-media/audio
 COPY --chown=taolong:taolong assets/frames ./assets/frames
 COPY --chown=taolong:taolong assets/community-pets ./assets/community-pets
 

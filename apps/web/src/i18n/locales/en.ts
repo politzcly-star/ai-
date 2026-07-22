@@ -428,6 +428,7 @@ export const en: Partial<Dict> = {
   'newproj.noTemplatesBody':
     'Open any project, then use the Share menu inside the file viewer to convert it into a template. Templates show up here.',
   'newproj.savedTemplate': 'Saved template',
+  'newproj.officialTemplate': 'Official template',
   'newproj.fileSingular': 'file',
   'newproj.filePlural': 'files',
   'newproj.create': 'Create',

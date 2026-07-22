@@ -1,0 +1,12 @@
+{
+  "id": "builtin:product-feature-page",
+  "name": "产品功能介绍页",
+  "description": "适合展示一项产品能力、使用流程和客户价值。",
+  "createdAt": 0,
+  "files": [
+    {
+      "name": "index.html",
+      "content": "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>产品功能介绍</title><style>body{margin:0;font-family:Inter,Arial,sans-serif;background:#f6f5f2;color:#1e1e1c}main{max-width:1040px;margin:auto;padding:64px 28px}h1{font-size:48px;margin-bottom:12px}.lead{font-size:20px;line-height:1.7;color:#625f59}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px;margin-top:42px}.card{background:#fff;border:1px solid #e6e2dc;border-radius:16px;padding:24px}.card b{display:block;font-size:20px;margin-bottom:10px}</style></head><body><main><p>核心功能</p><h1>让关键工作更简单、更快完成。</h1><p class=\"lead\">替换为功能说明，并用三个可验证的价值点帮助用户理解它。</p><section class=\"grid\"><article class=\"card\"><b>第一步</b><span>说明用户如何开始使用。</span></article><article class=\"card\"><b>第二步</b><span>说明系统如何帮助用户完成任务。</span></article><article class=\"card\"><b>结果</b><span>说明用户最终能获得什么。</span></article></section></main></body></html>"
+    }
+  ]
+}
