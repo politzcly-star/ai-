@@ -15,6 +15,7 @@ vi.mock('../../src/utils/uuid', () => ({ randomUUID: () => 'request-1' }));
 
 import { generateVideo, listImageTasks } from '../../src/api/media';
 import { VideoGenerationPane } from '../../src/components/VideoGenerationPane';
+import { I18nProvider } from '../../src/i18n';
 
 const mockedGenerateVideo = vi.mocked(generateVideo);
 const mockedListImageTasks = vi.mocked(listImageTasks);
@@ -68,7 +69,7 @@ describe('VideoGenerationPane', () => {
     render(<VideoGenerationPane project={videoProject} onGenerated={onGenerated} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Generate video' }));
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Network interrupted'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Video generation failed. Please retry later.'));
     fireEvent.click(screen.getByRole('button', { name: 'Generate video' }));
     await waitFor(() => expect(mockedGenerateVideo).toHaveBeenCalledTimes(2));
     expect(mockedGenerateVideo.mock.calls[0]![1].clientRequestId)
@@ -79,5 +80,28 @@ describe('VideoGenerationPane', () => {
     }]);
     render(<VideoGenerationPane project={videoProject} onGenerated={onGenerated} />);
     await waitFor(() => expect(onGenerated).toHaveBeenCalledWith('generated-video-task-1.mp4'));
+  });
+
+  it('localizes the visible workspace and known provider errors under zh-CN', async () => {
+    mockedListImageTasks.mockResolvedValue([{
+      taskId: 'task-1',
+      status: 'failed',
+      startedAt: 1,
+      error: {
+        code: 'VIDEO_PROVIDER_NOT_CONFIGURED',
+        message: 'Video generation is unavailable because the xAI provider is not configured.',
+      },
+    }]);
+
+    render(
+      <I18nProvider initial="zh-CN">
+        <VideoGenerationPane project={videoProject} onGenerated={vi.fn()} />
+      </I18nProvider>,
+    );
+
+    expect(await screen.findByText('视频 / 直接生成')).toBeTruthy();
+    expect(screen.getByText('已冻结的提示词')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '重新尝试生成视频' })).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain('无法生成视频：xAI 服务商尚未配置。');
   });
 });

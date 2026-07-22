@@ -49,6 +49,16 @@ describe('applyAppearanceToDocument', () => {
     expect(document.documentElement.style.getPropertyValue('--accent-hover')).toContain('#10b981');
   });
 
+  it('keeps missing and invalid themes light instead of inheriting a dark OS preference', () => {
+    document.documentElement.setAttribute('data-theme', 'dark');
+    applyAppearanceToDocument({});
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+
+    document.documentElement.setAttribute('data-theme', 'dark');
+    applyAppearanceToDocument({ theme: 'unexpected' as never });
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+  });
+
   it('replaces existing accent variables when the saved color changes', () => {
     applyAppearanceToDocument({ theme: 'light', accentColor: '#4F46E5' });
 

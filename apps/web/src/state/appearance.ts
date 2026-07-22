@@ -35,10 +35,13 @@ export function applyAppearanceToDocument({
   const root = document.documentElement;
   if (theme === 'dark') {
     root.setAttribute('data-theme', 'dark');
-  } else if (theme === 'light') {
-    root.setAttribute('data-theme', 'light');
-  } else {
+  } else if (theme === 'system') {
     root.removeAttribute('data-theme');
+  } else {
+    // The product default is light. Treat missing or malformed persisted
+    // values the same way so runtime behavior matches the pre-hydration
+    // script and cannot unexpectedly inherit a dark OS preference.
+    root.setAttribute('data-theme', 'light');
   }
 
   const normalized = normalizeAccentColor(accentColor);

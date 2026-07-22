@@ -7,6 +7,7 @@ import {
   waitImageTask,
   type ImageMediaTask,
 } from '../api/media';
+import { useT } from '../i18n';
 import { VIDEO_BETA, expectedVideoBetaProviderCostUsd, type VideoBetaAspect, type VideoBetaLength } from '../modules/video/definition';
 import { randomUUID } from '../utils/uuid';
 
@@ -15,6 +16,30 @@ type VideoSettings = {
   aspect: VideoBetaAspect;
   length: VideoBetaLength;
 };
+
+type ErrorWithCode = Error & { code?: string };
+
+const VIDEO_ERROR_KEYS = {
+  VIDEO_PROVIDER_NOT_CONFIGURED: 'video.error.providerNotConfigured',
+  VIDEO_PROVIDER_REQUIRED: 'video.error.providerRequired',
+  VIDEO_PROJECT_REQUIRED: 'video.error.projectRequired',
+  VIDEO_SURFACE_REQUIRED: 'video.error.surfaceRequired',
+  INVALID_VIDEO_BETA_REQUEST: 'video.error.invalidRequest',
+  VIDEO_REAL_ARTIFACT_REQUIRED: 'video.error.realArtifactRequired',
+} as const;
+
+function localizeVideoError(
+  cause: unknown,
+  t: ReturnType<typeof useT>,
+): string {
+  const code = typeof cause === 'object' && cause != null && 'code' in cause
+    && typeof (cause as ErrorWithCode).code === 'string'
+    ? (cause as ErrorWithCode).code
+    : undefined;
+  const key = code ? VIDEO_ERROR_KEYS[code as keyof typeof VIDEO_ERROR_KEYS] : undefined;
+  if (key) return t(key);
+  return t('video.error.generic');
+}
 
 // The shared media API exposes video completion as `succeeded`, while the
 // pane's UI contract uses the common terminal label `done`. Normalize at this
@@ -50,6 +75,7 @@ export function VideoGenerationPane({
   project: Project;
   onGenerated: (fileName: string) => void;
 }) {
+  const t = useT();
   const settings = useMemo(() => frozenSettings(project), [project]);
   const [task, setTask] = useState<ImageMediaTask | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -76,9 +102,9 @@ export function VideoGenerationPane({
 
   useEffect(() => {
     void refresh().catch((cause) => {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(localizeVideoError(cause, t));
     });
-  }, [refresh]);
+  }, [refresh, t]);
 
   useEffect(() => {
     if (!task || !['queued', 'running'].includes(task.status)) return;
@@ -93,14 +119,14 @@ export function VideoGenerationPane({
           acceptTask(next);
           if (!['queued', 'running'].includes(next.status)) return;
         } catch (cause) {
-          if (!cancelled) setError(cause instanceof Error ? cause.message : String(cause));
+          if (!cancelled) setError(localizeVideoError(cause, t));
           return;
         }
       }
     };
     void poll();
     return () => { cancelled = true; };
-  }, [acceptTask, task?.taskId, task?.status]);
+  }, [acceptTask, t, task?.taskId, task?.status]);
 
   const submit = async () => {
     if (!settings || active) return;
@@ -114,26 +140,30 @@ export function VideoGenerationPane({
     try {
       acceptTask(await generateVideo(project.id, { ...settings, clientRequestId }));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(localizeVideoError(cause, t));
     } finally {
       setSubmitting(false);
     }
   };
 
   const statusLabel = useMemo(() => {
-    if (submitting) return 'Creating task';
-    if (!task) return 'Ready';
+    if (submitting) return t('video.statusCreating');
+    if (!task) return t('video.statusReady');
     return {
-      queued: 'Queued', running: 'Generating', done: 'Completed', failed: 'Failed', interrupted: 'Interrupted',
+      queued: t('video.statusQueued'),
+      running: t('video.statusGenerating'),
+      done: t('video.statusCompleted'),
+      failed: t('video.statusFailed'),
+      interrupted: t('video.statusInterrupted'),
     }[task.status];
-  }, [submitting, task]);
+  }, [submitting, t, task]);
 
   if (!settings) {
     return (
-      <section className="video-generation-pane" aria-label="Video generation workspace">
-        <h2>Video generation unavailable</h2>
+      <section className="video-generation-pane" aria-label={t('video.workspaceAria')}>
+        <h2>{t('video.unavailableTitle')}</h2>
         <div className="image-generation-error" role="alert">
-          This project does not have a valid frozen Video Beta contract. Create a new Video Beta project to generate a video.
+          {t('video.invalidContract')}
         </div>
       </section>
     );
@@ -143,49 +173,53 @@ export function VideoGenerationPane({
   const price = expectedVideoBetaProviderCostUsd(settings.length);
 
   return (
-    <section className="video-generation-pane" aria-label="Video generation workspace" data-testid="video-generation-pane">
+    <section className="video-generation-pane" aria-label={t('video.workspaceAria')} data-testid="video-generation-pane">
       <header className="image-generation-head">
         <div>
-          <span className="image-generation-kicker">VIDEO / DIRECT GENERATION</span>
+          <span className="image-generation-kicker">{t('video.kicker')}</span>
           <h2>xAI grok-imagine-video</h2>
         </div>
         <span className={`image-generation-status is-${task?.status ?? 'ready'}`} aria-live="polite">
           {active ? <span className="image-generation-pulse" aria-hidden="true" /> : null}{statusLabel}
         </span>
       </header>
-      <div className="image-generation-meta" aria-label="Frozen video settings">
-        <span>Model <strong>{VIDEO_BETA.modelId}</strong></span>
-        <span>Resolution <strong>{VIDEO_BETA.resolution}</strong></span>
-        <span>Aspect <strong>{settings.aspect}</strong></span>
-        <span>Length <strong>{settings.length} seconds</strong></span>
-        <span>Estimated provider cost <strong>${price}</strong></span>
+      <div className="image-generation-meta" aria-label={t('video.metaFrozenSettings')}>
+        <span>{t('video.metaModel')} <strong>{VIDEO_BETA.modelId}</strong></span>
+        <span>{t('video.metaResolution')} <strong>{VIDEO_BETA.resolution}</strong></span>
+        <span>{t('video.metaAspect')} <strong>{settings.aspect}</strong></span>
+        <span>{t('video.metaLength')} <strong>{t('video.metaSeconds', { n: settings.length })}</strong></span>
+        <span>{t('video.metaEstimatedProviderCost')} <strong>${price}</strong></span>
       </div>
       <label className="image-generation-prompt">
-        <span>Frozen prompt</span>
+        <span>{t('video.frozenPrompt')}</span>
         <textarea value={settings.prompt} readOnly aria-readonly="true" />
       </label>
       {active ? (
-        <div className="image-generation-skeleton" aria-label="Video generation in progress">
+        <div className="image-generation-skeleton" aria-label={t('video.progressAria')}>
           <div /><div /><div />
-          <p>The provider is generating the video. Refreshing or returning later will not duplicate this task.</p>
+          <p>{t('video.progressMessage')}</p>
         </div>
       ) : null}
-      {task?.error ? <div className="image-generation-error" role="alert">{task.error.code ? `${task.error.code}: ` : ''}{task.error.message}</div> : null}
+      {task?.error ? <div className="image-generation-error" role="alert">{localizeVideoError(task.error, t)}</div> : null}
       {error ? <div className="image-generation-error" role="alert">{error}</div> : null}
       {retryBoundary ? (
-        <p className="video-generation-retry-boundary">This task cannot be resumed. Retrying starts a new video generation and may use credits.</p>
+        <p className="video-generation-retry-boundary">{t('video.retryBoundary')}</p>
       ) : null}
       <footer className="image-generation-actions">
         <button type="button" className="primary" disabled={active} onClick={() => void submit()}>
-          {task?.status === 'done' ? 'Generate another video' : retryBoundary ? 'Retry video generation' : 'Generate video'}
+          {task?.status === 'done'
+            ? t('video.actionGenerateAnother')
+            : retryBoundary
+              ? t('video.actionRetry')
+              : t('video.actionGenerate')}
         </button>
         {task && ['queued', 'running'].includes(task.status) ? (
-          <button type="button" className="ghost" onClick={() => void cancelImageTask(task.taskId).then(acceptTask).catch((cause) => setError(cause instanceof Error ? cause.message : String(cause)))}>
-            Cancel task
+          <button type="button" className="ghost" onClick={() => void cancelImageTask(task.taskId).then(acceptTask).catch((cause) => setError(localizeVideoError(cause, t)))}>
+            {t('video.actionCancel')}
           </button>
         ) : null}
-        <button type="button" className="ghost" disabled={submitting} onClick={() => void refresh().catch((cause) => setError(cause instanceof Error ? cause.message : String(cause)))}>
-          Refresh status
+        <button type="button" className="ghost" disabled={submitting} onClick={() => void refresh().catch((cause) => setError(localizeVideoError(cause, t)))}>
+          {t('video.actionRefresh')}
         </button>
       </footer>
     </section>

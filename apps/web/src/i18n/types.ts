@@ -712,6 +712,12 @@ export interface Dict {
   'newproj.providerStatusUnsupported': string;
   'newproj.imageStyleLabel': string;
   'newproj.imageStylePlaceholder': string;
+  'newproj.videoPromptLabel': string;
+  'newproj.videoPromptPlaceholder': string;
+  'newproj.videoModelContractAria': string;
+  'newproj.videoTextToVideoOnly': string;
+  'newproj.videoProviderEstimate': string;
+  'newproj.videoProviderBillingNote': string;
   'newproj.videoLengthLabel': string;
   'newproj.videoLengthSeconds': string;
   'newproj.audioKindLabel': string;
@@ -1994,6 +2000,42 @@ export interface Dict {
   'newproj.modelFishSpeech2': string;
   'newproj.modelMinimaxTtsHint': string;
   'newproj.modelFishSpeech2Hint': string;
+
+  // Video Beta generation workspace
+  'video.workspaceAria': string;
+  'video.unavailableTitle': string;
+  'video.invalidContract': string;
+  'video.kicker': string;
+  'video.statusCreating': string;
+  'video.statusReady': string;
+  'video.statusQueued': string;
+  'video.statusGenerating': string;
+  'video.statusCompleted': string;
+  'video.statusFailed': string;
+  'video.statusInterrupted': string;
+  'video.metaFrozenSettings': string;
+  'video.metaModel': string;
+  'video.metaResolution': string;
+  'video.metaAspect': string;
+  'video.metaLength': string;
+  'video.metaSeconds': string;
+  'video.metaEstimatedProviderCost': string;
+  'video.frozenPrompt': string;
+  'video.progressAria': string;
+  'video.progressMessage': string;
+  'video.retryBoundary': string;
+  'video.actionGenerate': string;
+  'video.actionGenerateAnother': string;
+  'video.actionRetry': string;
+  'video.actionCancel': string;
+  'video.actionRefresh': string;
+  'video.error.providerNotConfigured': string;
+  'video.error.providerRequired': string;
+  'video.error.projectRequired': string;
+  'video.error.surfaceRequired': string;
+  'video.error.invalidRequest': string;
+  'video.error.realArtifactRequired': string;
+  'video.error.generic': string;
 
   // C-end settings (added by r_p0_19 ~ r_p0_22)
   'settings.cEnd.title': string;

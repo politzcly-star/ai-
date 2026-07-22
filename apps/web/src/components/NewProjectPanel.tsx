@@ -609,12 +609,12 @@ export function NewProjectPanel({
 
         {tab === 'video' ? (
           <div className="newproj-section" data-testid="video-prompt-field">
-            <label className="newproj-label" htmlFor="video-prompt">Video prompt</label>
+            <label className="newproj-label" htmlFor="video-prompt">{t('newproj.videoPromptLabel')}</label>
             <textarea
               id="video-prompt"
               className="newproj-name"
               data-testid="video-prompt"
-              placeholder="Describe the video you want to generate"
+              placeholder={t('newproj.videoPromptPlaceholder')}
               value={videoPrompt}
               onChange={(e) => setVideoPrompt(e.target.value)}
               rows={4}
@@ -1867,9 +1867,9 @@ function MediaProjectOptions(props:
       <div className="newproj-media-options">
         <div className="newproj-media-field" data-testid="video-beta-model-contract">
           <div className="newproj-label">{t('newproj.modelLabel')}</div>
-          <div className="newproj-card newproj-model-card active" aria-label="Video Beta model">
+          <div className="newproj-card newproj-model-card active" aria-label={t('newproj.videoModelContractAria')}>
             <span className="newproj-model-name">{VIDEO_BETA.providerLabel} · {VIDEO_BETA.modelId}</span>
-            <span className="newproj-model-hint">Text-to-video only · {VIDEO_BETA.resolution}</span>
+            <span className="newproj-model-hint">{t('newproj.videoTextToVideoOnly')} · {VIDEO_BETA.resolution}</span>
           </div>
         </div>
         <AspectCards
@@ -1887,9 +1887,9 @@ function MediaProjectOptions(props:
           </select>
         </label>
         <p className="newproj-video-provider-cost" aria-live="polite">
-          <span>Provider estimate · xAI · 720p</span>
+          <span>{t('newproj.videoProviderEstimate')} · xAI · {VIDEO_BETA.resolution}</span>
           <strong>${providerCostUsd} USD</strong>
-          <small>Provider estimate only; Taolong points are charged separately.</small>
+          <small>{t('newproj.videoProviderBillingNote')}</small>
         </p>
       </div>
     );

@@ -778,7 +778,7 @@ describe('loadConfig', () => {
     expect(config.baseUrl).toBe('https://api.deepseek.com');
     expect(config.model).toBe('deepseek-chat');
     expect(config.apiProtocol).toBe('openai');
-    expect(config.configMigrationVersion).toBe(1);
+    expect(config.configMigrationVersion).toBe(2);
   });
 
   it('migrates legacy Anthropic API configs to an explicit apiProtocol', () => {
@@ -814,7 +814,7 @@ describe('loadConfig', () => {
 
     expect(config.mode).toBe('daemon');
     expect(config.apiProtocol).toBe('openai');
-    expect(config.configMigrationVersion).toBe(1);
+    expect(config.configMigrationVersion).toBe(2);
   });
 
   it('migrates legacy Ollama Cloud configs to an explicit ollama apiProtocol', () => {
@@ -836,7 +836,7 @@ describe('loadConfig', () => {
     expect(config.model).toBe('gpt-oss:120b');
     expect(config.apiProtocol).toBe('ollama');
     expect(config.apiProviderBaseUrl).toBe('https://ollama.com');
-    expect(config.configMigrationVersion).toBe(1);
+    expect(config.configMigrationVersion).toBe(2);
   });
 
   it('migrates legacy ollama.com configs with a custom base URL path', () => {
@@ -928,6 +928,44 @@ describe('loadConfig', () => {
     expect(config.accentColor).toBe('#4f46e5');
   });
 
+  it('uses light for a fresh config and migrates the v1 system default to light', () => {
+    expect(DEFAULT_CONFIG.theme).toBe('light');
+
+    store.set('open-design:config', JSON.stringify({
+      configMigrationVersion: 1,
+      theme: 'system',
+    } satisfies Partial<AppConfig>));
+
+    expect(loadConfig()).toMatchObject({
+      theme: 'light',
+      configMigrationVersion: 2,
+    });
+  });
+
+  it('preserves an explicit v2 system choice', () => {
+    store.set('open-design:config', JSON.stringify({
+      configMigrationVersion: 2,
+      theme: 'system',
+    } satisfies Partial<AppConfig>));
+
+    expect(loadConfig()).toMatchObject({
+      theme: 'system',
+      configMigrationVersion: 2,
+    });
+  });
+
+  it('preserves an explicit dark choice through the migration', () => {
+    store.set('open-design:config', JSON.stringify({
+      configMigrationVersion: 1,
+      theme: 'dark',
+    } satisfies Partial<AppConfig>));
+
+    expect(loadConfig()).toMatchObject({
+      theme: 'dark',
+      configMigrationVersion: 2,
+    });
+  });
+
   it('falls back to the default accent color for malformed saved colors', () => {
     const savedConfig: Partial<AppConfig> = {
       accentColor: 'blue',
@@ -958,7 +996,7 @@ describe('loadConfig', () => {
 
   it('sets an explicit apiProtocol for new default configs', () => {
     expect(DEFAULT_CONFIG.apiProtocol).toBe('anthropic');
-    expect(DEFAULT_CONFIG.configMigrationVersion).toBe(1);
+    expect(DEFAULT_CONFIG.configMigrationVersion).toBe(2);
   });
 });
 

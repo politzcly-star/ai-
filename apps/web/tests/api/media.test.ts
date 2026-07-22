@@ -67,10 +67,17 @@ describe('image media API', () => {
     expect(mockedAuthFetch).toHaveBeenNthCalledWith(3, '/api/media/tasks/task_1/cancel', { method: 'POST' });
   });
 
-  it('preserves the protected server error message', async () => {
-    mockedAuthFetch.mockResolvedValue(new Response(JSON.stringify({ error: { message: 'Image generation pricing is not configured.' } }), { status: 503 }));
+  it('preserves protected server error details, including machine-readable codes', async () => {
+    mockedAuthFetch.mockResolvedValue(new Response(JSON.stringify({ error: {
+      code: 'VIDEO_PROVIDER_NOT_CONFIGURED',
+      message: 'Image generation pricing is not configured.',
+    } }), { status: 503 }));
 
     await expect(generateImage('p1', { prompt: 'x', aspect: '1:1', sizeTier: '1K', clientRequestId: 'image:req-1' }))
-      .rejects.toMatchObject({ message: 'Image generation pricing is not configured.', status: 503 });
+      .rejects.toMatchObject({
+        message: 'Image generation pricing is not configured.',
+        code: 'VIDEO_PROVIDER_NOT_CONFIGURED',
+        status: 503,
+      });
   });
 });

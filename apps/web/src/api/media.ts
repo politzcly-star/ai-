@@ -76,9 +76,16 @@ export async function cancelImageTask(taskId: string): Promise<ImageMediaTask> {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await authFetch(path, init);
   if (!response.ok) {
-    const body = await response.json().catch(() => null) as { error?: { message?: string } | string } | null;
+    const body = await response.json().catch(() => null) as {
+      code?: string;
+      error?: { code?: string; message?: string } | string;
+    } | null;
     const message = typeof body?.error === 'string' ? body.error : body?.error?.message;
-    throw Object.assign(new Error(message || `Request failed (${response.status})`), { status: response.status });
+    const code = typeof body?.error === 'string' ? body?.code : body?.error?.code ?? body?.code;
+    throw Object.assign(new Error(message || `Request failed (${response.status})`), {
+      status: response.status,
+      ...(code ? { code } : {}),
+    });
   }
   return response.json() as Promise<T>;
 }

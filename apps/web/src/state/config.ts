@@ -17,7 +17,11 @@ import {
 } from '../utils/notifications';
 
 const STORAGE_KEY = 'open-design:config';
-const CONFIG_MIGRATION_VERSION = 1;
+// v2 changes the first-run appearance from following the operating system to
+// an explicit light theme. Existing v1 `system` configs were created while
+// `system` was the implicit default, so migrate them once to light. A v2
+// `system` value is an explicit user choice and must remain system-managed.
+const CONFIG_MIGRATION_VERSION = 2;
 
 // Hatched out of the box, but tucked away — the user has to go through
 // either the entry-view "adopt a pet" callout or Settings → Pets to
@@ -121,7 +125,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   skillId: null,
   designSystemId: null,
   onboardingCompleted: false,
-  theme: 'system',
+  theme: 'light',
   mediaProviders: {},
   composio: {},
   agentModels: {},
@@ -423,6 +427,13 @@ export function loadConfig(): AppConfig {
           (p) => p.baseUrl === merged.baseUrl,
         );
         merged.apiProviderBaseUrl = knownProvider?.baseUrl ?? null;
+      }
+      // Migration v2: `system` was the former default. Treat the value on a
+      // pre-v2 config as an inherited default, rather than an explicit choice,
+      // so it cannot turn the product dark merely because the OS is dark.
+      // Once this version is saved, users may explicitly select system again.
+      if (parsed.configMigrationVersion == null || parsed.configMigrationVersion < 2) {
+        if (parsed.theme === 'system') merged.theme = 'light';
       }
       merged.configMigrationVersion = CONFIG_MIGRATION_VERSION;
     }

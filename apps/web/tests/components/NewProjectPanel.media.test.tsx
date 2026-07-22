@@ -3,6 +3,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NewProjectPanel } from '../../src/components/NewProjectPanel';
+import { I18nProvider } from '../../src/i18n';
 
 describe('NewProjectPanel media provider badges', () => {
   beforeEach(() => {
@@ -109,5 +110,26 @@ describe('NewProjectPanel media provider badges', () => {
         videoLength: 5,
       },
     }));
+  });
+
+  it('uses Chinese Video Beta creation copy under the default locale', () => {
+    render(
+      <I18nProvider initial="zh-CN">
+        <NewProjectPanel
+          skills={[]}
+          designSystems={[]}
+          defaultDesignSystemId={null}
+          templates={[]}
+          promptTemplates={[]}
+          onCreate={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: '视频 Beta' }));
+
+    expect(screen.getByLabelText('视频提示词').getAttribute('placeholder')).toBe('描述你想生成的视频内容');
+    expect(screen.getByTestId('video-beta-model-contract').textContent).toContain('仅支持文生视频 · 720p');
+    expect(screen.getByText('此费用仅为服务商预估，淘龙积分将单独扣除。')).toBeTruthy();
   });
 });
