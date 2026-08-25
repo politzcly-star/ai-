@@ -17,6 +17,7 @@ import {
   updateUserPassword,
   updateUserProfile,
   verifyUserEmail,
+  setUserVerificationToken,
   setUserResetToken,
   getDb,
   type PublicUser,
@@ -28,6 +29,7 @@ import {
 const TOKEN_BYTES = 32;
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
+const VERIFICATION_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
 
 function promisifiedScrypt(password: string, salt: string, keylen: number): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -123,11 +125,13 @@ export async function register(input: RegisterInput, db: SqliteDb): Promise<Regi
   }
   const passwordHash = await hashPassword(input.password);
   const verificationToken = generateToken();
+  const verificationTokenExpiresAt = Date.now() + VERIFICATION_TOKEN_TTL_MS;
   const userData: Parameters<typeof createUser>[1] = {
     id: `usr_${randomBytes(8).toString('hex')}`,
     email,
     passwordHash,
     verificationToken,
+    verificationTokenExpiresAt,
   };
   if (input.displayName !== undefined) userData.displayName = input.displayName;
   const createWithReferral = db.transaction(() => {
@@ -247,11 +251,15 @@ export function verifyEmail(
 ): VerifyEmailResult {
   const user = getUserByVerificationToken(db, token);
   if (!user) {
-    throw new AuthError('Invalid or expired verification token', 'INVALID_TOKEN');
+    throw new AuthError('验证链接无效，请重新发送验证邮件', 'INVALID_TOKEN');
+  }
+  if (!user.verificationTokenExpiresAt || user.verificationTokenExpiresAt < Date.now()) {
+    throw new AuthError('验证链接已过期，请重新发送验证邮件', 'TOKEN_EXPIRED');
   }
   verifyUserEmail(db, user.id);
 
-  const result: VerifyEmailResult = { user: toPublicUser(user) };
+  const verifiedUser = getUserById(db, user.id)!;
+  const result: VerifyEmailResult = { user: toPublicUser(verifiedUser) };
 
   if (options?.createSession) {
     const sessionToken = generateSessionToken();
@@ -269,6 +277,25 @@ export function verifyEmail(
   }
 
   return result;
+}
+
+export function resendEmailVerification(userId: string, db: SqliteDb): {
+  user: PublicUser;
+  verificationToken: string;
+  expiresAt: number;
+} {
+  const user = getUserById(db, userId);
+  if (!user) {
+    throw new AuthError('用户不存在', 'INVALID_CREDENTIALS', 404);
+  }
+  if (user.emailVerified) {
+    throw new AuthError('邮箱已验证，无需重复发送', 'INVALID_TOKEN', 400);
+  }
+
+  const verificationToken = generateToken();
+  const expiresAt = Date.now() + VERIFICATION_TOKEN_TTL_MS;
+  setUserVerificationToken(db, user.id, verificationToken, expiresAt);
+  return { user: toPublicUser(user), verificationToken, expiresAt };
 }
 
 // ---------- password reset ----------

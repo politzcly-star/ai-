@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Icon } from './Icon';
 import { useAuth } from '../state/auth';
 import { useT } from '../i18n';
-import { verifyEmail } from '../api/auth';
+import { resendVerificationEmail } from '../api/auth';
 
 const DISMISSAL_KEY = 'od:email-verification-dismissed';
 
@@ -42,14 +42,14 @@ export function EmailVerificationBanner(_props: EmailVerificationBannerProps) {
   const [sent, setSent] = useState(false);
   const [resendError, setResendError] = useState('');
 
-  // Re-show the banner if the user becomes verified (e.g. navigated away from the
-  // verification link and came back, or refreshed the page after clicking the link)
+  // An unverified user should see the reminder again after signing in. The
+  // dismissal is intentionally limited to the current page session.
   useEffect(() => {
-    if (user?.emailVerified) {
+    if (user) {
       clearDismissal();
       setDismissed(false);
     }
-  }, [user?.emailVerified]);
+  }, [user?.email, user?.emailVerified]);
 
   const handleDismiss = useCallback(() => {
     markDismissed();
@@ -61,14 +61,14 @@ export function EmailVerificationBanner(_props: EmailVerificationBannerProps) {
     setSending(true);
     setResendError('');
     try {
-      await verifyEmail({ email: user.email });
+      await resendVerificationEmail();
       setSent(true);
     } catch (err: any) {
-      setResendError(err?.message ?? 'Failed to resend verification email.');
+      setResendError(err?.message ?? '验证邮件发送失败，请稍后重试。');
     } finally {
       setSending(false);
     }
-  }, [user?.email, sending]);
+  }, [user?.email, sending, t]);
 
   // Show only when: user exists, email is NOT verified, and not dismissed
   if (!user || user.emailVerified || dismissed) {

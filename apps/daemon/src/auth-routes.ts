@@ -33,6 +33,7 @@ import {
   requestPasswordReset,
   resetPassword,
   verifyEmail,
+  resendEmailVerification,
   updateProfile,
   getProfile,
   changePassword,
@@ -276,8 +277,8 @@ export function buildAuthRouter(db: SqliteDb, emailConfig?: {
       res.status(201).json({
         user: result.user,
         message: emailConfig?.smtpHost
-          ? 'Registration successful. Please check your email to verify your account.'
-          : 'Registration successful.',
+          ? '注册成功，请查收验证邮件并完成邮箱验证。'
+          : '注册成功。',
       });
     } catch (err) {
       if (err instanceof AuthError) {
@@ -428,14 +429,14 @@ export function buildAuthRouter(db: SqliteDb, emailConfig?: {
     try {
       const { token, createSession } = req.body as { token?: string; createSession?: boolean };
       if (!token) {
-        res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Verification token is required' } });
+        res.status(400).json({ error: { code: 'BAD_REQUEST', message: '验证链接缺少必要参数，请重新打开邮件中的完整链接。' } });
         return;
       }
       const userAgent = req.headers['user-agent'] ?? undefined;
       const ipAddress = (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim()
         ?? req.socket.remoteAddress ?? undefined;
       const result = verifyEmail(token, db, { userAgent, ipAddress, createSession });
-      const resp: Record<string, unknown> = { user: result.user, message: 'Email verified successfully' };
+      const resp: Record<string, unknown> = { user: result.user, message: '邮箱验证成功' };
       if (result.token && result.expiresAt) {
         resp.token = result.token;
         resp.expiresAt = result.expiresAt;
@@ -446,7 +447,40 @@ export function buildAuthRouter(db: SqliteDb, emailConfig?: {
         res.status(err.statusCode).json({ error: { code: err.code, message: err.message } });
       } else {
         console.error('[auth/verify-email]', err);
-        res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Verification failed' } });
+        res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: '邮箱验证失败，请稍后重试。' } });
+      }
+    }
+  });
+
+  // POST /api/auth/resend-verification
+  router.post('/resend-verification', async (req: Request, res: Response) => {
+    const user = getAuthContext(req);
+    if (!user) {
+      res.status(401).json({ error: { code: 'UNAUTHORIZED', message: '请登录后重新发送验证邮件。' } });
+      return;
+    }
+
+    const rl = checkRateLimit(`${user.userId}:resend-verification`, { windowMs: 60 * 60 * 1000, maxRequests: 3 });
+    if (!rl.allowed) {
+      sendRateLimitResponse(res, rl.resetAt, 3);
+      return;
+    }
+    if (!emailConfig?.smtpHost || !emailConfig.baseUrl) {
+      res.status(503).json({ error: { code: 'EMAIL_UNAVAILABLE', message: '验证邮件服务暂不可用，请稍后重试或联系客服。' } });
+      return;
+    }
+
+    try {
+      const result = resendEmailVerification(user.userId, db);
+      const emailContent = buildVerificationEmail(emailConfig.baseUrl, result.verificationToken, user.email);
+      await sendEmail(emailConfig, user.email, emailContent);
+      res.json({ message: '验证邮件已重新发送，请查收邮箱。', expiresAt: result.expiresAt });
+    } catch (err) {
+      if (err instanceof AuthError) {
+        res.status(err.statusCode).json({ error: { code: err.code, message: err.message } });
+      } else {
+        console.error('[auth/resend-verification]', err);
+        res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: '验证邮件发送失败，请稍后重试。' } });
       }
     }
   });
@@ -994,10 +1028,7 @@ async function sendEmail(config: EmailConfig, to: string, content: EmailContent)
       html: content.html,
     });
   } catch (err) {
-    // If nodemailer isn't installed, log the email content for development
-    console.warn('[auth/email] Could not send email (nodemailer not available):');
-    console.warn(`To: ${to}`);
-    console.warn(`Subject: ${content.subject}`);
-    console.warn(`URL: ${content.text.match(/https?:\/\/[^\s]+/)?.[0] ?? 'N/A'}`);
+    console.error('[auth/email] Delivery failed', err);
+    throw err;
   }
 }

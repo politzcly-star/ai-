@@ -77,6 +77,14 @@ fi
 # Update local image tag
 docker tag "$IMAGE_NAME:$IMAGE_TAG" taolong:dev
 
+# docker-compose may intentionally pin a recovery/incident tag. Keep that
+# runtime tag aligned with the image we just built before recreating services.
+COMPOSE_IMAGE="$(sed -nE 's/^[[:space:]]*image:[[:space:]]*([^[:space:]#]+).*/\1/p' deploy/docker-compose.yml | head -n 1)"
+if [ -n "$COMPOSE_IMAGE" ] && [ "$COMPOSE_IMAGE" != "$IMAGE_NAME:$IMAGE_TAG" ]; then
+    echo "Aligning compose image tag: $COMPOSE_IMAGE"
+    docker tag "$IMAGE_NAME:$IMAGE_TAG" "$COMPOSE_IMAGE"
+fi
+
 # Restart container
 if [ "$NO_UPDATE" = false ]; then
     echo "Restarting container..."

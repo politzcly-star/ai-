@@ -1919,7 +1919,7 @@ export const zhCN: Dict = {
 
   // Email verification
   'emailVerification.message': '验证邮件已发送至 {email}，请查收并点击链接完成验证',
-  'emailVerification.openMailClient': '去验证',
+  'emailVerification.openMailClient': '打开邮箱',
   'emailVerification.resend': '重新发送',
   'emailVerification.resendTitle': '重新发送验证邮件',
   'emailVerification.sending': '发送中…',
