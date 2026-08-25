@@ -57,7 +57,7 @@ describe('mobile project creation entry', () => {
     const dialog = screen.getByRole('dialog', { name: '新建项目' });
     const form = within(dialog);
 
-    fireEvent.click(form.getByRole('tab', { name: '仪表盘 Beta' }));
+    fireEvent.click(form.getByRole('tab', { name: '看板' }));
     expect(form.getByTestId('dashboard-brief-field').textContent).toContain('模拟数据');
     fireEvent.change(form.getByTestId('new-project-name'), { target: { value: '移动端仪表盘' } });
     fireEvent.change(form.getByTestId('dashboard-brief'), { target: { value: '查看销售趋势和渠道占比' } });
@@ -110,8 +110,8 @@ describe('mobile project creation entry', () => {
       'PPT',
       'From template',
       'Image',
-      '仪表盘 Beta',
-      'Word 文档',
+      '看板',
+      'Word',
       'Video Beta',
     ]);
     expect(form.queryByRole('tab', { name: /Web \/ app prototype|GPT Image 2 image/i })).toBeNull();

@@ -49,19 +49,41 @@ describe('VideoGenerationPane', () => {
     mockedGenerateVideo.mockResolvedValue({ taskId: 'task-1', status: 'done', startedAt: 1 });
     render(<VideoGenerationPane project={videoProject} onGenerated={vi.fn()} />);
 
-    expect(screen.getByText('$0.70')).toBeTruthy();
+    expect(screen.getByText('$0.70 USD')).toBeTruthy();
     expect(screen.getByText('51 points')).toBeTruthy();
     expect(screen.getByDisplayValue('A geometric paper sculpture unfolds')).toHaveProperty('readOnly', true);
 
     fireEvent.click(screen.getByRole('button', { name: 'Generate video' }));
     await waitFor(() => {
       expect(mockedGenerateVideo).toHaveBeenCalledWith('video-project', {
+        model: 'happyhorse-1.1-t2v',
+        resolution: '720p',
         prompt: 'A geometric paper sculpture unfolds',
         aspect: '16:9',
         length: 5,
         clientRequestId: 'video:request-1',
       });
     });
+  });
+
+  it('renders a V3 Seedance project with a clearly marked maximum reservation', () => {
+    const seedanceProject: Project = {
+      ...videoProject,
+      metadata: {
+        kind: 'video',
+        videoModel: 'doubao-seedance-2.0',
+        videoBetaContractVersion: 3,
+        videoPrompt: 'A geometric paper sculpture unfolds',
+        videoAspect: '16:9',
+        videoLength: 15,
+      },
+    };
+    render(<VideoGenerationPane project={seedanceProject} onGenerated={vi.fn()} />);
+
+    expect(screen.getByText('doubao-seedance-2.0')).toBeTruthy();
+    expect(screen.getByText('¥46.00 CNY max')).toBeTruthy();
+    expect(screen.getByText('460 points')).toBeTruthy();
+    expect(screen.getByText(/实际 token/)).toBeTruthy();
   });
 
   it('keeps an uncertain request key for a safe retry and opens MP4 files from the real succeeded API status', async () => {

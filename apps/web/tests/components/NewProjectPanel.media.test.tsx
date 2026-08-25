@@ -47,7 +47,7 @@ describe('NewProjectPanel media provider badges', () => {
     expect(openaiGroup?.textContent).not.toContain('Integrated');
   });
 
-  it('shows only the frozen HappyHorse Video Beta model, provider estimate, and points bands', () => {
+  it('shows exactly the two Route B models, with a 15-second HappyHorse default and usage-settled Seedance reserve', () => {
     render(
       <NewProjectPanel
         skills={[]}
@@ -62,8 +62,8 @@ describe('NewProjectPanel media provider badges', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Video Beta' }));
 
     expect(screen.getByTestId('video-beta-model-contract').textContent).toContain('HappyHorse / Jinsha · happyhorse-1.1-t2v');
+    expect(screen.getByTestId('video-beta-model-contract').textContent).toContain('Seedance 2.0 / Jinsha · doubao-seedance-2.0');
     expect(screen.getByTestId('video-beta-model-contract').textContent).toContain('Text-to-video only · 720p');
-    expect(screen.queryByText('seedance-2.0')).toBeNull();
     expect(screen.queryByText('hyperframes-html')).toBeNull();
     expect(screen.getByRole('option', { name: '5s' })).toBeTruthy();
     expect(screen.getByRole('option', { name: '10s' })).toBeTruthy();
@@ -72,8 +72,8 @@ describe('NewProjectPanel media provider badges', () => {
     expect(screen.queryByText('4:3')).toBeNull();
     expect(screen.queryByText('3:4')).toBeNull();
     expect(screen.queryByText(/image-to-video|reference image|upload image|built-in audio|voiceover|subtitles/i)).toBeNull();
-    expect(screen.getByText('$0.70 USD')).toBeTruthy();
-    expect(screen.getByText('51 points')).toBeTruthy();
+    expect(screen.getByText('$2.10 USD')).toBeTruthy();
+    expect(screen.getByText('152 points')).toBeTruthy();
     expect(screen.getByText(/Official 720P list-price estimate/)).toBeTruthy();
 
     fireEvent.change(screen.getByRole('combobox'), { target: { value: '10' } });
@@ -83,9 +83,15 @@ describe('NewProjectPanel media provider badges', () => {
     fireEvent.change(screen.getByRole('combobox'), { target: { value: '15' } });
     expect(screen.getByText('$2.10 USD')).toBeTruthy();
     expect(screen.getByText('152 points')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Seedance 2\.0/ }));
+    expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('15');
+    expect(screen.getByText('¥46.00 CNY max')).toBeTruthy();
+    expect(screen.getByText('460 points')).toBeTruthy();
+    expect(screen.getByText(/实际 token/)).toBeTruthy();
   });
 
-  it('creates fixed Video Beta metadata without a prompt template or general-catalogue state', () => {
+  it('creates V3 model-aware video metadata without a prompt template or general-catalogue state', () => {
     const onCreate = vi.fn();
     render(
       <NewProjectPanel
@@ -108,9 +114,9 @@ describe('NewProjectPanel media provider badges', () => {
         kind: 'video',
         videoModel: 'happyhorse-1.1-t2v',
         videoPrompt: 'A blue geometric product reveal.',
-        videoBetaContractVersion: 2,
+        videoBetaContractVersion: 3,
         videoAspect: '16:9',
-        videoLength: 5,
+        videoLength: 15,
       },
     }));
   });

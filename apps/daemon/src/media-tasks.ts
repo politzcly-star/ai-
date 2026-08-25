@@ -38,12 +38,30 @@ export interface MediaTaskMetadata {
     consumeTxId?: string;
     userId?: string;
   };
-  videoBeta?: {
-    providerId: 'grok';
-    modelId: 'grok-imagine-video';
+  /** V3 Route B video task metadata. V2 rows may retain videoBeta below. */
+  video?: {
+    providerId: 'jinsha';
+    modelId: 'happyhorse-1.1-t2v' | 'doubao-seedance-2.0';
     resolution: '720p';
-    durationSec: 5 | 10 | 15;
+    durationSec: number;
+    pricing: 'fixed-usd' | 'usage-cny';
+    reservationPoints: number;
+    expectedProviderCostUsd?: number;
+    usageTokens?: number;
+    actualPoints?: number;
+    settlement?: 'pending' | 'settled' | 'supplement_required';
+    recoveryReason?: string;
+    providerRequestId?: string;
+    requestKey?: string;
+  };
+  /** Retained only to read task rows written by the former singleton route. */
+  videoBeta?: {
+    providerId: string;
+    modelId: string;
+    resolution: string;
+    durationSec: number;
     expectedProviderCostUsd: number;
+    points?: number;
   };
 }
 

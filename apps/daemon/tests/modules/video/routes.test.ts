@@ -1,15 +1,15 @@
 import type http from 'node:http';
-import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { hashToken } from '../../../src/auth.js';
-import { closeDatabase, createSession, createUser, getDb, insertProject } from '../../../src/db.js';
+import { closeDatabase, consumePointsTracked, createSession, createUser, getDb, getProject, getReservationSettlement, insertProject, settleReservedPoints, updateProject } from '../../../src/db.js';
 import { writeConfig } from '../../../src/media-config.js';
-import { updateMediaTask } from '../../../src/media-tasks.js';
-import { startServer } from '../../../src/server.js';
+import { getMediaTask, insertMediaTask, updateMediaTask } from '../../../src/media-tasks.js';
+import { filterPendingSettlementArtifacts, startServer } from '../../../src/server.js';
 
 type Started = { url: string; server: http.Server };
 
@@ -74,6 +74,27 @@ describe('Route B Video Beta', () => {
     return Number((getDb().prepare("SELECT amount FROM point_transactions WHERE user_id = ? AND kind = 'consume' ORDER BY created_at DESC LIMIT 1").get(userId) as { amount: number }).amount);
   }
 
+  function reservationSettlement(userId: string, points = 460) {
+    const reservation = getDb().prepare(
+      "SELECT id FROM point_transactions WHERE user_id = ? AND kind = 'consume' AND amount = ? ORDER BY created_at ASC LIMIT 1",
+    ).get(userId, -points) as { id: string } | undefined;
+    return reservation ? getReservationSettlement(getDb(), userId, reservation.id) : null;
+  }
+
+  async function writeRecoverableVideo(projectId: string, name = 'seedance.mp4') {
+    const dataRoot = path.resolve(process.cwd(), process.env.OD_DATA_DIR || '.od');
+    const target = path.join(dataRoot, 'projects', projectId, name);
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, Buffer.from([0, 0, 0, 16, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0, 0, 0, 0]));
+    return name;
+  }
+
+  function requestKey(body: { model: string; resolution: string; aspect: string; length: number; prompt: string }) {
+    return createHash('sha256').update(JSON.stringify([
+      body.model, body.resolution, body.aspect, body.length, body.prompt,
+    ])).digest('hex');
+  }
+
   it('accepts only the frozen HappyHorse model and publishes a real succeeded artifact contract', async () => {
     const generator = vi.fn(async () => ({ name: 'generated-video.mp4', size: 1024, mime: 'video/mp4', model: 'happyhorse-1.1-t2v', surface: 'video', providerId: 'jinsha', providerRequestId: 'upstream-video-1', providerNote: 'fixture real-provider-shaped result' })) as never;
     const started = await startServer({ port: 0, returnServer: true, mediaGenerator: generator }) as Started;
@@ -82,10 +103,10 @@ describe('Route B Video Beta', () => {
 
     const accepted = await request(started, fixture.projectId, fixture.token, validBody());
     expect(accepted.status).toBe(202);
-    const body = await accepted.json() as { taskId: string; videoBeta: { resolution: string; expectedProviderCostUsd: number } };
-    expect(body.videoBeta).toEqual(expect.objectContaining({ resolution: '720p', expectedProviderCostUsd: 0.7, points: 51 }));
+    const body = await accepted.json() as { taskId: string; video: { resolution: string; expectedProviderCostUsd: number } };
+    expect(body.video).toEqual(expect.objectContaining({ resolution: '720p', expectedProviderCostUsd: 0.7, reservationPoints: 51 }));
     expect(generator).toHaveBeenCalledWith(expect.objectContaining({ prompt: 'A blue geometric product reveal.', requireRealVideo: true, length: 5, model: 'happyhorse-1.1-t2v' }));
-    await expect(wait(started, body.taskId, fixture.token)).resolves.toMatchObject({ status: 'succeeded', file: { mime: 'video/mp4', size: 1024, providerRequestId: 'upstream-video-1' }, billing: { points: 51 }, videoBeta: { providerId: 'jinsha', modelId: 'happyhorse-1.1-t2v', providerRequestId: 'upstream-video-1', expectedProviderCostUsd: 0.7, points: 51 } });
+    await expect(wait(started, body.taskId, fixture.token)).resolves.toMatchObject({ status: 'succeeded', file: { mime: 'video/mp4', size: 1024, providerRequestId: 'upstream-video-1' }, billing: { points: 51 }, video: { providerId: 'jinsha', modelId: 'happyhorse-1.1-t2v', providerRequestId: 'upstream-video-1', expectedProviderCostUsd: 0.7, reservationPoints: 51 } });
     expect(getDb().prepare('SELECT file_json AS fileJson FROM media_tasks WHERE id = ?').get(body.taskId)).toMatchObject({
       fileJson: expect.stringContaining('"providerRequestId":"upstream-video-1"'),
     });
@@ -101,11 +122,209 @@ describe('Route B Video Beta', () => {
 
     const accepted = await request(started, fixture.projectId, fixture.token, { ...validBody(`video:points-${length}-0001`), length });
     expect(accepted.status).toBe(202);
-    const body = await accepted.json() as { taskId: string; billing: { points: number }; videoBeta: { points: number } };
+    const body = await accepted.json() as { taskId: string; billing: { points: number }; video: { reservationPoints: number } };
     expect(body.billing.points).toBe(points);
-    expect(body.videoBeta.points).toBe(points);
+    expect(body.video.reservationPoints).toBe(points);
     await expect(wait(started, body.taskId, fixture.token)).resolves.toMatchObject({ status: 'succeeded', billing: { points, state: 'charged' } });
     expect(consumedPoints(fixture.userId)).toBe(-points);
+  });
+
+  it('settles Seedance V3 from authenticated token usage and refunds the unused reservation exactly once', async () => {
+    const generator = vi.fn(async () => ({
+      name: 'seedance.mp4', size: 1024, mime: 'video/mp4', model: 'doubao-seedance-2.0', surface: 'video', providerId: 'jinsha', providerRequestId: 'seedance-upstream-1', providerUsageTotalTokens: 2_000,
+    })) as never;
+    const started = await startServer({ port: 0, returnServer: true, mediaGenerator: generator }) as Started;
+    server = started.server;
+    const fixture = seed({ videoModel: 'doubao-seedance-2.0', videoBetaContractVersion: 3, videoLength: 15 });
+    const body = { surface: 'video', model: 'doubao-seedance-2.0', resolution: '720p', prompt: 'A bright city at dawn.', aspect: '16:9', length: 15, clientRequestId: 'video:seedance-refund-0001' };
+
+    const accepted = await request(started, fixture.projectId, fixture.token, body);
+    expect(accepted.status).toBe(202);
+    const payload = await accepted.json() as { taskId: string; billing: { points: number }; video: { reservationPoints: number; pricing: string } };
+    expect(payload.billing.points).toBe(460);
+    expect(payload.video).toMatchObject({ reservationPoints: 460, pricing: 'usage-cny' });
+    await expect(wait(started, payload.taskId, fixture.token)).resolves.toMatchObject({
+      status: 'succeeded', billing: { state: 'charged', points: 1 }, video: { usageTokens: 2_000, actualPoints: 1, settlement: 'settled' },
+    });
+    await expect(wait(started, payload.taskId, fixture.token)).resolves.toMatchObject({ billing: { points: 1 }, video: { actualPoints: 1 } });
+    expect(transactionCount(fixture.userId, 'consume')).toBe(1);
+    expect(transactionCount(fixture.userId, 'refund')).toBe(1);
+    expect(Number((getDb().prepare("SELECT amount FROM point_transactions WHERE user_id = ? AND kind = 'refund'").get(fixture.userId) as { amount: number }).amount)).toBe(459);
+    expect(reservationSettlement(fixture.userId)).toMatchObject({ state: 'settled', reservedPoints: 460, actualPoints: 1 });
+  });
+
+  it('safely supplements Seedance usage above the reservation when the user has balance', async () => {
+    const generator = vi.fn(async () => ({
+      name: 'seedance.mp4', size: 1024, mime: 'video/mp4', model: 'doubao-seedance-2.0', surface: 'video', providerId: 'jinsha', providerUsageTotalTokens: 1_000_001,
+    })) as never;
+    const started = await startServer({ port: 0, returnServer: true, mediaGenerator: generator }) as Started;
+    server = started.server;
+    const fixture = seed({ videoModel: 'doubao-seedance-2.0', videoBetaContractVersion: 3, videoLength: 15 });
+    const response = await request(started, fixture.projectId, fixture.token, { surface: 'video', model: 'doubao-seedance-2.0', resolution: '720p', prompt: 'A bright city at dawn.', aspect: '16:9', length: 15, clientRequestId: 'video:seedance-supplement-0001' });
+    const { taskId } = await response.json() as { taskId: string };
+    await expect(wait(started, taskId, fixture.token)).resolves.toMatchObject({ status: 'succeeded', billing: { points: 461 }, video: { actualPoints: 461, settlement: 'settled' } });
+    expect(transactionCount(fixture.userId, 'consume')).toBe(2);
+    expect(transactionCount(fixture.userId, 'refund')).toBe(0);
+    expect(reservationSettlement(fixture.userId)).toMatchObject({ state: 'settled', reservedPoints: 460, actualPoints: 461 });
+  });
+
+  it('does not refund or duplicate-charge an insufficient Seedance supplement', async () => {
+    const generator = vi.fn(async () => ({
+      name: 'seedance.mp4', size: 1024, mime: 'video/mp4', model: 'doubao-seedance-2.0', surface: 'video', providerId: 'jinsha', providerUsageTotalTokens: 1_000_001,
+    })) as never;
+    const started = await startServer({ port: 0, returnServer: true, mediaGenerator: generator }) as Started;
+    server = started.server;
+    const fixture = seed({ videoModel: 'doubao-seedance-2.0', videoBetaContractVersion: 3, videoLength: 15 });
+    getDb().prepare('UPDATE users SET points_balance = 460 WHERE id = ?').run(fixture.userId);
+    const response = await request(started, fixture.projectId, fixture.token, { surface: 'video', model: 'doubao-seedance-2.0', resolution: '720p', prompt: 'A bright city at dawn.', aspect: '16:9', length: 15, clientRequestId: 'video:seedance-insufficient-settlement-0001' });
+    const { taskId } = await response.json() as { taskId: string };
+    await expect(wait(started, taskId, fixture.token)).resolves.toMatchObject({
+      status: 'failed', error: { code: 'VIDEO_USAGE_SETTLEMENT_INSUFFICIENT_POINTS' }, billing: { state: 'charged', points: 460 }, video: { actualPoints: 461, settlement: 'supplement_required' },
+    });
+    await expect(wait(started, taskId, fixture.token)).resolves.toMatchObject({ status: 'failed', video: { settlement: 'supplement_required' } });
+    expect(transactionCount(fixture.userId, 'consume')).toBe(1);
+    expect(transactionCount(fixture.userId, 'refund')).toBe(0);
+    expect(reservationSettlement(fixture.userId)).toMatchObject({ state: 'supplement_required', reservedPoints: 460, actualPoints: 461 });
+  });
+
+  it('recovers a persisted Seedance artifact after recharge without a second provider call', async () => {
+    const generator = vi.fn(async () => ({
+      name: 'seedance.mp4', size: 16, mime: 'video/mp4', model: 'doubao-seedance-2.0', surface: 'video', providerId: 'jinsha', providerUsageTotalTokens: 1_000_001,
+    })) as never;
+    const started = await startServer({ port: 0, returnServer: true, mediaGenerator: generator }) as Started;
+    server = started.server;
+    const fixture = seed({ videoModel: 'doubao-seedance-2.0', videoBetaContractVersion: 3, videoLength: 15 });
+    getDb().prepare('UPDATE users SET points_balance = 460 WHERE id = ?').run(fixture.userId);
+    const body = { surface: 'video', model: 'doubao-seedance-2.0', resolution: '720p', prompt: 'A bright city at dawn.', aspect: '16:9', length: 15, clientRequestId: 'video:seedance-recover-0001' };
+    const accepted = await request(started, fixture.projectId, fixture.token, body);
+    const { taskId } = await accepted.json() as { taskId: string };
+    await expect(wait(started, taskId, fixture.token)).resolves.toMatchObject({ status: 'failed', video: { settlement: 'supplement_required' } });
+    await writeRecoverableVideo(fixture.projectId);
+    expect(filterPendingSettlementArtifacts(getDb(), fixture.projectId, fixture.userId, [
+      { path: 'seedance.mp4' }, { path: 'safe-note.txt' },
+    ])).toEqual([{ path: 'safe-note.txt' }]);
+    const listed = await fetch(`${started.url}/api/projects/${fixture.projectId}/files`, { headers: { authorization: `Bearer ${fixture.token}` } });
+    expect(await listed.json()).toMatchObject({ files: [] });
+    const blocked = await fetch(`${started.url}/api/projects/${fixture.projectId}/files/seedance.mp4`, { headers: { authorization: `Bearer ${fixture.token}` } });
+    expect(blocked.status).toBe(409);
+    const insufficient = await request(started, fixture.projectId, fixture.token, body);
+    expect(insufficient.status).toBe(402);
+    expect(generator).toHaveBeenCalledTimes(1);
+    expect(transactionCount(fixture.userId, 'consume')).toBe(1);
+    getDb().prepare('UPDATE users SET points_balance = 1 WHERE id = ?').run(fixture.userId);
+    const recovered = await request(started, fixture.projectId, fixture.token, body);
+    expect(recovered.status).toBe(202);
+    await expect(recovered.json()).resolves.toMatchObject({ status: 'succeeded', file: { name: 'seedance.mp4' }, billing: { state: 'charged', points: 461 }, video: { settlement: 'settled', recoveryReason: 'settled_after_recharge' } });
+    expect(generator).toHaveBeenCalledTimes(1);
+    expect(transactionCount(fixture.userId, 'consume')).toBe(2);
+    expect(reservationSettlement(fixture.userId)).toMatchObject({ state: 'settled', actualPoints: 461 });
+  });
+
+  it('does not let a changed request borrow an unsettled Seedance artifact', async () => {
+    const generator = vi.fn(async () => ({
+      name: 'seedance.mp4', size: 16, mime: 'video/mp4', model: 'doubao-seedance-2.0', surface: 'video', providerId: 'jinsha', providerUsageTotalTokens: 1_000_001,
+    })) as never;
+    const started = await startServer({ port: 0, returnServer: true, mediaGenerator: generator }) as Started;
+    server = started.server;
+    const fixture = seed({ videoModel: 'doubao-seedance-2.0', videoBetaContractVersion: 3, videoLength: 15 });
+    getDb().prepare('UPDATE users SET points_balance = 460 WHERE id = ?').run(fixture.userId);
+    const body = { surface: 'video', model: 'doubao-seedance-2.0', resolution: '720p', prompt: 'A bright city at dawn.', aspect: '16:9', length: 15, clientRequestId: 'video:seedance-mismatch-0001' };
+    const accepted = await request(started, fixture.projectId, fixture.token, body);
+    const { taskId } = await accepted.json() as { taskId: string };
+    await expect(wait(started, taskId, fixture.token)).resolves.toMatchObject({ status: 'failed', video: { settlement: 'supplement_required' } });
+    await writeRecoverableVideo(fixture.projectId);
+    getDb().prepare('UPDATE users SET points_balance = 1 WHERE id = ?').run(fixture.userId);
+    const mismatch = await request(started, fixture.projectId, fixture.token, { ...body, prompt: 'A different prompt.' });
+    expect(mismatch.status).toBe(409);
+    await expect(mismatch.json()).resolves.toMatchObject({ error: { code: 'VIDEO_SETTLEMENT_RECOVERY_PARAMETERS_MISMATCH' } });
+    expect(generator).toHaveBeenCalledTimes(1);
+    expect(transactionCount(fixture.userId, 'consume')).toBe(1);
+  });
+
+  it('does not charge a recovery when the persisted Seedance artifact is missing', async () => {
+    const generator = vi.fn(async () => ({
+      name: 'seedance.mp4', size: 16, mime: 'video/mp4', model: 'doubao-seedance-2.0', surface: 'video', providerId: 'jinsha', providerUsageTotalTokens: 1_000_001,
+    })) as never;
+    const started = await startServer({ port: 0, returnServer: true, mediaGenerator: generator }) as Started;
+    server = started.server;
+    const fixture = seed({ videoModel: 'doubao-seedance-2.0', videoBetaContractVersion: 3, videoLength: 15 });
+    getDb().prepare('UPDATE users SET points_balance = 460 WHERE id = ?').run(fixture.userId);
+    const body = { surface: 'video', model: 'doubao-seedance-2.0', resolution: '720p', prompt: 'A bright city at dawn.', aspect: '16:9', length: 15, clientRequestId: 'video:seedance-missing-0001' };
+    const accepted = await request(started, fixture.projectId, fixture.token, body);
+    const { taskId } = await accepted.json() as { taskId: string };
+    await expect(wait(started, taskId, fixture.token)).resolves.toMatchObject({ status: 'failed', video: { settlement: 'supplement_required' } });
+    getDb().prepare('UPDATE users SET points_balance = 1 WHERE id = ?').run(fixture.userId);
+    const missing = await request(started, fixture.projectId, fixture.token, body);
+    expect(missing.status).toBe(409);
+    await expect(missing.json()).resolves.toMatchObject({ error: { code: 'VIDEO_SETTLEMENT_ARTIFACT_UNAVAILABLE' } });
+    expect(generator).toHaveBeenCalledTimes(1);
+    expect(transactionCount(fixture.userId, 'consume')).toBe(1);
+    expect(reservationSettlement(fixture.userId)).toMatchObject({ state: 'supplement_required', actualPoints: 461 });
+  });
+
+  it('repairs a failed project completion write on an exact settled request retry without provider or ledger replay', async () => {
+    let rejectFirstSummary = true;
+    const projectUpdater = vi.fn((...args: Parameters<typeof updateProject>) => {
+      const patch = args[3];
+      if (rejectFirstSummary && patch.metadata?.videoGeneration?.status === 'succeeded') {
+        rejectFirstSummary = false;
+        throw new Error('project summary persistence unavailable');
+      }
+      return updateProject(...args);
+    }) as never;
+    const generator = vi.fn() as never;
+    const started = await startServer({ port: 0, returnServer: true, mediaGenerator: generator, projectUpdater }) as Started;
+    server = started.server;
+    const fixture = seed({ videoModel: 'doubao-seedance-2.0', videoBetaContractVersion: 3, videoLength: 15 });
+    const body = { surface: 'video', model: 'doubao-seedance-2.0', resolution: '720p', prompt: 'A bright city at dawn.', aspect: '16:9', length: 15, clientRequestId: 'video:seedance-summary-repair-0001' };
+    const reservation = consumePointsTracked(getDb(), fixture.userId, 460, 'Seedance reservation');
+    if (!reservation.ok) throw new Error('fixture must fund reservation');
+    expect(settleReservedPoints(getDb(), fixture.userId, reservation.txId, 460, 461, { mediaTaskId: 'summary-repair-task' }))
+      .toMatchObject({ ok: true, settledPoints: 461 });
+    insertMediaTask(getDb(), {
+      id: 'summary-repair-task', projectId: fixture.projectId, status: 'done', surface: 'video', model: 'doubao-seedance-2.0',
+      file: { name: 'seedance.mp4', size: 16, mime: 'video/mp4' },
+      metadata: {
+        clientRequestId: body.clientRequestId,
+        billing: { state: 'charged', points: 461, consumeTxId: reservation.txId, userId: fixture.userId },
+        video: {
+          providerId: 'jinsha', modelId: 'doubao-seedance-2.0', resolution: '720p', durationSec: 15,
+          pricing: 'usage-cny', reservationPoints: 460, usageTokens: 1_000_001, actualPoints: 461,
+          settlement: 'settled', requestKey: requestKey(body),
+        },
+      },
+    });
+    const consumesBefore = transactionCount(fixture.userId, 'consume');
+    const first = await request(started, fixture.projectId, fixture.token, body);
+    expect(first.status).toBe(400);
+    expect(getMediaTask(getDb(), 'summary-repair-task')).toMatchObject({ status: 'done', metadata: { video: { settlement: 'settled' } } });
+    expect(getProject(getDb(), fixture.projectId, fixture.userId)?.metadata?.videoGeneration?.status).not.toBe('succeeded');
+    const second = await request(started, fixture.projectId, fixture.token, body);
+    expect(second.status).toBe(202);
+    await expect(second.json()).resolves.toMatchObject({ status: 'succeeded', video: { settlement: 'settled' } });
+    expect(getProject(getDb(), fixture.projectId, fixture.userId)?.metadata?.videoGeneration)
+      .toMatchObject({ status: 'succeeded', taskId: 'summary-repair-task', artifact: 'seedance.mp4' });
+    expect(generator).not.toHaveBeenCalled();
+    expect(transactionCount(fixture.userId, 'consume')).toBe(consumesBefore);
+    expect(reservationSettlement(fixture.userId)).toMatchObject({ state: 'settled', actualPoints: 461 });
+  });
+
+  it('writes an exact-equal reservation marker without a zero-value transaction and rejects conflicts', async () => {
+    const started = await startServer({ port: 0, returnServer: true }) as Started;
+    server = started.server;
+    const fixture = seed();
+    const reservation = consumePointsTracked(getDb(), fixture.userId, 460, 'Seedance reservation');
+    if (!reservation.ok) throw new Error('fixture must fund reservation');
+    expect(settleReservedPoints(getDb(), fixture.userId, reservation.txId, 460, 460, { mediaTaskId: 'settlement-test' }))
+      .toMatchObject({ ok: true, settledPoints: 460 });
+    expect(getReservationSettlement(getDb(), fixture.userId, reservation.txId))
+      .toMatchObject({ state: 'settled', reservedPoints: 460, actualPoints: 460 });
+    expect(settleReservedPoints(getDb(), fixture.userId, reservation.txId, 460, 460, { mediaTaskId: 'settlement-test' }))
+      .toMatchObject({ ok: true, settledPoints: 460 });
+    expect(() => settleReservedPoints(getDb(), fixture.userId, reservation.txId, 460, 461, { mediaTaskId: 'settlement-test' }))
+      .toThrow(/conflicts with the recorded authoritative amount/);
+    expect(transactionCount(fixture.userId, 'consume')).toBe(1);
+    expect(transactionCount(fixture.userId, 'refund')).toBe(0);
   });
 
   it('rejects insufficient points before creating a task or invoking Jinsha', async () => {
@@ -182,6 +401,23 @@ describe('Route B Video Beta', () => {
     const fixture = seed();
 
     const response = await request(started, fixture.projectId, fixture.token, { ...validBody(), model: 'doubao-seedance-2-0-260128' });
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({ error: { code: 'INVALID_VIDEO_BETA_REQUEST' } });
+    expect(transactionCount(fixture.userId, 'consume')).toBe(0);
+    expect(generator).not.toHaveBeenCalled();
+  });
+
+  it('rejects a selected-model mismatch before creating a task or charging points', async () => {
+    const generator = vi.fn() as never;
+    const started = await startServer({ port: 0, returnServer: true, mediaGenerator: generator }) as Started;
+    server = started.server;
+    const fixture = seed();
+
+    const response = await request(started, fixture.projectId, fixture.token, {
+      ...validBody('video:model-mismatch-0001'),
+      model: 'doubao-seedance-2.0',
+      length: 15,
+    });
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toMatchObject({ error: { code: 'INVALID_VIDEO_BETA_REQUEST' } });
     expect(transactionCount(fixture.userId, 'consume')).toBe(0);
@@ -309,6 +545,74 @@ describe('Route B Video Beta', () => {
     const response = await request(started, fixture.projectId, fixture.token, validBody('video:persist-failure-0001'));
     expect(response.status).toBe(400);
     expect(generator).not.toHaveBeenCalled();
+    expect(transactionCount(fixture.userId, 'consume')).toBe(1);
+    expect(transactionCount(fixture.userId, 'refund')).toBe(1);
+  });
+
+  it.each([
+    ['refunds unused Seedance reservation before a completion persistence failure', 2_000, 1, 1, 1],
+    ['supplements Seedance usage before a completion persistence failure', 1_000_001, 461, 2, 0],
+  ])('%s without a second refund or charge', async (_name, totalTokens, actualPoints, consumes, refunds) => {
+    const persister = vi.fn((db: Parameters<typeof updateMediaTask>[0], task: any) => {
+      if (task.status === 'done') throw new Error('completion persistence unavailable');
+      updateMediaTask(db, task.id, {
+        status: task.status, progress: task.progress, file: task.file, metadata: task.metadata,
+        error: task.error, startedAt: task.startedAt, endedAt: task.endedAt,
+      });
+    }) as never;
+    const generator = vi.fn(async () => ({
+      name: 'seedance.mp4', size: 1024, mime: 'video/mp4', model: 'doubao-seedance-2.0',
+      surface: 'video', providerId: 'jinsha', providerUsageTotalTokens: totalTokens,
+    })) as never;
+    const started = await startServer({ port: 0, returnServer: true, mediaGenerator: generator, mediaTaskPersister: persister }) as Started;
+    server = started.server;
+    const fixture = seed({ videoModel: 'doubao-seedance-2.0', videoBetaContractVersion: 3, videoLength: 15 });
+    const response = await request(started, fixture.projectId, fixture.token, {
+      surface: 'video', model: 'doubao-seedance-2.0', resolution: '720p', prompt: 'A bright city at dawn.',
+      aspect: '16:9', length: 15, clientRequestId: `video:seedance-persist-${actualPoints}-0001`,
+    });
+    const { taskId } = await response.json() as { taskId: string };
+    await expect(wait(started, taskId, fixture.token)).resolves.toMatchObject({
+      status: 'failed', billing: { state: 'charged', points: actualPoints },
+      video: { actualPoints, settlement: 'settled', recoveryReason: 'post_settlement_failure' },
+      error: { message: 'completion persistence unavailable' },
+    });
+    expect(transactionCount(fixture.userId, 'consume')).toBe(consumes);
+    expect(transactionCount(fixture.userId, 'refund')).toBe(refunds);
+    expect(reservationSettlement(fixture.userId)).toMatchObject({ state: 'settled', actualPoints, reservedPoints: 460 });
+  });
+
+  it('boot reconciliation preserves a durable Seedance settlement instead of issuing a full refund', async () => {
+    const first = await startServer({ port: 0, returnServer: true }) as Started;
+    server = first.server;
+    const fixture = seed({ videoModel: 'doubao-seedance-2.0', videoBetaContractVersion: 3, videoLength: 15 });
+    const reservation = consumePointsTracked(getDb(), fixture.userId, 460, 'Seedance reservation');
+    if (!reservation.ok) throw new Error('fixture must fund reservation');
+    expect(settleReservedPoints(getDb(), fixture.userId, reservation.txId, 460, 1, { mediaTaskId: 'reconcile-task' }))
+      .toMatchObject({ ok: true, settledPoints: 1 });
+    insertMediaTask(getDb(), {
+      id: 'reconcile-task', projectId: fixture.projectId, status: 'running', surface: 'video', model: 'doubao-seedance-2.0',
+      metadata: {
+        billing: { state: 'reserved', points: 460, consumeTxId: reservation.txId, userId: fixture.userId },
+        video: {
+          providerId: 'jinsha', modelId: 'doubao-seedance-2.0', resolution: '720p', durationSec: 15,
+          pricing: 'usage-cny', reservationPoints: 460, usageTokens: 2_000, actualPoints: 1, settlement: 'settled',
+        },
+      },
+    });
+    await new Promise<void>((resolve) => server?.close(() => resolve()));
+    server = null;
+    closeDatabase();
+
+    const restarted = await startServer({ port: 0, returnServer: true }) as Started;
+    server = restarted.server;
+    expect(getMediaTask(getDb(), 'reconcile-task')).toMatchObject({
+      status: 'failed',
+      metadata: {
+        billing: { state: 'charged', points: 1 },
+        video: { settlement: 'settled', actualPoints: 1, recoveryReason: 'daemon_restart_after_usage_settlement' },
+      },
+    });
     expect(transactionCount(fixture.userId, 'consume')).toBe(1);
     expect(transactionCount(fixture.userId, 'refund')).toBe(1);
   });

@@ -2869,6 +2869,13 @@ export function getProject(db: SqliteDb, id: string, userId: string) {
   return row ? normalizeProject(row) : null;
 }
 
+/** Internal daemon lookup for a server-scoped capability token whose project
+ * id was minted by the authenticated run, not supplied by the client. */
+export function getProjectOwnerId(db: SqliteDb, id: string): string | null {
+  const row = db.prepare(`SELECT user_id AS userId FROM projects WHERE id = ?`).get(id) as { userId?: unknown } | undefined;
+  return typeof row?.userId === 'string' && row.userId ? row.userId : null;
+}
+
 export function insertProject(db: SqliteDb, p: DbRow) {
   db.prepare(
     `INSERT INTO projects
@@ -4185,6 +4192,147 @@ export function refundPoints(
       now,
     );
     return { txId, balance: newBalance };
+  });
+  return tx();
+}
+
+export type ReservationSettlement = {
+  state: 'settled' | 'supplement_required';
+  actualPoints: number;
+  reservedPoints: number;
+};
+
+function parseReservationSettlement(metadataJson: string | null): ReservationSettlement | null {
+  if (!metadataJson) return null;
+  try {
+    const metadata: unknown = JSON.parse(metadataJson);
+    if (metadata === null || typeof metadata !== 'object') return null;
+    const marker = (metadata as Record<string, unknown>).videoUsageSettlement;
+    if (marker === null || typeof marker !== 'object') return null;
+    const { state, actualPoints, reservedPoints } = marker as Record<string, unknown>;
+    if ((state !== 'settled' && state !== 'supplement_required')
+      || typeof actualPoints !== 'number' || typeof reservedPoints !== 'number'
+      || !Number.isSafeInteger(actualPoints) || !Number.isSafeInteger(reservedPoints)
+      || actualPoints <= 0 || reservedPoints <= 0) return null;
+    return { state, actualPoints, reservedPoints };
+  } catch {
+    return null;
+  }
+}
+
+/** Returns the durable settlement marker written onto the reservation ledger. */
+export function getReservationSettlement(
+  db: SqliteDb,
+  userId: string,
+  reservedTxId: string,
+): ReservationSettlement | null {
+  const row = db.prepare(
+    `SELECT metadata_json AS metadataJson FROM point_transactions WHERE id = ? AND user_id = ? AND kind = 'consume'`,
+  ).get(reservedTxId, userId) as { metadataJson: string | null } | undefined;
+  return row ? parseReservationSettlement(row.metadataJson) : null;
+}
+
+/**
+ * Settle a media reservation to an authoritative final point amount without
+ * exposing a user-controlled refund route. The original consume ledger row
+ * is the sole settlement authority, including exact-equal settlements where
+ * no follow-up transaction should be fabricated.
+ */
+export function settleReservedPoints(
+  db: SqliteDb,
+  userId: string,
+  reservedTxId: string,
+  reservedPoints: number,
+  actualPoints: number,
+  metadata: Record<string, unknown>,
+): { ok: true; settlementTxId?: string; settledPoints: number } | { ok: false; reason: 'insufficient_points' } {
+  if (!Number.isSafeInteger(reservedPoints) || reservedPoints <= 0 || !Number.isSafeInteger(actualPoints) || actualPoints <= 0) {
+    throw new Error('settlement points must be positive safe integers');
+  }
+  const tx = db.transaction(() => {
+    const reservation = db.prepare(
+      `SELECT id, metadata_json AS metadataJson FROM point_transactions WHERE id = ? AND user_id = ? AND kind = 'consume' AND amount = ?`,
+    ).get(reservedTxId, userId, -reservedPoints) as { id: string; metadataJson: string | null } | undefined;
+    if (!reservation) throw new Error('settlement reference must match its reservation');
+    let reservationMetadata: Record<string, unknown> = {};
+    try {
+      const parsed: unknown = reservation.metadataJson ? JSON.parse(reservation.metadataJson) : {};
+      if (parsed !== null && typeof parsed === 'object') reservationMetadata = parsed as Record<string, unknown>;
+    } catch {
+      throw new Error('reservation metadata is malformed');
+    }
+    const writeMarker = (state: ReservationSettlement['state']) => {
+      const marker = { ...metadata, state, actualPoints, reservedPoints };
+      db.prepare(`UPDATE point_transactions SET metadata_json = ? WHERE id = ? AND user_id = ?`).run(
+        JSON.stringify({ ...reservationMetadata, videoUsageSettlement: marker }),
+        reservedTxId,
+        userId,
+      );
+    };
+    const existingMarker = parseReservationSettlement(reservation.metadataJson);
+    if (existingMarker) {
+      if (existingMarker.reservedPoints !== reservedPoints || existingMarker.actualPoints !== actualPoints) {
+        throw new Error('settlement retry conflicts with the recorded authoritative amount');
+      }
+      if (existingMarker.state === 'settled') {
+        return { ok: true as const, settledPoints: existingMarker.actualPoints };
+      }
+      // A previous completion already wrote the authoritative amount but the
+      // balance could not cover its supplement. Re-check inside this same
+      // transaction so a recharge can settle exactly once without re-running
+      // the provider or fabricating a second reservation.
+      const delta = actualPoints - reservedPoints;
+      if (delta <= 0) throw new Error('supplement-required settlement is inconsistent');
+      const user = getUserById(db, userId);
+      if (!user) throw new Error('user not found');
+      if (user.pointsBalance < delta) {
+        return { ok: false as const, reason: 'insufficient_points' as const };
+      }
+      const now = Date.now();
+      const balance = user.pointsBalance - delta;
+      const txId = `ptx_${randomUUID().slice(0, 8)}`;
+      const settlementMetadata = JSON.stringify({ ...metadata, settlementForTxId: reservedTxId, reservedPoints, actualPoints, settlementState: 'settled' });
+      db.prepare(`UPDATE users SET points_balance = ?, updated_at = ? WHERE id = ?`).run(balance, now, userId);
+      db.prepare(
+        `INSERT INTO point_transactions (id, user_id, kind, amount, balance_after, description, metadata_json, created_at)
+         VALUES (?, ?, 'consume', ?, ?, ?, ?, ?)`,
+      ).run(txId, userId, -delta, balance, 'Video usage settlement', settlementMetadata, now);
+      writeMarker('settled');
+      return { ok: true as const, settlementTxId: txId, settledPoints: actualPoints };
+    }
+    if (actualPoints === reservedPoints) {
+      writeMarker('settled');
+      return { ok: true as const, settledPoints: actualPoints };
+    }
+    const delta = Math.abs(actualPoints - reservedPoints);
+    const user = getUserById(db, userId);
+    if (!user) throw new Error('user not found');
+    const now = Date.now();
+    const settlementMetadata = JSON.stringify({ ...metadata, settlementForTxId: reservedTxId, reservedPoints, actualPoints, settlementState: 'settled' });
+    if (actualPoints < reservedPoints) {
+      const balance = user.pointsBalance + delta;
+      const txId = `rfx_${randomUUID().slice(0, 8)}`;
+      db.prepare(`UPDATE users SET points_balance = ?, updated_at = ? WHERE id = ?`).run(balance, now, userId);
+      db.prepare(
+        `INSERT INTO point_transactions (id, user_id, kind, amount, balance_after, description, metadata_json, created_at)
+         VALUES (?, ?, 'refund', ?, ?, ?, ?, ?)`,
+      ).run(txId, userId, delta, balance, 'Refund: video_usage_settlement', settlementMetadata, now);
+      writeMarker('settled');
+      return { ok: true as const, settlementTxId: txId, settledPoints: actualPoints };
+    }
+    if (user.pointsBalance < delta) {
+      writeMarker('supplement_required');
+      return { ok: false as const, reason: 'insufficient_points' as const };
+    }
+    const balance = user.pointsBalance - delta;
+    const txId = `ptx_${randomUUID().slice(0, 8)}`;
+    db.prepare(`UPDATE users SET points_balance = ?, updated_at = ? WHERE id = ?`).run(balance, now, userId);
+    db.prepare(
+      `INSERT INTO point_transactions (id, user_id, kind, amount, balance_after, description, metadata_json, created_at)
+       VALUES (?, ?, 'consume', ?, ?, ?, ?, ?)`,
+    ).run(txId, userId, -delta, balance, 'Video usage settlement', settlementMetadata, now);
+    writeMarker('settled');
+    return { ok: true as const, settlementTxId: txId, settledPoints: actualPoints };
   });
   return tx();
 }

@@ -22,6 +22,8 @@ export interface RefreshLiveArtifactOptions {
   projectsRoot: string;
   projectId: string;
   artifactId: string;
+  /** Computed by the authenticated daemon route; never from artifact input. */
+  withheldProjectPaths?: ReadonlySet<string>;
   now?: Date;
   onStarted?: (event: { refreshId: string; artifact: LiveArtifactStoreRecord['artifact'] }) => void | Promise<void>;
 }
@@ -80,8 +82,9 @@ async function executeRefreshSource(options: {
   projectId: string;
   source: LiveArtifactSource;
   signal: AbortSignal;
+  withheldProjectPaths?: ReadonlySet<string>;
 }): Promise<BoundedJsonObject> {
-  const { projectsRoot, projectId, source, signal } = options;
+  const { projectsRoot, projectId, source, signal, withheldProjectPaths } = options;
   if (source.type === 'connector_tool') {
     const connector = source.connector;
     if (connector === undefined) throw new Error('connector refresh source requires connector metadata');
@@ -102,7 +105,7 @@ async function executeRefreshSource(options: {
   if (source.type !== 'daemon_tool' && source.type !== 'local_file') {
     throw new Error(`refresh source ${source.type} is not supported yet`);
   }
-  return executeLocalDaemonRefreshSource({ projectsRoot, projectId, source, signal });
+  return executeLocalDaemonRefreshSource({ projectsRoot, projectId, source, signal, withheldProjectPaths });
 }
 
 export async function refreshLiveArtifact(options: RefreshLiveArtifactOptions): Promise<RefreshLiveArtifactResult> {
@@ -187,6 +190,7 @@ export async function refreshLiveArtifact(options: RefreshLiveArtifactOptions): 
                   projectId: options.projectId,
                   source: documentSource,
                   signal,
+                  withheldProjectPaths: options.withheldProjectPaths,
                 }),
               );
               const documentFinishedAt = nowDate();

@@ -82,7 +82,14 @@ type MediaContext = {
   imageRef: ImageRef | null;
   signal?: AbortSignal;
 };
-type RenderResult = { bytes: Buffer; providerNote: string; suggestedExt?: string; providerRequestId?: string };
+type RenderResult = {
+  bytes: Buffer;
+  providerNote: string;
+  suggestedExt?: string;
+  providerRequestId?: string;
+  /** Authenticated Jinsha Seedance completion metadata; never client supplied. */
+  providerUsageTotalTokens?: number;
+};
 type JsonRecord = Record<string, unknown>;
 
 function isRecord(value: unknown): value is JsonRecord {
@@ -375,6 +382,7 @@ export async function generateMedia(args: {
   let providerNote: string;
   let suggestedExt: string | undefined;
   let providerRequestId: string | undefined;
+  let providerUsageTotalTokens: number | undefined;
   // Tracks whether the bytes came from a real provider call or from the
   // stub fallback. Surfaces in the response so the CLI/agent can tell a
   // legitimate placeholder ("provider not integrated yet") apart from a
@@ -427,6 +435,7 @@ export async function generateMedia(args: {
       providerNote = result.providerNote;
       suggestedExt = result.suggestedExt;
       providerRequestId = result.providerRequestId;
+      providerUsageTotalTokens = result.providerUsageTotalTokens;
     } else if (def.provider === 'nanobanana' && surface === 'image') {
       const result = await renderNanoBananaImage(ctx, credentials);
       bytes = result.bytes;
@@ -517,7 +526,7 @@ export async function generateMedia(args: {
   // misleading media artifact to preview or download.
   if (args.requireRealVideo) {
     if (surface !== 'video' || def.provider !== 'jinsha') {
-      throw Object.assign(new Error('Route B Video Beta requires the HappyHorse / Jinsha renderer.'), {
+      throw Object.assign(new Error('Route B video requires a Jinsha renderer.'), {
         code: 'VIDEO_PROVIDER_REQUIRED', status: 400,
       });
     }
@@ -552,6 +561,7 @@ export async function generateMedia(args: {
     providerNote,
     providerId: def.provider,
     ...(providerRequestId ? { providerRequestId } : {}),
+    ...(providerUsageTotalTokens ? { providerUsageTotalTokens } : {}),
     providerError,
     usedStubFallback,
     intentionalStub,
@@ -1409,6 +1419,7 @@ type JinshaVideoResponse = JsonRecord & {
   video?: unknown;
   output?: unknown;
   error?: unknown;
+  metadata?: unknown;
 };
 
 function jinshaAspectSize(aspect: string | undefined): '1280x720' | '720x1280' | '720x720' {
@@ -1418,7 +1429,9 @@ function jinshaAspectSize(aspect: string | undefined): '1280x720' | '720x1280' |
 }
 
 function readJinshaVideoUrl(data: JinshaVideoResponse): string | null {
+  const metadata = isRecord(data.metadata) ? data.metadata : undefined;
   const candidates = [
+    metadata?.url,
     data.url,
     data.video_url,
     isRecord(data.video) ? data.video.url : undefined,
@@ -1433,6 +1446,14 @@ function readJinshaVideoUrl(data: JinshaVideoResponse): string | null {
 
 function readJinshaStatus(data: JinshaVideoResponse): string {
   return typeof data.status === 'string' ? data.status.trim().toLowerCase() : '';
+}
+
+function readJinshaUsageTotalTokens(data: JinshaVideoResponse): number | null {
+  const usage = isRecord(data.metadata) ? data.metadata.usage : undefined;
+  const totalTokens = isRecord(usage) ? usage.total_tokens : undefined;
+  return typeof totalTokens === 'number' && Number.isSafeInteger(totalTokens) && totalTokens > 0
+    ? totalTokens
+    : null;
 }
 
 function jinshaFailureReason(): string {
@@ -1516,6 +1537,7 @@ async function renderJinshaVideo(ctx: MediaContext, credentials: ProviderConfig,
     throw new Error('no Jinsha API key — configure it in Settings or set OD_JINSHA_API_KEY');
   }
   const baseUrl = (credentials.baseUrl || 'https://jinshaxinxi.cn/v1').replace(/\/$/, '');
+  const isSeedance = ctx.model === 'doubao-seedance-2.0';
   const seconds = ctx.length || 5;
   const size = jinshaAspectSize(ctx.aspect);
   const form = new FormData();
@@ -1532,16 +1554,18 @@ async function renderJinshaVideo(ctx: MediaContext, credentials: ProviderConfig,
   });
   let task = await readJinshaJson(submitResponse, 'submit');
   const taskId = typeof task.id === 'string' && task.id.trim() ? task.id.trim() : '';
-  let videoUrl = readJinshaVideoUrl(task);
+  // Seedance uses only the authenticated canonical task-content endpoint.
+  // Do not consume arbitrary upstream artifact URLs for this public model.
+  let videoUrl = isSeedance ? null : readJinshaVideoUrl(task);
   let status = readJinshaStatus(task);
-  if (!taskId && !videoUrl) {
+  if (!taskId && (isSeedance || !videoUrl)) {
     throw new Error('jinsha video submit returned no task id or artifact URL');
   }
   if (['failed', 'cancelled', 'canceled', 'expired'].includes(status)) {
     throw new Error(`jinsha video task ${status}: ${jinshaFailureReason()}`);
   }
 
-  if (!videoUrl && taskId && !['completed', 'succeeded', 'success', 'done'].includes(status)) {
+  if ((isSeedance || !videoUrl) && taskId && !['completed', 'succeeded', 'success', 'done'].includes(status)) {
     const startedAt = Date.now();
     const maxMs = jinshaPollTimeoutMs();
     onProgress?.(`jinsha t2v task ${taskId} accepted; polling status…`);
@@ -1553,20 +1577,20 @@ async function renderJinshaVideo(ctx: MediaContext, credentials: ProviderConfig,
       });
       task = await readJinshaJson(pollResponse, 'poll');
       status = readJinshaStatus(task);
-      videoUrl = readJinshaVideoUrl(task);
+      if (!isSeedance) videoUrl = readJinshaVideoUrl(task);
       onProgress?.(`jinsha task ${taskId} status=${status || 'pending'} (elapsed ${Math.round((Date.now() - startedAt) / 1000)}s)`);
       if (['failed', 'cancelled', 'canceled', 'expired'].includes(status)) {
         throw new Error(`jinsha video task ${status}: ${jinshaFailureReason()}`);
       }
-      if (videoUrl || ['completed', 'succeeded', 'success', 'done'].includes(status)) break;
+      if ((!isSeedance && videoUrl) || ['completed', 'succeeded', 'success', 'done'].includes(status)) break;
     }
-    if (!videoUrl && !['completed', 'succeeded', 'success', 'done'].includes(status)) {
+    if ((isSeedance || !videoUrl) && !['completed', 'succeeded', 'success', 'done'].includes(status)) {
       throw new Error(`jinsha video timed out waiting for task ${taskId} (last status: ${status || 'pending'})`);
     }
   }
 
   const providerContentUrl = taskId ? `${baseUrl}/videos/${encodeURIComponent(taskId)}/content` : null;
-  if (!videoUrl && !providerContentUrl) {
+  if ((isSeedance || !videoUrl) && !providerContentUrl) {
     throw new Error('jinsha video completed without an artifact URL or task id');
   }
 
@@ -1576,7 +1600,9 @@ async function renderJinshaVideo(ctx: MediaContext, credentials: ProviderConfig,
   // This preserves the documented fallback without ever disclosing a bearer
   // token to a URL returned by the upstream task payload.
   let bytes: Buffer;
-  if (videoUrl) {
+  if (isSeedance) {
+    bytes = await downloadJinshaMp4(providerContentUrl!, ctx.signal, `Bearer ${credentials.apiKey}`);
+  } else if (videoUrl) {
     try {
       bytes = await downloadJinshaMp4(videoUrl, ctx.signal);
     } catch (directError) {
@@ -1589,11 +1615,20 @@ async function renderJinshaVideo(ctx: MediaContext, credentials: ProviderConfig,
   } else {
     bytes = await downloadJinshaMp4(providerContentUrl!, ctx.signal, `Bearer ${credentials.apiKey}`);
   }
+  const providerUsageTotalTokens = ctx.model === 'doubao-seedance-2.0'
+    ? readJinshaUsageTotalTokens(task)
+    : null;
+  if (ctx.model === 'doubao-seedance-2.0' && providerUsageTotalTokens === null) {
+    throw Object.assign(new Error('jinsha Seedance completion omitted authoritative token usage'), {
+      code: 'VIDEO_USAGE_REQUIRED', status: 502,
+    });
+  }
   return {
     bytes,
     providerNote: `jinsha/${ctx.model} · ${size} · ${seconds}s · ${bytes.length} bytes${taskId ? ` · task ${taskId}` : ''}`,
     suggestedExt: '.mp4',
     ...(taskId ? { providerRequestId: taskId } : {}),
+    ...(providerUsageTotalTokens ? { providerUsageTotalTokens } : {}),
   };
 }
 

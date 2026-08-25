@@ -10,7 +10,7 @@ describe('DashboardProjectPane', () => {
       onProjectChange={vi.fn()}
       onOpenArtifact={vi.fn()}
     />);
-    expect(screen.getByText('仪表盘 Beta')).toBeTruthy();
+    expect(screen.getByText('看板')).toBeTruthy();
     expect(screen.getByText(/模拟数据/)).toBeTruthy();
   });
 });

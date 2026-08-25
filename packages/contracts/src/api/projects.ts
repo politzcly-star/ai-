@@ -109,8 +109,11 @@ export interface ProjectMetadata {
   videoModel?: string;
   /** Video Beta only: the user-authored text prompt for the project. */
   videoPrompt?: string;
-  /** Marks a post-contract-closure Video Beta project eligible for prompt fallback. */
-  videoBetaContractVersion?: 1 | 2;
+  /**
+   * Route B video contract. V1 Grok remains read-only; V2 HappyHorse remains
+   * executable for existing projects; V3 is the model-aware public contract.
+   */
+  videoBetaContractVersion?: 1 | 2 | 3;
   videoLength?: number;
   videoAspect?: MediaAspect;
   videoGeneration?: {

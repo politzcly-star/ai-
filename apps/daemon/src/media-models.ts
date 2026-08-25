@@ -91,6 +91,7 @@ export const VIDEO_MODELS: MediaModel[] = [
 
   { id: 'grok-imagine-video', label: 'grok-imagine-video', hint: 'xAI · 720p 文生视频 + 图生视频 + 内置音频', provider: 'grok', caps: ['t2v', 'i2v', 'audio'], default: true },
   { id: 'happyhorse-1.1-t2v', label: 'happyhorse-1.1-t2v', hint: 'HappyHorse / Jinsha · 720P 文生视频', provider: 'jinsha', caps: ['t2v'] },
+  { id: 'doubao-seedance-2.0', label: 'seedance-2.0', hint: 'Seedance 2.0 / Jinsha · 720P 文生视频', provider: 'jinsha', caps: ['t2v'] },
 
   { id: 'kling-2.0', label: 'kling-2.0', hint: '快手 · 最新版', provider: 'kling', caps: ['t2v', 'i2v'] },
   { id: 'kling-1.6', label: 'kling-1.6', hint: '快手', provider: 'kling', caps: ['t2v', 'i2v'] },

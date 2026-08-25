@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { startServer } from '../src/server.js';
 import { hashToken } from '../src/auth.js';
-import { createSession, createUser, getDb } from '../src/db.js';
+import { createSession, createUser, getDb, getProject } from '../src/db.js';
+import { insertMediaTask } from '../src/media-tasks.js';
 import { connectorService, ConnectorServiceError } from '../src/connectors/service.js';
 import { CHAT_TOOL_ENDPOINTS, CHAT_TOOL_OPERATIONS, toolTokenRegistry } from '../src/tool-tokens.js';
 
@@ -37,12 +38,14 @@ let server: http.Server | undefined;
 let baseUrl: string;
 const projectIds: string[] = [];
 let authToken = '';
+let currentUserId = '';
 
 beforeEach(async () => {
   const started = (await startServer({ port: 0, returnServer: true })) as StartedServer;
   server = started.server;
   baseUrl = started.url;
   const userId = `live-artifacts-routes-${randomUUID()}`;
+  currentUserId = userId;
   authToken = `live-artifacts-routes-token-${randomUUID()}`;
   const db = getDb();
   createUser(db, { id: userId, email: `${userId}@example.test`, passwordHash: 'hash' });
@@ -345,6 +348,66 @@ describe('live artifact tool routes', () => {
       expect.not.objectContaining({ expectedApprovalPolicy: expect.anything() }),
       expect.objectContaining({ purpose: 'artifact_refresh' }),
     );
+  });
+
+  it('withholds pending media artifacts from both token and local daemon project-file refresh routes', async () => {
+    const projectId = uniqueProjectId();
+    const token = mintToolToken(projectId, 'run-route-test-refresh-withheld');
+    await createProject(projectId);
+    const project = getProject(getDb(), projectId, currentUserId);
+    if (!project) throw new Error('project fixture must exist');
+    const pendingName = 'generated-video.mp4';
+    const pendingDir = path.join(serverRuntimeDataRoot, 'projects', projectId);
+    await mkdir(pendingDir, { recursive: true });
+    await writeFile(path.join(pendingDir, pendingName), 'not a real video', 'utf8');
+    insertMediaTask(getDb(), {
+      id: `pending-media-${randomUUID()}`,
+      projectId,
+      status: 'failed',
+      surface: 'video',
+      model: 'doubao-seedance-2.0',
+      file: { name: pendingName, size: 16, mime: 'video/mp4' },
+      metadata: {
+        billing: { state: 'charged', points: 460, consumeTxId: 'fixture-reservation', userId: project.userId },
+        video: {
+          providerId: 'jinsha', modelId: 'doubao-seedance-2.0', resolution: '720p', durationSec: 15,
+          pricing: 'usage-cny', reservationPoints: 460, actualPoints: 461, settlement: 'supplement_required',
+        },
+      },
+    });
+
+    const create = await jsonFetch(`${baseUrl}/api/tools/live-artifacts/create`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        input: {
+          ...validCreateInput('Withheld refresh artifact'),
+          document: {
+            ...validCreateInput('Withheld refresh artifact').document,
+            sourceJson: {
+              type: 'daemon_tool', toolName: 'project_files.search',
+              input: { query: 'generated-video', maxResults: 10 },
+              refreshPermission: 'manual_refresh_granted_for_read_only',
+            },
+          },
+        },
+      }),
+    });
+    expect(create.status).toBe(200);
+
+    const toolRefresh = await jsonFetch(`${baseUrl}/api/tools/live-artifacts/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ artifactId: create.body.artifact.id }),
+    });
+    expect(toolRefresh.status).toBe(200);
+    expect(toolRefresh.body.artifact.document.dataJson).toMatchObject({ count: 0, matches: [] });
+
+    const localRefresh = await jsonFetch(`${baseUrl}/api/live-artifacts/${create.body.artifact.id}/refresh?projectId=${encodeURIComponent(projectId)}`, {
+      method: 'POST',
+    });
+    expect(localRefresh.status).toBe(200);
+    expect(localRefresh.body.artifact.document.dataJson).toMatchObject({ count: 0, matches: [] });
   });
 
   it('rejects a different signed-in user from reading or deleting another user\'s live artifacts', async () => {

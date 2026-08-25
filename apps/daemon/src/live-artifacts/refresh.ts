@@ -52,6 +52,8 @@ export interface ExecuteLocalDaemonRefreshSourceOptions {
   projectId: string;
   source: LiveArtifactSource;
   signal?: AbortSignal;
+  /** Server-derived paths withheld until their authoritative media charge settles. */
+  withheldProjectPaths?: ReadonlySet<string>;
 }
 
 export interface ApplyLiveArtifactOutputMappingOptions {
@@ -545,7 +547,8 @@ async function executeProjectFilesSearch(options: ExecuteLocalDaemonRefreshSourc
   const input = options.source.input as ProjectFilesSearchInput;
   const query = optionalString(input.query, 'input.query')?.trim();
   const maxResults = optionalPositiveInteger(input.maxResults, 'input.maxResults', 25, 100);
-  const allFiles = await listFiles(options.projectsRoot, options.projectId) as Array<{ name: string; path: string; type: string; size: number; mtime: number; kind?: string; mime?: string }>;
+  const allFiles = (await listFiles(options.projectsRoot, options.projectId) as Array<{ name: string; path: string; type: string; size: number; mtime: number; kind?: string; mime?: string }>)
+    .filter((file) => !options.withheldProjectPaths?.has(file.path));
   const matches: BoundedJsonObject[] = [];
   const normalizedQuery = query?.toLowerCase();
 
@@ -585,6 +588,9 @@ async function executeProjectFilesSearch(options: ExecuteLocalDaemonRefreshSourc
 
 async function executeProjectFilesReadJson(options: ExecuteLocalDaemonRefreshSourceOptions): Promise<BoundedJsonObject> {
   const filePath = selectJsonPath(options.source.input as ProjectFilesReadJsonInput);
+  if (options.withheldProjectPaths?.has(filePath)) {
+    throw new Error('project_files.read_json path is unavailable until media usage settlement completes');
+  }
   if (!filePath.endsWith('.json')) throw new Error('project_files.read_json only supports .json files');
   const dir = projectDir(options.projectsRoot, options.projectId);
   const target = path.resolve(dir, filePath);

@@ -3,7 +3,7 @@ import type { DesktopExportPdfInput, DesktopExportPdfResult } from '@taolong/sid
 import express from 'express';
 import multer from 'multer';
 import { execFile, spawn } from 'node:child_process';
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -80,10 +80,13 @@ import { registerWordRoutes } from './modules/word/routes.js';
 import { generateWordArtifacts } from './modules/word/workflow.js';
 import { createWordReportPlanComposer } from './modules/word/report-plan.js';
 import {
-  VIDEO_BETA,
-  expectedVideoBetaProviderCostUsd,
-  isVideoBetaInput,
-  videoBetaPointsForLength,
+  LEGACY_HAPPYHORSE_CONTRACT_VERSION,
+  VIDEO_CONTRACT_VERSION,
+  getVideoModel,
+  isVideoModelInput,
+  expectedVideoProviderCostUsd,
+  seedancePointsForUsage,
+  videoReservationPoints,
 } from './modules/video/definition.js';
 import { createAiTextProvider } from './ai/providers/text-provider.js';
 import { lintArtifact, renderFindingsForAgent } from './lint-artifact.js';
@@ -174,11 +177,14 @@ import {
   createNotification,
   deductPoints,
   refundPoints,
+  getReservationSettlement,
+  settleReservedPoints,
   getAiConfig,
   getConversation,
   getDeployment,
   getDeploymentById,
   getProject,
+  getProjectOwnerId,
   getTemplate,
   getUserById,
   insertConversation,
@@ -2075,8 +2081,66 @@ function mediaTaskSnapshot(task, since = 0) {
   }
   const billing = task.metadata?.billing;
   if (billing) snapshot.billing = { state: billing.state, points: billing.points, sizeTier: billing.sizeTier };
-  if (task.metadata?.videoBeta) snapshot.videoBeta = task.metadata.videoBeta;
+  if (task.metadata?.video) snapshot.video = task.metadata.video;
+  else if (task.metadata?.videoBeta) snapshot.video = task.metadata.videoBeta;
   return snapshot;
+}
+
+function frozenVideoRequestKey(input) {
+  // A task may only be recovered by the exact client request that created it.
+  // Keep a hash rather than storing a second copy of the prompt in task state.
+  return createHash('sha256').update(JSON.stringify([
+    input.model,
+    input.resolution,
+    input.aspect,
+    input.length,
+    input.prompt,
+  ])).digest('hex');
+}
+
+function pendingSettlementArtifactNames(db, projectId, userId) {
+  return new Set(listMediaTasksByProject(db, projectId, { includeTerminal: true })
+    .filter((task) => task.metadata?.billing?.userId === userId
+      && task.metadata?.video?.modelId === 'doubao-seedance-2.0'
+      && task.metadata.video.settlement === 'supplement_required'
+      && typeof task.file === 'object' && task.file !== null
+      && typeof task.file.name === 'string')
+    .map((task) => task.file.name));
+}
+
+function isPendingSettlementArtifact(db, projectId, userId, relPath) {
+  return typeof relPath === 'string'
+    && pendingSettlementArtifactNames(db, projectId, userId).has(relPath);
+}
+
+export function filterPendingSettlementArtifacts(db, projectId, userId, files) {
+  const withheld = pendingSettlementArtifactNames(db, projectId, userId);
+  return files.filter((file) => !withheld.has(file.path));
+}
+
+async function validateSettlementRecoveryArtifact(projectId, file) {
+  if (file === null || typeof file !== 'object'
+    || typeof file.name !== 'string' || typeof file.mime !== 'string'
+    || file.mime !== 'video/mp4' || !Number.isSafeInteger(file.size) || file.size <= 0
+    || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.mp4$/i.test(file.name)
+    || sanitizeName(file.name) !== file.name) return false;
+  const root = path.resolve(PROJECTS_DIR, projectId);
+  const artifactPath = path.resolve(root, file.name);
+  if (!artifactPath.startsWith(`${root}${path.sep}`)) return false;
+  try {
+    const stat = await fs.promises.lstat(artifactPath);
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.size <= 8) return false;
+    const handle = await fs.promises.open(artifactPath, 'r');
+    try {
+      const head = Buffer.alloc(12);
+      const { bytesRead } = await handle.read(head, 0, head.length, 0);
+      return bytesRead >= 8 && head.subarray(4, 8).toString('ascii') === 'ftyp';
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    return false;
+  }
 }
 
 // Notifications are secondary to the billed media state transition. They
@@ -2173,6 +2237,8 @@ export interface StartServerOptions {
   mediaGenerator?: typeof generateMedia;
   /** Test seam for an otherwise durable media-task state transition. */
   mediaTaskPersister?: typeof persistMediaTask;
+  /** Test seam for the project summary write after a completed media task. */
+  projectUpdater?: typeof updateProject;
   host?: string;
   port?: number;
   returnServer?: boolean;
@@ -2206,6 +2272,7 @@ export async function startServer({
   desktopPdfExporter = null,
   mediaGenerator = generateMedia,
   mediaTaskPersister = persistMediaTask,
+  projectUpdater = updateProject,
 }: StartServerOptions = {}) {
   let resolvedPort = port;
   let daemonShuttingDown = false;
@@ -2365,6 +2432,39 @@ export async function startServer({
     const billing = task.metadata?.billing;
     if (!['queued', 'running'].includes(task.status) || billing?.state !== 'reserved' || !billing.consumeTxId || !billing.userId) continue;
     try {
+      const settlement = getReservationSettlement(db, billing.userId, billing.consumeTxId);
+      if (settlement) {
+        const settledPoints = settlement.state === 'settled' ? settlement.actualPoints : billing.points;
+        updateMediaTask(db, task.id, {
+          metadata: {
+            ...task.metadata,
+            billing: { ...billing, state: 'charged', points: settledPoints },
+            ...(task.metadata?.video ? {
+              video: {
+                ...task.metadata.video,
+                actualPoints: settlement.actualPoints,
+                settlement: settlement.state,
+                recoveryReason: 'daemon_restart_after_usage_settlement',
+              },
+            } : {}),
+          },
+        });
+        if (task.surface === 'video') {
+          const project = getProject(db, task.projectId, billing.userId);
+          if (project) {
+            updateProject(db, project.id, billing.userId, {
+              metadata: {
+                ...project.metadata,
+                videoGeneration: {
+                  status: 'failed', taskId: task.id,
+                  error: 'Video task interrupted after usage settlement; billing was preserved for recovery.',
+                },
+              },
+            });
+          }
+        }
+        continue;
+      }
       refundPoints(db, billing.userId, billing.points, 'media_task_interrupted', { refTxId: billing.consumeTxId, mediaTaskId: task.id });
       updateMediaTask(db, task.id, { metadata: { ...task.metadata, billing: { ...billing, state: 'refunded' } } });
       if (task.surface === 'video') {
@@ -4823,6 +4923,8 @@ export async function startServer({
       if (typeof artifactId !== 'string' || artifactId.length === 0) {
         return sendApiError(res, 400, 'BAD_REQUEST', 'artifactId is required');
       }
+      const projectOwnerId = getProjectOwnerId(db, toolGrant.projectId);
+      if (!projectOwnerId) return sendApiError(res, 404, 'NOT_FOUND', 'project not found');
 
       let result;
       try {
@@ -4830,6 +4932,7 @@ export async function startServer({
           projectsRoot: PROJECTS_DIR,
           projectId: toolGrant.projectId,
           artifactId,
+          withheldProjectPaths: pendingSettlementArtifactNames(db, toolGrant.projectId, projectOwnerId),
           onStarted: ({ refreshId }) => {
             emitLiveArtifactRefreshEvent(toolGrant, { phase: 'started', artifactId, refreshId });
           },
@@ -4914,6 +5017,13 @@ export async function startServer({
       if (!projectId) {
         return sendApiError(res, 400, 'BAD_REQUEST', 'projectId query parameter is required');
       }
+      // The route middleware authenticated this request, but derive the owner
+      // again here before calculating server-only media exclusions. If that
+      // ownership proof is unavailable, fail closed rather than refreshing a
+      // local file source with an untrusted visibility set.
+      const user = getAuthContext(req);
+      const project = user ? getProject(db, projectId, user.userId) : null;
+      if (!project) return sendApiError(res, 404, 'NOT_FOUND', 'project not found');
 
       let result;
       try {
@@ -4921,6 +5031,7 @@ export async function startServer({
           projectsRoot: PROJECTS_DIR,
           projectId,
           artifactId: req.params.artifactId,
+          withheldProjectPaths: pendingSettlementArtifactNames(db, projectId, project.userId),
           onStarted: ({ refreshId }) => {
             emitLiveArtifactRefreshEvent({ projectId }, { phase: 'started', artifactId: req.params.artifactId, refreshId });
           },
@@ -5391,7 +5502,7 @@ export async function startServer({
         metadata: project?.metadata,
       });
       /** @type {import('@taolong/contracts').ProjectFilesResponse} */
-      const body = { files };
+      const body = { files: filterPendingSettlementArtifacts(db, req.params.id, user.userId, files) };
       res.json(body);
     } catch (err) {
       sendApiError(res, 400, 'BAD_REQUEST', String(err));
@@ -5446,6 +5557,9 @@ export async function startServer({
       }
       if (!getProject(db, req.params.id, user.userId)) {
         return res.status(404).json({ error: 'project not found' });
+      }
+      if (pendingSettlementArtifactNames(db, req.params.id, user.userId).size > 0) {
+        return sendApiError(res, 409, 'VIDEO_USAGE_SETTLEMENT_REQUIRED', 'Settle the video usage before downloading the project archive.');
       }
       // Billing: deduct points before building the archive.
       const cfg = getAiConfig(db);
@@ -5502,6 +5616,10 @@ export async function startServer({
       }
       if (!getProject(db, req.params.id, user.userId)) {
         return res.status(404).json({ error: 'project not found' });
+      }
+      const requestedFiles = Array.isArray(req.body?.files) ? req.body.files : [];
+      if (requestedFiles.some((file) => isPendingSettlementArtifact(db, req.params.id, user.userId, file))) {
+        return sendApiError(res, 409, 'VIDEO_USAGE_SETTLEMENT_REQUIRED', 'Settle the video usage before downloading this artifact.');
       }
       // Billing: deduct points before building the batch archive.
       const cfg = getAiConfig(db);
@@ -5571,6 +5689,9 @@ export async function startServer({
       }
       const relPath = req.params[0];
       const project = getProject(db, req.params.id, user.userId);
+      if (isPendingSettlementArtifact(db, req.params.id, user.userId, relPath)) {
+        return sendApiError(res, 409, 'VIDEO_USAGE_SETTLEMENT_REQUIRED', 'Settle the video usage before accessing this artifact.');
+      }
 
       // PreviewModal loads artifact HTML via srcdoc, giving the iframe Origin: "null".
       // data: URIs, file://, and some sandboxed iframes also send null — all are
@@ -5813,6 +5934,9 @@ export async function startServer({
         return res.status(404).json({ error: 'project not found' });
       }
       const project = getProject(db, req.params.id, user.userId);
+      if (isPendingSettlementArtifact(db, req.params.id, user.userId, req.params.name)) {
+        return sendApiError(res, 409, 'VIDEO_USAGE_SETTLEMENT_REQUIRED', 'Settle the video usage before accessing this artifact.');
+      }
       const file = await readProjectFile(
         PROJECTS_DIR,
         req.params.id,
@@ -5847,6 +5971,9 @@ export async function startServer({
         return res.status(404).json({ error: 'project not found' });
       }
       const project = getProject(db, req.params.id, user.userId);
+      if (isPendingSettlementArtifact(db, req.params.id, user.userId, req.params[0])) {
+        return sendApiError(res, 409, 'VIDEO_USAGE_SETTLEMENT_REQUIRED', 'Settle the video usage before accessing this artifact.');
+      }
 
       // Resolve path + stat without reading content so we can decide whether
       // to stream (media) or buffer (everything else).
@@ -6581,12 +6708,14 @@ export async function startServer({
       const requestedSizeTier = req.body?.sizeTier as unknown;
       const explicitImageRequest = project.metadata?.kind === 'image';
       const isVideoProject = project.metadata?.kind === 'video';
-      // V1 Grok projects remain readable, but are deliberately not
-      // executable. Never infer V2 eligibility from a name or partial fields:
-      // that would silently redirect a legacy paid project to Jinsha.
+      // V1 Grok remains readable but cannot run. V2 HappyHorse remains
+      // executable, while V3 freezes one entry from the public model registry.
+      const projectVideoModel = getVideoModel(project.metadata?.videoModel);
       const explicitVideoRequest = isVideoProject
-        && project.metadata?.videoBetaContractVersion === VIDEO_BETA.contractVersion
-        && project.metadata?.videoModel === VIDEO_BETA.modelId;
+        && projectVideoModel != null
+        && (project.metadata?.videoBetaContractVersion === VIDEO_CONTRACT_VERSION
+          || (project.metadata?.videoBetaContractVersion === LEGACY_HAPPYHORSE_CONTRACT_VERSION
+            && projectVideoModel.modelId === 'happyhorse-1.1-t2v'));
       const legacyVideoProject = isVideoProject && !explicitVideoRequest;
       // An explicitly supplied prompt always wins (including an explicit
       // empty/invalid value, which validation rejects). Only a missing Video
@@ -6634,7 +6763,7 @@ export async function startServer({
       const allowedAspects = new Set(MEDIA_ASPECTS);
       let sizeTier = null;
       let videoLength;
-      let videoBetaMetadata = null;
+      let videoMetadata = null;
       let cost;
       if (explicitImageRequest) {
         if (surface !== 'image' || model !== 'gpt-image-2') return res.status(400).json({ error: { code: 'UNSUPPORTED_IMAGE_REQUEST', message: 'Only explicit gpt-image-2 image generation is supported.' } });
@@ -6664,15 +6793,16 @@ export async function startServer({
         if (currentActiveTask) return res.status(409).json({ error: { code: 'MEDIA_TASK_ACTIVE', message: 'An image generation task is already active.' }, task: mediaTaskSnapshot(getLiveMediaTask(db, currentActiveTask.id)) });
       } else if (explicitVideoRequest) {
         const videoRequestKeys = new Set(['surface', 'model', 'resolution', 'prompt', 'aspect', 'length', 'clientRequestId']);
-        const hasOnlyVideoBetaKeys = req.body != null
+        const hasOnlyVideoKeys = req.body != null
           && typeof req.body === 'object'
           && !Array.isArray(req.body)
           && Object.keys(req.body).every((key) => videoRequestKeys.has(key));
-        if (!hasOnlyVideoBetaKeys || !isVideoBetaInput({ model, aspect, length: req.body?.length, resolution: req.body?.resolution, prompt, clientRequestId })) {
+        const requestedVideoModel = isVideoModelInput({ model, aspect, length: req.body?.length, resolution: req.body?.resolution, prompt, clientRequestId });
+        if (!hasOnlyVideoKeys || !requestedVideoModel || requestedVideoModel.modelId !== projectVideoModel?.modelId) {
           return res.status(400).json({
             error: {
               code: 'INVALID_VIDEO_BETA_REQUEST',
-              message: `Video Beta requires ${VIDEO_BETA.modelId} at ${VIDEO_BETA.resolution}, a non-empty prompt, one of ${VIDEO_BETA.allowedLengthsSec.join('/') } seconds, and a supported aspect ratio without extension fields.`,
+              message: 'Video generation must match the model, resolution, duration, and aspect frozen on this project without extension fields.',
             },
           });
         }
@@ -6680,29 +6810,111 @@ export async function startServer({
           return res.status(400).json({ error: { code: 'INVALID_OUTPUT', message: 'Output must be a safe MP4 filename.' } });
         }
         videoLength = req.body.length;
-        videoBetaMetadata = {
-          providerId: VIDEO_BETA.providerId,
-          modelId: VIDEO_BETA.modelId,
-          resolution: VIDEO_BETA.resolution,
+        videoMetadata = {
+          providerId: requestedVideoModel.providerId,
+          modelId: requestedVideoModel.modelId,
+          resolution: requestedVideoModel.resolution,
           durationSec: videoLength,
-          expectedProviderCostUsd: expectedVideoBetaProviderCostUsd(videoLength),
-          points: videoBetaPointsForLength(videoLength),
+          pricing: requestedVideoModel.pricing.kind,
+          reservationPoints: videoReservationPoints(requestedVideoModel, videoLength),
+          ...(expectedVideoProviderCostUsd(requestedVideoModel, videoLength) !== null
+            ? { expectedProviderCostUsd: expectedVideoProviderCostUsd(requestedVideoModel, videoLength) }
+            : { settlement: 'pending' }),
+          requestKey: frozenVideoRequestKey({
+            model: requestedVideoModel.modelId,
+            resolution: requestedVideoModel.resolution,
+            aspect,
+            length: videoLength,
+            prompt,
+          }),
         };
         const existingTasks = listMediaTasksByProject(db, projectId, { includeTerminal: true });
         const sameRequest = existingTasks.find((candidate) => candidate.metadata?.clientRequestId === clientRequestId);
-        if (sameRequest) return res.status(202).json(mediaTaskSnapshot(getLiveMediaTask(db, sameRequest.id)));
+        if (sameRequest) {
+          const existingTask = getLiveMediaTask(db, sameRequest.id);
+          const existingVideo = existingTask.metadata?.video;
+          if (existingVideo?.settlement !== 'supplement_required') {
+            // A task completion and the project summary are intentionally
+            // separate durable writes. If the latter was temporarily down,
+            // the original client retry repairs only that summary; it never
+            // invokes a provider or touches the already-settled ledger.
+            if (existingTask.status === 'done' && existingVideo?.settlement === 'settled') {
+              projectUpdater(db, project.id, user.userId, {
+                metadata: {
+                  ...project.metadata,
+                  videoGeneration: {
+                    status: 'succeeded', taskId: existingTask.id,
+                    artifact: existingTask.file?.name,
+                  },
+                },
+              });
+            }
+            return res.status(202).json(mediaTaskSnapshot(existingTask));
+          }
+          if (existingVideo.requestKey !== videoMetadata.requestKey
+            || existingTask.surface !== 'video'
+            || existingTask.model !== requestedVideoModel.modelId
+            || existingVideo.modelId !== requestedVideoModel.modelId
+            || existingVideo.resolution !== requestedVideoModel.resolution
+            || existingVideo.durationSec !== videoLength) {
+            return res.status(409).json({
+              error: {
+                code: 'VIDEO_SETTLEMENT_RECOVERY_PARAMETERS_MISMATCH',
+                message: 'Settlement recovery requires the original frozen video request. Start a new generation with a new request id.',
+              },
+            });
+          }
+          const billing = existingTask.metadata?.billing;
+          if (!billing?.consumeTxId || !billing.userId || !Number.isSafeInteger(existingVideo.actualPoints)) {
+            return res.status(409).json({
+              error: { code: 'VIDEO_SETTLEMENT_RECOVERY_UNAVAILABLE', message: 'The prior video cannot be recovered safely. Start a new generation with a new request id.' },
+            });
+          }
+          if (!await validateSettlementRecoveryArtifact(projectId, existingTask.file)) {
+            return res.status(409).json({
+              error: { code: 'VIDEO_SETTLEMENT_ARTIFACT_UNAVAILABLE', message: 'The generated video artifact is unavailable for settlement recovery. Start a new generation with a new request id.' },
+            });
+          }
+          const settled = settleReservedPoints(
+            db,
+            billing.userId,
+            billing.consumeTxId,
+            existingVideo.reservationPoints,
+            existingVideo.actualPoints,
+            { mediaTaskId: existingTask.id, model: existingVideo.modelId, usageTokens: existingVideo.usageTokens },
+          );
+          if (!settled.ok) {
+            return res.status(402).json({
+              error: { code: 'VIDEO_USAGE_SETTLEMENT_INSUFFICIENT_POINTS', message: 'Insufficient points to settle the authoritative video usage.' },
+              task: mediaTaskSnapshot(existingTask),
+            });
+          }
+          existingVideo.settlement = 'settled';
+          existingVideo.recoveryReason = 'settled_after_recharge';
+          billing.points = existingVideo.actualPoints;
+          billing.state = 'charged';
+          existingTask.status = 'done';
+          existingTask.error = null;
+          existingTask.endedAt = Date.now();
+          mediaTaskPersister(db, existingTask);
+          projectUpdater(db, project.id, user.userId, {
+            metadata: { ...project.metadata, videoGeneration: { status: 'succeeded', taskId: existingTask.id, artifact: existingTask.file.name } },
+          });
+          notifyTaskWaiters(db, existingTask);
+          return res.status(202).json(mediaTaskSnapshot(existingTask));
+        }
         const activeTask = existingTasks.find((candidate) => candidate.status === 'queued' || candidate.status === 'running');
         if (activeTask) return res.status(409).json({ error: { code: 'MEDIA_TASK_ACTIVE', message: 'A video generation task is already active.' }, task: mediaTaskSnapshot(getLiveMediaTask(db, activeTask.id)) });
 
         // This must happen before either task creation or the points reserve:
         // Jinsha credential failures are deterministic configuration failures,
         // not billable provider attempts.
-        const jinshaConfig = await resolveProviderConfig(PROJECT_ROOT, VIDEO_BETA.providerId);
+        const jinshaConfig = await resolveProviderConfig(PROJECT_ROOT, requestedVideoModel.providerId);
         if (!jinshaConfig.apiKey) {
           return res.status(503).json({
             error: {
               code: 'VIDEO_PROVIDER_NOT_CONFIGURED',
-              message: 'Video generation is unavailable because the HappyHorse / Jinsha provider is not configured.',
+              message: 'Video generation is unavailable because the Jinsha provider is not configured.',
             },
           });
         }
@@ -6710,7 +6922,7 @@ export async function startServer({
         // This frozen provider schedule is intentionally independent from
         // global AI costPerCall: a video reservation must remain stable even
         // when text/image pricing changes.
-        cost = videoBetaPointsForLength(videoLength);
+        cost = videoReservationPoints(requestedVideoModel, videoLength);
       } else {
         cost = getAiConfig(db)?.costPerCall ?? 1;
       }
@@ -6725,7 +6937,7 @@ export async function startServer({
         surface,
         model,
         metadata: explicitImageRequest || explicitVideoRequest
-          ? { clientRequestId, ...(videoBetaMetadata ? { videoBeta: videoBetaMetadata } : {}) }
+          ? { clientRequestId, ...(videoMetadata ? { video: videoMetadata } : {}) }
           : null,
       });
       let consumed;
@@ -6813,8 +7025,8 @@ export async function startServer({
       })
         .then((meta) => {
           if (explicitVideoRequest && (
-            meta?.providerId !== VIDEO_BETA.providerId
-            || meta?.model !== VIDEO_BETA.modelId
+            meta?.providerId !== projectVideoModel.providerId
+            || meta?.model !== projectVideoModel.modelId
             || meta?.surface !== 'video'
             || meta?.mime !== 'video/mp4'
             || !Number.isFinite(meta?.size)
@@ -6827,19 +7039,63 @@ export async function startServer({
               code: 'VIDEO_REAL_ARTIFACT_REQUIRED', status: 502,
             });
           }
+          if (explicitVideoRequest && typeof meta?.providerRequestId === 'string' && meta.providerRequestId) {
+            task.metadata.video.providerRequestId = meta.providerRequestId;
+          }
+          // Keep a validated provider artifact durably attached before any
+          // usage settlement. A Seedance supplement can then be recovered
+          // after recharge without a second provider generation; failed task
+          // snapshots and file routes deliberately keep it private meanwhile.
+          if (explicitVideoRequest) task.file = meta;
+          if (explicitVideoRequest && projectVideoModel.modelId === 'doubao-seedance-2.0') {
+            const actualPoints = seedancePointsForUsage(meta?.providerUsageTotalTokens);
+            if (actualPoints === null) {
+              throw Object.assign(new Error('Seedance completion did not include valid authoritative token usage.'), {
+                code: 'VIDEO_USAGE_REQUIRED', status: 502,
+              });
+            }
+            const billing = task.metadata?.billing;
+            if (!billing?.consumeTxId || !billing.userId) {
+              throw Object.assign(new Error('Seedance reservation billing metadata is unavailable.'), {
+                code: 'VIDEO_USAGE_SETTLEMENT_REQUIRED', status: 500,
+              });
+            }
+            const settled = settleReservedPoints(
+              db,
+              billing.userId,
+              billing.consumeTxId,
+              billing.points,
+              actualPoints,
+              { mediaTaskId: taskId, model: projectVideoModel.modelId, usageTokens: meta.providerUsageTotalTokens },
+            );
+            task.metadata.video.usageTokens = meta.providerUsageTotalTokens;
+            task.metadata.video.actualPoints = actualPoints;
+            if (!settled.ok) {
+              task.metadata.video.settlement = 'supplement_required';
+              throw Object.assign(new Error('Insufficient points to settle the authoritative Seedance usage.'), {
+                code: 'VIDEO_USAGE_SETTLEMENT_INSUFFICIENT_POINTS', status: 402, preserveReservation: true,
+              });
+            }
+            task.metadata.video.settlement = 'settled';
+            billing.points = actualPoints;
+          }
           mediaTaskAbortControllers.delete(taskId);
           task.status = 'done';
           task.file = meta;
-          if (explicitVideoRequest && typeof meta?.providerRequestId === 'string' && meta.providerRequestId) {
-            task.metadata.videoBeta.providerRequestId = meta.providerRequestId;
-          }
           if (task.metadata?.billing) task.metadata.billing.state = 'charged';
           task.endedAt = Date.now();
           mediaTaskPersister(db, task);
           if (explicitVideoRequest) {
-            updateProject(db, project.id, user.userId, {
-              metadata: { ...project.metadata, videoGeneration: { status: 'succeeded', taskId, artifact: meta.name } },
-            });
+            try {
+              projectUpdater(db, project.id, user.userId, {
+                metadata: { ...project.metadata, videoGeneration: { status: 'succeeded', taskId, artifact: meta.name } },
+              });
+            } catch (projectUpdateError) {
+              // The task and authoritative billing are already durable. Keep
+              // it done so the exact client retry can repair this secondary
+              // project summary without replaying the provider.
+              console.error(`[media/generate] project completion update failed: ${(projectUpdateError as Error).message}`);
+            }
           }
           notifyTaskWaiters(db, task);
           // Trigger render complete notification
@@ -6856,13 +7112,31 @@ export async function startServer({
         })
         .catch((err) => {
           mediaTaskAbortControllers.delete(taskId);
+          const durableSettlement = consumed.ok
+            ? getReservationSettlement(db, user.userId, consumed.txId)
+            : null;
+          const preserveReservation = Boolean((err as { preserveReservation?: boolean })?.preserveReservation)
+            || durableSettlement !== null;
           // Refund on failure.
-          if (consumed.ok) {
+          if (consumed.ok && !preserveReservation) {
             try {
               refundPoints(db, user.userId, cost, abortController.signal.aborted ? 'media_task_cancelled' : 'media_task_failed', { refTxId: consumed.txId, mediaTaskId: taskId });
               if (task.metadata?.billing) task.metadata.billing.state = 'refunded';
             } catch (refundErr) {
               console.error(`[media/generate] refund failed: ${(refundErr as Error).message}`);
+            }
+          }
+          if (preserveReservation && task.metadata?.billing) {
+            // The artifact may have been produced upstream but the user had
+            // insufficient balance for an authoritative top-up. Keep the
+            // original reservation charged and make the terminal task the
+            // durable recovery/audit record; never grant a full refund here.
+            task.metadata.billing.state = 'charged';
+            if (durableSettlement?.state === 'settled') task.metadata.billing.points = durableSettlement.actualPoints;
+            if (task.metadata.video && durableSettlement) {
+              task.metadata.video.actualPoints = durableSettlement.actualPoints;
+              task.metadata.video.settlement = durableSettlement.state;
+              task.metadata.video.recoveryReason = 'post_settlement_failure';
             }
           }
           task.status = 'failed';
@@ -6901,7 +7175,7 @@ export async function startServer({
         status: task.status,
         startedAt: task.startedAt,
         ...(explicitImageRequest || explicitVideoRequest ? { billing: { state: 'reserved', points: cost, sizeTier } } : {}),
-        ...(videoBetaMetadata ? { videoBeta: videoBetaMetadata } : {}),
+        ...(videoMetadata ? { video: videoMetadata } : {}),
       });
     } catch (err) {
       const status = typeof err?.status === 'number' ? err.status : 400;
@@ -7032,7 +7306,7 @@ export async function startServer({
       ...(t.status === 'done' ? { file: t.file } : {}),
       ...(t.status === 'failed' || t.status === 'interrupted' ? { error: t.error } : {}),
       ...(t.metadata?.billing ? { billing: { state: t.metadata.billing.state, points: t.metadata.billing.points, sizeTier: t.metadata.billing.sizeTier } } : {}),
-      ...(t.metadata?.videoBeta ? { videoBeta: t.metadata.videoBeta } : {}),
+      ...(t.metadata?.video ? { video: t.metadata.video } : t.metadata?.videoBeta ? { video: t.metadata.videoBeta } : {}),
     }));
     tasks.sort((a, b) => b.startedAt - a.startedAt);
     res.json({ tasks });
@@ -7400,6 +7674,7 @@ export async function startServer({
     // so the agent writes back to the user's original source tree.
     let cwd = null;
     let existingProjectFiles = [];
+    let projectOwnerId = null;
     if (typeof projectId === 'string' && projectId) {
       try {
         // Verify project ownership if userId is provided
@@ -7412,6 +7687,7 @@ export async function startServer({
               '项目不存在或无权访问',
             );
           }
+          projectOwnerId = chatProject.userId;
           const chatMeta = chatProject.metadata;
           if (chatMeta?.baseDir) {
             cwd = path.normalize(chatMeta.baseDir);
@@ -7422,6 +7698,7 @@ export async function startServer({
           }
         } else {
           const chatProject = getProject(db, projectId);
+          projectOwnerId = chatProject?.userId ?? null;
           const chatMeta = chatProject?.metadata;
           if (chatMeta?.baseDir) {
             cwd = path.normalize(chatMeta.baseDir);
@@ -7433,6 +7710,9 @@ export async function startServer({
         }
       } catch {
         cwd = null;
+      }
+      if (projectOwnerId) {
+        existingProjectFiles = filterPendingSettlementArtifacts(db, projectId, projectOwnerId, existingProjectFiles);
       }
     }
     if (run.cancelRequested || design.runs.isTerminal(run.status)) return;

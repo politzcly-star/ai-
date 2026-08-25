@@ -56,7 +56,7 @@ import { DEFAULT_NOTIFICATIONS } from '../state/config';
 import { notifyLowPoints } from '../state/lowPointsBus';
 import { DashboardProjectPane } from '../modules/dashboard/DashboardProjectPane';
 import { WordProjectPane } from '../modules/word/WordProjectPane';
-import { VIDEO_BETA, type VideoBetaAspect, type VideoBetaLength } from '../modules/video/definition';
+import { LEGACY_HAPPYHORSE_CONTRACT_VERSION, VIDEO_CONTRACT_VERSION, getVideoModel, type VideoAspect, type VideoLength } from '../modules/video/definition';
 import type { TodoItem } from '../runtime/todos';
 import { appendErrorStatusEvent } from '../runtime/chat-events';
 import { isLiveArtifactTabId, liveArtifactTabId } from '../types';
@@ -126,15 +126,19 @@ import { effectiveMaxTokens } from '../state/maxTokens';
 export function isVideoProject(project: Project): boolean {
   const metadata = project.metadata;
   if (metadata?.kind === 'video') return true;
+  const model = getVideoModel(metadata?.videoModel);
+  const validModelAwareContract = model != null
+    && (metadata?.videoBetaContractVersion === VIDEO_CONTRACT_VERSION
+      || (metadata?.videoBetaContractVersion === LEGACY_HAPPYHORSE_CONTRACT_VERSION
+        && model.modelId === 'happyhorse-1.1-t2v'))
+    && (model.allowedAspects as readonly VideoAspect[]).includes(metadata?.videoAspect as VideoAspect)
+    && (model.allowedLengthsSec as readonly number[]).includes(metadata?.videoLength as VideoLength);
   return metadata?.kind == null && (
-    (metadata?.videoBetaContractVersion === VIDEO_BETA.contractVersion
-      && metadata.videoModel === VIDEO_BETA.modelId
+    (validModelAwareContract
       || metadata?.videoBetaContractVersion === 1
       && metadata.videoModel === 'grok-imagine-video')
     && typeof metadata.videoPrompt === 'string'
     && metadata.videoPrompt.trim().length > 0
-    && VIDEO_BETA.allowedAspects.includes(metadata.videoAspect as VideoBetaAspect)
-    && VIDEO_BETA.allowedLengthsSec.includes(metadata.videoLength as VideoBetaLength)
   );
 }
 

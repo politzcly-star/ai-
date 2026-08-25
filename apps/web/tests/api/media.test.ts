@@ -31,10 +31,12 @@ describe('image media API', () => {
     });
   });
 
-  it('sends only the frozen Video Beta contract fields', async () => {
+  it('sends only the selected Route B video contract fields', async () => {
     mockedAuthFetch.mockResolvedValue(new Response(JSON.stringify({ taskId: 'video_1', status: 'queued' }), { status: 202 }));
 
     await generateVideo('project / 1', {
+      model: 'happyhorse-1.1-t2v',
+      resolution: '720p',
       prompt: 'A geometric paper sculpture unfolds',
       aspect: '16:9',
       length: 5,

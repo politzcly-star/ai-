@@ -234,8 +234,8 @@ describe('NewProjectPanel design system defaults', () => {
       'PPT',
       'From template',
       'Image',
-      '仪表盘',
-      'Word 文档',
+      '看板',
+      'Word',
       'Video Beta',
     ]);
     expect(screen.queryByRole('tab', { name: 'AI narration Beta' })).toBeNull();
@@ -286,7 +286,7 @@ describe('NewProjectPanel design system defaults', () => {
         onCreate={onCreate}
       />,
     );
-    fireEvent.click(screen.getByRole('tab', { name: '仪表盘' }));
+    fireEvent.click(screen.getByRole('tab', { name: '看板' }));
     expect((screen.getByTestId('create-project') as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByTestId('new-project-name'), { target: { value: '季度经营概览' } });
     fireEvent.change(screen.getByTestId('dashboard-brief'), { target: { value: '展示销售趋势和渠道占比' } });
@@ -311,7 +311,7 @@ describe('NewProjectPanel design system defaults', () => {
         onCreate={onCreate}
       />,
     );
-    fireEvent.click(screen.getByRole('tab', { name: 'Word 文档' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Word' }));
     expect((screen.getByTestId('create-project') as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByTestId('new-project-name'), { target: { value: 'Launch brief' } });
     fireEvent.change(screen.getByTestId('word-requirement'), { target: { value: 'Explain the launch and next actions.' } });
@@ -465,7 +465,7 @@ describe('NewProjectPanel design system defaults', () => {
       kind: 'video',
       videoModel: 'happyhorse-1.1-t2v',
       videoPrompt: 'Frozen beta prompt',
-      videoBetaContractVersion: 2,
+      videoBetaContractVersion: 3,
       videoAspect: '9:16',
       videoLength: 10,
     });

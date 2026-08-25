@@ -8,13 +8,23 @@ import {
   type ImageMediaTask,
 } from '../api/media';
 import { useT } from '../i18n';
-import { VIDEO_BETA, expectedVideoBetaProviderCostUsd, videoBetaPointsForLength, type VideoBetaAspect, type VideoBetaLength } from '../modules/video/definition';
+import {
+  LEGACY_HAPPYHORSE_CONTRACT_VERSION,
+  VIDEO_CONTRACT_VERSION,
+  getVideoModel,
+  videoExpectedProviderCost,
+  videoReservationPoints,
+  type VideoAspect,
+  type VideoLength,
+  type VideoModel,
+} from '../modules/video/definition';
 import { randomUUID } from '../utils/uuid';
 
 type VideoSettings = {
+  model: VideoModel;
   prompt: string;
-  aspect: VideoBetaAspect;
-  length: VideoBetaLength;
+  aspect: VideoAspect;
+  length: VideoLength;
 };
 
 type ErrorWithCode = Error & { code?: string };
@@ -54,18 +64,22 @@ function normalizeVideoTask(task: ImageMediaTask | null): ImageMediaTask | null 
 
 function frozenSettings(project: Project): VideoSettings | null {
   const metadata = project.metadata;
+  const model = getVideoModel(metadata?.videoModel);
   if (
-    metadata?.videoBetaContractVersion !== VIDEO_BETA.contractVersion
-    || metadata.videoModel !== VIDEO_BETA.modelId
+    !model
+    || (metadata?.videoBetaContractVersion !== VIDEO_CONTRACT_VERSION
+      && !(metadata?.videoBetaContractVersion === LEGACY_HAPPYHORSE_CONTRACT_VERSION
+        && model.modelId === 'happyhorse-1.1-t2v'))
     || typeof metadata.videoPrompt !== 'string'
     || !metadata.videoPrompt.trim()
-    || !VIDEO_BETA.allowedAspects.includes(metadata.videoAspect as VideoBetaAspect)
-    || !VIDEO_BETA.allowedLengthsSec.includes(metadata.videoLength as VideoBetaLength)
+    || !(model.allowedAspects as readonly VideoAspect[]).includes(metadata.videoAspect as VideoAspect)
+    || !(model.allowedLengthsSec as readonly number[]).includes(metadata.videoLength as VideoLength)
   ) return null;
   return {
+    model,
     prompt: metadata.videoPrompt.trim(),
-    aspect: metadata.videoAspect as VideoBetaAspect,
-    length: metadata.videoLength as VideoBetaLength,
+    aspect: metadata.videoAspect as VideoAspect,
+    length: metadata.videoLength as VideoLength,
   };
 }
 
@@ -146,7 +160,14 @@ export function VideoGenerationPane({
     setSubmitting(true);
     setError(null);
     try {
-      acceptTask(await generateVideo(project.id, { ...settings, clientRequestId }));
+      acceptTask(await generateVideo(project.id, {
+        model: settings.model.modelId,
+        resolution: settings.model.resolution,
+        prompt: settings.prompt,
+        aspect: settings.aspect,
+        length: settings.length,
+        clientRequestId,
+      }));
     } catch (cause) {
       setError(localizeVideoError(cause, t));
     } finally {
@@ -178,26 +199,26 @@ export function VideoGenerationPane({
   }
 
   const retryBoundary = task?.status === 'failed' || task?.status === 'interrupted';
-  const price = expectedVideoBetaProviderCostUsd(settings.length);
-  const points = videoBetaPointsForLength(settings.length);
+  const price = videoExpectedProviderCost(settings.model, settings.length);
+  const points = videoReservationPoints(settings.model, settings.length);
 
   return (
     <section className="video-generation-pane" aria-label={t('video.workspaceAria')} data-testid="video-generation-pane">
       <header className="image-generation-head">
         <div>
           <span className="image-generation-kicker">{t('video.kicker')}</span>
-          <h2>HappyHorse / Jinsha</h2>
+          <h2>{settings.model.providerLabel}</h2>
         </div>
         <span className={`image-generation-status is-${task?.status ?? 'ready'}`} aria-live="polite">
           {active ? <span className="image-generation-pulse" aria-hidden="true" /> : null}{statusLabel}
         </span>
       </header>
       <div className="image-generation-meta" aria-label={t('video.metaFrozenSettings')}>
-        <span>{t('video.metaModel')} <strong>{VIDEO_BETA.modelId}</strong></span>
-        <span>{t('video.metaResolution')} <strong>{VIDEO_BETA.resolution}</strong></span>
+        <span>{t('video.metaModel')} <strong>{settings.model.modelId}</strong></span>
+        <span>{t('video.metaResolution')} <strong>{settings.model.resolution}</strong></span>
         <span>{t('video.metaAspect')} <strong>{settings.aspect}</strong></span>
         <span>{t('video.metaLength')} <strong>{t('video.metaSeconds', { n: settings.length })}</strong></span>
-        <span>{t('video.metaEstimatedProviderCost')} <strong>${price}</strong></span>
+        <span>{t('video.metaEstimatedProviderCost')} <strong>{price}</strong></span>
         <span>{t('video.metaPoints')} <strong>{t('video.metaPointsValue', { n: points })}</strong></span>
       </div>
       <label className="image-generation-prompt">
@@ -210,6 +231,7 @@ export function VideoGenerationPane({
           <p>{t('video.progressMessage')}</p>
         </div>
       ) : null}
+      {settings.model.pricing.kind === 'usage-cny' ? <p className="newproj-label-hint">预计积分按上限预留，成功后按实际 token 结算。</p> : null}
       {task?.error ? <div className="image-generation-error" role="alert">{localizeVideoError(task.error, t)}</div> : null}
       {error ? <div className="image-generation-error" role="alert">{error}</div> : null}
       {retryBoundary ? (

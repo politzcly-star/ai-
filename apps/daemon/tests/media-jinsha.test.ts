@@ -106,6 +106,40 @@ describe('Jinsha HappyHorse video provider', () => {
     await expect(generateMedia(args())).resolves.toMatchObject({ providerId: 'jinsha', size: MP4.length });
   });
 
+  it('uses only canonical authenticated content for Seedance and reads token usage from metadata', async () => {
+    const fetchMock = vi.fn(async (input: unknown, init?: RequestInit) => {
+      const url = String(input);
+      if (url === `${BASE_URL}/videos`) return Response.json({ id: 'seedance_1', status: 'queued' });
+      if (url === `${BASE_URL}/videos/seedance_1`) {
+        return Response.json({
+          id: 'seedance_1',
+          status: 'succeeded',
+          url: 'https://untrusted.example.test/url.mp4',
+          video_url: 'https://untrusted.example.test/video-url.mp4',
+          video: { url: 'https://untrusted.example.test/video.mp4' },
+          output: { url: 'https://untrusted.example.test/output.mp4' },
+          metadata: { url: 'https://untrusted.example.test/seedance.mp4', usage: { total_tokens: 2_000 } },
+        });
+      }
+      if (url === `${BASE_URL}/videos/seedance_1/content`) {
+        expect(init?.headers).toMatchObject({ authorization: 'Bearer jinsha-test-key' });
+        return new Response(MP4, { headers: { 'content-type': 'video/mp4' } });
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(generateMedia({ ...args(), model: 'doubao-seedance-2.0', length: 15, output: 'seedance.mp4' }))
+      .resolves.toMatchObject({ providerId: 'jinsha', providerRequestId: 'seedance_1', providerUsageTotalTokens: 2_000 });
+    expect(fetchMock.mock.calls.map(([input]) => String(input))).not.toEqual(expect.arrayContaining([
+      'https://untrusted.example.test/url.mp4',
+      'https://untrusted.example.test/video-url.mp4',
+      'https://untrusted.example.test/video.mp4',
+      'https://untrusted.example.test/output.mp4',
+      'https://untrusted.example.test/seedance.mp4',
+    ]));
+  });
+
   it('falls back from a failed direct URL to authenticated gateway content without leaking its bearer token', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: unknown, init?: RequestInit) => {
       const url = String(input);

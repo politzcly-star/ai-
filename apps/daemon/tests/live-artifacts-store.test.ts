@@ -1113,6 +1113,46 @@ describe('live artifact store layout', () => {
     })).rejects.toThrow(/invalid file name|path escapes|reserved project path/);
   });
 
+  it('withholds pending media paths from daemon refresh search and read_json while retaining ordinary files', async () => {
+    const projectsRoot = await makeProjectsRoot();
+    await writeProjectFile(projectsRoot, 'project-1', 'allowed.json', JSON.stringify({ visible: true }));
+    await writeProjectFile(projectsRoot, 'project-1', 'pending.json', JSON.stringify({ visible: false }));
+    const withheldProjectPaths = new Set(['pending.json']);
+
+    await expect(executeLocalDaemonRefreshSource({
+      projectsRoot,
+      projectId: 'project-1',
+      withheldProjectPaths,
+      source: {
+        type: 'daemon_tool', toolName: 'project_files.search',
+        input: { query: 'json', maxResults: 10 }, refreshPermission: 'manual_refresh_granted_for_read_only',
+      },
+    })).resolves.toMatchObject({
+      toolName: 'project_files.search', count: 1,
+      matches: [expect.objectContaining({ path: 'allowed.json' })],
+    });
+
+    await expect(executeLocalDaemonRefreshSource({
+      projectsRoot,
+      projectId: 'project-1',
+      withheldProjectPaths,
+      source: {
+        type: 'daemon_tool', toolName: 'project_files.read_json',
+        input: { path: 'pending.json' }, refreshPermission: 'manual_refresh_granted_for_read_only',
+      },
+    })).rejects.toThrow(/unavailable until media usage settlement completes/);
+
+    await expect(executeLocalDaemonRefreshSource({
+      projectsRoot,
+      projectId: 'project-1',
+      withheldProjectPaths,
+      source: {
+        type: 'daemon_tool', toolName: 'project_files.read_json',
+        input: { path: 'allowed.json' }, refreshPermission: 'manual_refresh_granted_for_read_only',
+      },
+    })).resolves.toMatchObject({ path: 'allowed.json', json: { visible: true } });
+  });
+
   it('merges local_file refresh output into existing document data', () => {
     const document: any = {
       format: 'html_template_v1',

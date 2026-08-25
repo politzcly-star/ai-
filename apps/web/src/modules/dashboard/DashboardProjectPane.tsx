@@ -33,7 +33,7 @@ export function DashboardProjectPane({
   return (
     <section className="pane" data-testid="dashboard-project-pane">
       <div className="chat-empty-state">
-        <span className="chat-empty-title">仪表盘 Beta</span>
+        <span className="chat-empty-title">看板</span>
         <p>此项目仅使用生成时内嵌的模拟数据，不连接数据库、API 或上传数据。</p>
         {generation?.status === 'failed' ? (
           <>

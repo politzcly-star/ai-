@@ -480,7 +480,7 @@ function renderMetadataBlock(
       `- **videoModel**: ${metadata.videoModel ?? '(unknown — ask: which video model to use)'}`,
     );
     lines.push(
-      `- **lengthSeconds**: ${typeof metadata.videoLength === 'number' ? metadata.videoLength : '(unknown — ask: 3s / 5s / 10s)'}`,
+      `- **lengthSeconds**: ${typeof metadata.videoLength === 'number' ? metadata.videoLength : '(default: 15s; HappyHorse also supports 5s / 10s)'}`,
     );
     lines.push(
       `- **aspectRatio**: ${metadata.videoAspect ?? '(unknown — ask: 16:9, 9:16, 1:1)'}`,

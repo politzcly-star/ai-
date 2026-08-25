@@ -58,11 +58,15 @@ import {
   wordMetadata,
 } from '../modules/word/definition';
 import {
-  VIDEO_BETA,
-  expectedVideoBetaProviderCostUsd,
-  videoBetaPointsForLength,
-  type VideoBetaAspect,
-  type VideoBetaLength,
+  DEFAULT_VIDEO_MODEL_ID,
+  VIDEO_CONTRACT_VERSION,
+  VIDEO_MODELS,
+  getVideoModel,
+  videoExpectedProviderCost,
+  videoReservationPoints,
+  type VideoAspect,
+  type VideoLength,
+  type VideoModelId,
 } from '../modules/video/definition';
 
 /**
@@ -239,8 +243,9 @@ export function NewProjectPanel({
   const [imageAspect, setImageAspect] = useState<MediaAspect>('1:1');
   const [imageStyle, setImageStyle] = useState('');
   const [videoPrompt, setVideoPrompt] = useState('');
-  const [videoAspect, setVideoAspect] = useState<VideoBetaAspect>('16:9');
-  const [videoLength, setVideoLength] = useState<VideoBetaLength>(5);
+  const [videoModel, setVideoModel] = useState<VideoModelId>(DEFAULT_VIDEO_MODEL_ID);
+  const [videoAspect, setVideoAspect] = useState<VideoAspect>('16:9');
+  const [videoLength, setVideoLength] = useState<VideoLength>(15);
   const [audioKind, setAudioKind] = useState<AudioKind>('speech');
   const [audioModel, setAudioModel] = useState(DEFAULT_AUDIO_MODEL.speech);
   const [audioDuration, setAudioDuration] = useState(10);
@@ -428,6 +433,7 @@ export function NewProjectPanel({
       imageAspect,
       imageStyle,
       videoPrompt,
+      videoModel,
       videoAspect,
       videoLength,
       audioKind,
@@ -584,7 +590,7 @@ export function NewProjectPanel({
               onChange={(e) => setDashboardBrief(e.target.value)}
               rows={4}
             />
-            <span className="newproj-label-hint">使用模拟数据生成可交互仪表盘；不连接数据源。</span>
+            <span className="newproj-label-hint">使用模拟数据生成可交互看板；不连接数据源。</span>
           </div>
         ) : null}
 
@@ -701,8 +707,16 @@ export function NewProjectPanel({
         {tab === 'video' ? (
           <MediaProjectOptions
             surface="video"
+            videoModel={videoModel}
             videoAspect={videoAspect}
             videoLength={videoLength}
+            onVideoModel={(modelId) => {
+              const model = getVideoModel(modelId);
+              if (!model) return;
+              setVideoModel(modelId);
+              setVideoAspect((model.allowedAspects as readonly VideoAspect[]).includes(videoAspect) ? videoAspect : '16:9');
+              setVideoLength((model.allowedLengthsSec as readonly number[]).includes(videoLength) ? videoLength : 15);
+            }}
             onVideoAspect={setVideoAspect}
             onVideoLength={setVideoLength}
           />
@@ -742,7 +756,7 @@ export function NewProjectPanel({
           <Icon name="plus" size={13} />
           <span>
             {tab === 'dashboard'
-              ? '创建仪表盘'
+              ? '创建看板'
               : tab === 'template'
               ? t('newproj.createFromTemplate')
               : tab === 'live-artifact'
@@ -1818,10 +1832,12 @@ function MediaProjectOptions(props:
     }
   | {
       surface: 'video';
-      videoAspect: VideoBetaAspect;
-      videoLength: VideoBetaLength;
-      onVideoAspect: (value: VideoBetaAspect) => void;
-      onVideoLength: (value: VideoBetaLength) => void;
+      videoModel: VideoModelId;
+      videoAspect: VideoAspect;
+      videoLength: VideoLength;
+      onVideoModel: (value: VideoModelId) => void;
+      onVideoAspect: (value: VideoAspect) => void;
+      onVideoLength: (value: VideoLength) => void;
     }
   | {
       surface: 'audio';
@@ -1866,36 +1882,49 @@ function MediaProjectOptions(props:
   }
 
   if (props.surface === 'video') {
-    const providerCostUsd = expectedVideoBetaProviderCostUsd(props.videoLength);
-    const points = videoBetaPointsForLength(props.videoLength);
+    const model = getVideoModel(props.videoModel)!;
+    const providerCost = videoExpectedProviderCost(model, props.videoLength);
+    const points = videoReservationPoints(model, props.videoLength);
     return (
       <div className="newproj-media-options">
         <div className="newproj-media-field" data-testid="video-beta-model-contract">
           <div className="newproj-label">{t('newproj.modelLabel')}</div>
-          <div className="newproj-card newproj-model-card active" aria-label={t('newproj.videoModelContractAria')}>
-            <span className="newproj-model-name">{VIDEO_BETA.providerLabel} · {VIDEO_BETA.modelId}</span>
-            <span className="newproj-model-hint">{t('newproj.videoTextToVideoOnly')} · {VIDEO_BETA.resolution}</span>
+          <div className="newproj-model-grid" aria-label={t('newproj.videoModelContractAria')}>
+            {VIDEO_MODELS.map((candidate) => (
+              <button
+                key={candidate.modelId}
+                type="button"
+                className={`newproj-card newproj-model-card${candidate.modelId === props.videoModel ? ' active' : ''}`}
+                aria-pressed={candidate.modelId === props.videoModel}
+                onClick={() => props.onVideoModel(candidate.modelId)}
+              >
+                <span className="newproj-model-name">{candidate.providerLabel} · {candidate.modelId}</span>
+                <span className="newproj-model-hint">{t('newproj.videoTextToVideoOnly')} · {candidate.resolution}</span>
+              </button>
+            ))}
           </div>
         </div>
         <AspectCards
           label={t('newproj.aspectLabel')}
           value={props.videoAspect}
-          onChange={(value) => props.onVideoAspect(value as VideoBetaAspect)}
-          aspects={VIDEO_BETA.allowedAspects}
+          onChange={(value) => props.onVideoAspect(value as VideoAspect)}
+          aspects={model.allowedAspects}
         />
         <label className="newproj-label">
           <span>{t('newproj.videoLengthLabel')}</span>
-          <select value={props.videoLength} onChange={(e) => props.onVideoLength(Number(e.target.value) as VideoBetaLength)}>
-            {VIDEO_BETA.allowedLengthsSec.map((sec) => (
+          <select value={props.videoLength} onChange={(e) => props.onVideoLength(Number(e.target.value) as VideoLength)}>
+            {model.allowedLengthsSec.map((sec) => (
               <option key={sec} value={sec}>{t('newproj.videoLengthSeconds', { n: sec })}</option>
             ))}
           </select>
         </label>
         <p className="newproj-video-provider-cost" aria-live="polite">
-          <span>{t('newproj.videoProviderEstimate')} · {VIDEO_BETA.providerLabel} · {VIDEO_BETA.resolution}</span>
-          <strong>${providerCostUsd} USD</strong>
+          <span>{t('newproj.videoProviderEstimate')} · {model.providerLabel} · {model.resolution}</span>
+          <strong>{providerCost}</strong>
           <strong>{t('newproj.videoPointsCharge', { n: points })}</strong>
-          <small>{t('newproj.videoProviderBillingNote')}</small>
+          <small>{model.pricing.kind === 'usage-cny'
+            ? '预计按 100 万 token 上限预留；成功后按实际 token 结算。'
+            : t('newproj.videoProviderBillingNote')}</small>
         </p>
       </div>
     );
@@ -2190,19 +2219,20 @@ export function buildMetadata(input: {
     };
   }
   if (input.tab === 'video') {
+    const model = getVideoModel(input.videoModel ?? DEFAULT_VIDEO_MODEL_ID) ?? getVideoModel(DEFAULT_VIDEO_MODEL_ID)!;
     return {
       kind,
-      // Do not carry generic-catalogue selections or template state into the
-      // frozen Video Beta metadata contract.
-      videoModel: VIDEO_BETA.modelId,
+      // The public video contract is model-keyed; generic catalogue state and
+      // prompt-template data must not leak into the frozen project settings.
+      videoModel: model.modelId,
       videoPrompt: input.videoPrompt.trim(),
-      videoBetaContractVersion: VIDEO_BETA.contractVersion,
-      videoAspect: VIDEO_BETA.allowedAspects.includes(input.videoAspect as VideoBetaAspect)
+      videoBetaContractVersion: VIDEO_CONTRACT_VERSION,
+      videoAspect: (model.allowedAspects as readonly VideoAspect[]).includes(input.videoAspect as VideoAspect)
         ? input.videoAspect
         : '16:9',
-      videoLength: VIDEO_BETA.allowedLengthsSec.includes(input.videoLength as VideoBetaLength)
+      videoLength: (model.allowedLengthsSec as readonly number[]).includes(input.videoLength as VideoLength)
         ? input.videoLength
-        : 5,
+        : 15,
     };
   }
   if (input.tab === 'audio') {

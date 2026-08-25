@@ -400,6 +400,13 @@ export const VIDEO_MODELS: MediaModel[] = [
     provider: 'jinsha',
     caps: ['t2v'],
   },
+  {
+    id: 'doubao-seedance-2.0',
+    label: 'seedance-2.0',
+    hint: 'Seedance 2.0 / Jinsha · 720P text-to-video',
+    provider: 'jinsha',
+    caps: ['t2v'],
+  },
 
   // Kuaishou Kling.
   { id: 'kling-2.0', label: 'kling-2.0', hint: '快手 · 最新版', provider: 'kling', caps: ['t2v', 'i2v'] },

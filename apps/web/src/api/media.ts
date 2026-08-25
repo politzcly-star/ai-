@@ -1,6 +1,6 @@
 import type { ImageSizeTier, MediaAspect } from '@taolong/contracts';
 import { authFetch } from './auth';
-import { VIDEO_BETA } from '../modules/video/definition';
+import type { VideoAspect, VideoLength, VideoModelId } from '../modules/video/definition';
 
 export type ImageMediaTaskStatus = 'queued' | 'running' | 'done' | 'failed' | 'interrupted';
 export interface ImageMediaTask {
@@ -15,13 +15,16 @@ export interface ImageMediaTask {
   file?: { name: string; mime?: string; size?: number; providerRequestId?: string };
   error?: { message: string; code?: string; status?: number };
   billing?: { state: 'reserved' | 'charged' | 'refunded'; points: number; sizeTier: ImageSizeTier };
-  videoBeta?: {
+  video?: {
     providerId: string;
     modelId: string;
     resolution: string;
-    durationSec: 5 | 10 | 15;
-    expectedProviderCostUsd: number;
-    points: number;
+    durationSec: number;
+    pricing: 'fixed-usd' | 'usage-cny';
+    expectedProviderCostUsd?: number;
+    reservationPoints: number;
+    actualPoints?: number;
+    usageTokens?: number;
     providerRequestId?: string;
   };
 }
@@ -41,14 +44,15 @@ export async function generateImage(projectId: string, input: {
 }
 
 /**
- * Frozen Video Beta request. Keep this payload intentionally closed: the
- * daemon rejects extension fields for video projects so the UI cannot drift
- * from the creation-time contract.
+ * Route B video request. The daemon verifies this against the model frozen on
+ * the project and rejects extension fields.
  */
 export async function generateVideo(projectId: string, input: {
+  model: VideoModelId;
+  resolution: '720p';
   prompt: string;
-  aspect: Extract<MediaAspect, '1:1' | '16:9' | '9:16'>;
-  length: 5 | 10 | 15;
+  aspect: VideoAspect;
+  length: VideoLength;
   clientRequestId: string;
 }): Promise<ImageMediaTask> {
   return request(`/api/projects/${encodeURIComponent(projectId)}/media/generate`, {
@@ -56,12 +60,7 @@ export async function generateVideo(projectId: string, input: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       surface: 'video',
-      model: VIDEO_BETA.modelId,
-      resolution: VIDEO_BETA.resolution,
-      prompt: input.prompt,
-      aspect: input.aspect,
-      length: input.length,
-      clientRequestId: input.clientRequestId,
+      ...input,
     }),
   });
 }
