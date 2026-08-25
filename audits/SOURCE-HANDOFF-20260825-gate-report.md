@@ -125,7 +125,11 @@ Before and after creation of the non-production workspaces:
 
 - Taolong remained on `vanjayak/taolong:template-media-0696044-20260722T121901Z`, image ID `sha256:cfeba56b4c5e934171101210b57e28066244a1d1c4f7953229fb8372c685eb6d`, running, healthy, restart count 0.
 - `jinshaxinxi-newapi.service` remained active/running with the same process start time and `/www/wwwroot/jinshaxinxi/new-api-bin --port 3888 --log-dir /www/wwwlogs/go` execution path.
-- Jinsha static root remained `/www/wwwroot/jinshaxinxi/web/dist`.
+- Jinsha Nginx static root remained
+  `/srv/jinsha/releases/20260824-jinsha-production-regression-followup-40c9cd7/dist`.
+  The vhost configuration mtime was `2026-08-24 17:00:28 +0800`, before the
+  handoff workspaces were created on `2026-08-25 15:30 +0800`. The backend
+  systemd execution path remains under `/www`; it is not the Nginx static root.
 - No deployment, image/release switch, restart, reload, migration, paid request, or database write was performed.
 
 ## Rollback
@@ -140,3 +144,12 @@ Before and after creation of the non-production workspaces:
 - Archive branches have not been reconciled with the integration branch and may conflict or duplicate newer implementations.
 - A successor developer needs private-repository authentication before the server workspaces can fetch or push directly from Cursor SSH.
 - The independent verifier must still compare final local, remote, and server refs after this report commit.
+
+## Root evidence correction
+
+The first independent read-only review returned GO but repeated the incorrect
+`/www/.../web/dist` static-root value from this report. Root acceptance queried
+the active vhost directly, corrected the value above, and required a fresh
+independent three-way verification against the superseding documentation
+commit. No product source, production configuration, release, or runtime state
+was changed by this correction.
