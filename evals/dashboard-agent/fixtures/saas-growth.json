@@ -1,0 +1,86 @@
+{
+  "id": "saas-growth-overview",
+  "title": "SaaS Growth Overview",
+  "subtitle": "Revenue, activation, retention, and segment health for the current operating period.",
+  "scenario": "saas-growth",
+  "locale": "en-US",
+  "period": { "label": "Q2 2026", "from": "2026-04-01", "to": "2026-06-30" },
+  "sources": [
+    { "label": "Fixture CRM export", "type": "fixture", "note": "Synthetic but realistic SaaS operating data." },
+    { "label": "Billing warehouse transform", "type": "derived", "note": "ARR and retention metrics derived from account rows." }
+  ],
+  "filters": [
+    { "id": "period", "label": "Period", "value": "Q2 2026", "options": ["Q1 2026", "Q2 2026"] },
+    { "id": "segment", "label": "Segment", "value": "Mid-market", "options": ["SMB", "Mid-market", "Enterprise"] },
+    { "id": "region", "label": "Region", "value": "Global", "options": ["Global", "North America", "EMEA", "APAC"] }
+  ],
+  "kpis": [
+    { "id": "arr", "label": "Annual recurring revenue", "value": 18400000, "display": "$18.4M", "unit": "USD", "tone": "good", "delta": { "value": 9.4, "display": "+9.4%", "direction": "up", "period": "vs Q1" }, "quality": "actual" },
+    { "id": "activation", "label": "Activation rate", "value": 64.8, "display": "64.8%", "unit": "%", "tone": "good", "delta": { "value": 4.1, "display": "+4.1 pts", "direction": "up", "period": "vs Q1" }, "quality": "actual" },
+    { "id": "net-retention", "label": "Net revenue retention", "value": 118.2, "display": "118.2%", "unit": "%", "tone": "good", "delta": { "value": 2.6, "display": "+2.6 pts", "direction": "up", "period": "vs Q1" }, "quality": "actual" },
+    { "id": "churn", "label": "Logo churn", "value": 3.7, "display": "3.7%", "unit": "%", "tone": "warning", "delta": { "value": -0.8, "display": "-0.8 pts", "direction": "down", "period": "vs Q1" }, "quality": "actual" }
+  ],
+  "trends": [
+    {
+      "id": "mrr-trend",
+      "title": "Monthly recurring revenue",
+      "unit": "USD",
+      "kind": "line",
+      "points": [
+        { "label": "Jan", "value": 1320000, "display": "$1.32M" },
+        { "label": "Feb", "value": 1395000, "display": "$1.40M" },
+        { "label": "Mar", "value": 1460000, "display": "$1.46M" },
+        { "label": "Apr", "value": 1515000, "display": "$1.52M" },
+        { "label": "May", "value": 1588000, "display": "$1.59M" },
+        { "label": "Jun", "value": 1642000, "display": "$1.64M" }
+      ]
+    },
+    {
+      "id": "signup-volume",
+      "title": "Qualified signup volume",
+      "unit": "accounts",
+      "kind": "bar",
+      "points": [
+        { "label": "Jan", "value": 930 },
+        { "label": "Feb", "value": 1044 },
+        { "label": "Mar", "value": 1128 },
+        { "label": "Apr", "value": 1215 },
+        { "label": "May", "value": 1370 },
+        { "label": "Jun", "value": 1426 }
+      ]
+    }
+  ],
+  "distribution": {
+    "id": "pipeline-stage",
+    "title": "Pipeline stage distribution",
+    "unit": "accounts",
+    "segments": [
+      { "label": "Activated", "value": 3890, "display": "3,890", "tone": "good" },
+      { "label": "Trial active", "value": 1420, "display": "1,420", "tone": "neutral" },
+      { "label": "Needs onboarding", "value": 610, "display": "610", "tone": "warning" },
+      { "label": "At risk", "value": 244, "display": "244", "tone": "bad" }
+    ]
+  },
+  "table": {
+    "title": "Top growth segments",
+    "columns": [
+      { "key": "segment", "label": "Segment", "type": "text" },
+      { "key": "accounts", "label": "Accounts", "type": "number" },
+      { "key": "arr", "label": "ARR", "type": "currency" },
+      { "key": "nrr", "label": "NRR", "type": "percent" },
+      { "key": "status", "label": "Status", "type": "status" }
+    ],
+    "rows": [
+      { "segment": "Developer tools", "accounts": 318, "arr": "$4.8M", "nrr": "126%", "status": "expanding" },
+      { "segment": "Design teams", "accounts": 244, "arr": "$3.1M", "nrr": "119%", "status": "healthy" },
+      { "segment": "Operations", "accounts": 189, "arr": "$2.7M", "nrr": "113%", "status": "watch" },
+      { "segment": "Education", "accounts": 92, "arr": "$0.8M", "nrr": "97%", "status": "risk" },
+      { "segment": "Agencies", "accounts": 164, "arr": "$1.4M", "nrr": "105%", "status": "stable" }
+    ],
+    "emptyState": { "title": "No accounts match this filter", "action": "Expand segment or date range" }
+  },
+  "insights": [
+    { "title": "Expansion is concentrated", "body": "Developer tools and design teams contribute 43% of Q2 ARR expansion.", "severity": "good" },
+    { "title": "Onboarding remains the lever", "body": "610 active trials still need onboarding before their decision window closes.", "severity": "warning" }
+  ]
+}

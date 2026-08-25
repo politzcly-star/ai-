@@ -1,0 +1,83 @@
+{
+  "id": "chinese-executive-ops-dashboard",
+  "title": "经营驾驶舱",
+  "subtitle": "面向管理层的收入、转化、履约和风险总览，保留真实量级与中文长标签。",
+  "scenario": "executive-ops",
+  "locale": "zh-CN",
+  "period": { "label": "2026 年 6 月", "from": "2026-06-01", "to": "2026-06-30" },
+  "sources": [
+    { "label": "模拟经营数据集", "type": "fixture", "note": "用于中文看板排版与量级验收的合成数据。" },
+    { "label": "管理口径汇总", "type": "derived", "note": "由订单、履约、售后与渠道数据汇总。" }
+  ],
+  "filters": [
+    { "id": "region", "label": "区域", "value": "全国", "options": ["全国", "华东", "华南", "华北"] },
+    { "id": "business", "label": "业务线", "value": "核心业务", "options": ["核心业务", "增长业务", "创新业务"] },
+    { "id": "period", "label": "周期", "value": "月度", "options": ["周度", "月度", "季度"] }
+  ],
+  "kpis": [
+    { "id": "revenue", "label": "确认收入", "value": 36800000, "display": "3680 万", "unit": "CNY", "tone": "good", "delta": { "value": 8.6, "display": "+8.6%", "direction": "up", "period": "环比" }, "quality": "actual" },
+    { "id": "conversion", "label": "线索到成交转化率", "value": 12.4, "display": "12.4%", "unit": "%", "tone": "warning", "delta": { "value": -0.9, "display": "-0.9 pts", "direction": "down", "period": "环比" }, "quality": "actual" },
+    { "id": "delivery", "label": "准时履约率", "value": 94.7, "display": "94.7%", "unit": "%", "tone": "good", "delta": { "value": 1.2, "display": "+1.2 pts", "direction": "up", "period": "环比" }, "quality": "actual" },
+    { "id": "risk", "label": "高风险客户数", "value": 47, "display": "47", "unit": "accounts", "tone": "warning", "delta": { "value": 9, "display": "+9", "direction": "up", "period": "环比" }, "quality": "estimated" }
+  ],
+  "trends": [
+    {
+      "id": "revenue-trend",
+      "title": "月度收入趋势",
+      "unit": "CNY",
+      "kind": "line",
+      "points": [
+        { "label": "1月", "value": 29800000, "display": "2980 万" },
+        { "label": "2月", "value": 28600000, "display": "2860 万" },
+        { "label": "3月", "value": 31900000, "display": "3190 万" },
+        { "label": "4月", "value": 33700000, "display": "3370 万" },
+        { "label": "5月", "value": 34100000, "display": "3410 万" },
+        { "label": "6月", "value": 36800000, "display": "3680 万" }
+      ]
+    },
+    {
+      "id": "orders-by-region",
+      "title": "区域订单量",
+      "unit": "orders",
+      "kind": "bar",
+      "points": [
+        { "label": "华东", "value": 18420 },
+        { "label": "华南", "value": 13260 },
+        { "label": "华北", "value": 11840 },
+        { "label": "西南", "value": 7640 }
+      ]
+    }
+  ],
+  "distribution": {
+    "id": "risk-level",
+    "title": "客户风险分层",
+    "unit": "accounts",
+    "segments": [
+      { "label": "健康客户", "value": 1280, "display": "1280" },
+      { "label": "需关注客户", "value": 318, "display": "318" },
+      { "label": "高风险客户", "value": 47, "display": "47" },
+      { "label": "已流失客户", "value": 23, "display": "23" }
+    ]
+  },
+  "table": {
+    "title": "区域经营明细",
+    "columns": [
+      { "key": "region", "label": "区域", "type": "text" },
+      { "key": "revenue", "label": "收入", "type": "currency" },
+      { "key": "conversion", "label": "转化率", "type": "percent" },
+      { "key": "delivery", "label": "履约率", "type": "percent" },
+      { "key": "status", "label": "状态", "type": "status" }
+    ],
+    "rows": [
+      { "region": "华东大区", "revenue": "1420 万", "conversion": "13.8%", "delivery": "96.2%", "status": "增长", "revenueRaw": 14200000, "conversionRaw": 13.8, "deliveryRaw": 96.2 },
+      { "region": "华南大区", "revenue": "980 万", "conversion": "12.1%", "delivery": "94.9%", "status": "稳定", "revenueRaw": 9800000, "conversionRaw": 12.1, "deliveryRaw": 94.9 },
+      { "region": "华北大区", "revenue": "810 万", "conversion": "10.4%", "delivery": "92.7%", "status": "关注", "revenueRaw": 8100000, "conversionRaw": 10.4, "deliveryRaw": 92.7 },
+      { "region": "西南及其他区域", "revenue": "470 万", "conversion": "11.7%", "delivery": "93.8%", "status": "修复中", "revenueRaw": 4700000, "conversionRaw": 11.7, "deliveryRaw": 93.8 }
+    ],
+    "emptyState": { "title": "当前筛选条件下暂无经营明细", "action": "扩大区域或周期范围" }
+  },
+  "insights": [
+    { "title": "收入增长由华东拉动", "body": "华东大区贡献当月收入 1420 万，同时履约率保持在 96.2%。", "severity": "good" },
+    { "title": "转化率出现结构性下滑", "body": "线索到成交转化率环比下降 0.9 个百分点，华北区域需要优先排查。", "severity": "warning" }
+  ]
+}

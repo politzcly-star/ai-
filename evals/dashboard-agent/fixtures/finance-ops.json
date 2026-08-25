@@ -1,0 +1,82 @@
+{
+  "id": "finance-operations-dashboard",
+  "title": "Finance Operations Dashboard",
+  "subtitle": "Revenue, margin, spend variance, and cash runway for operating review.",
+  "scenario": "finance-ops",
+  "locale": "en-US",
+  "period": { "label": "June 2026 close", "from": "2026-06-01", "to": "2026-06-30" },
+  "sources": [
+    { "label": "Fixture general ledger", "type": "fixture", "note": "Synthetic financial close extract." },
+    { "label": "Planning model", "type": "derived", "note": "Budget variance calculated from department plan." }
+  ],
+  "filters": [
+    { "id": "entity", "label": "Entity", "value": "Consolidated", "options": ["Consolidated", "US", "APAC"] },
+    { "id": "view", "label": "View", "value": "Actual vs plan", "options": ["Actual vs plan", "Trailing 12 months"] }
+  ],
+  "kpis": [
+    { "id": "revenue", "label": "Recognized revenue", "value": 7280000, "display": "$7.28M", "unit": "USD", "tone": "good", "delta": { "value": 6.2, "display": "+6.2%", "direction": "up", "period": "vs plan" }, "quality": "actual" },
+    { "id": "gross-margin", "label": "Gross margin", "value": 71.4, "display": "71.4%", "unit": "%", "tone": "good", "delta": { "value": 1.8, "display": "+1.8 pts", "direction": "up", "period": "vs plan" }, "quality": "actual" },
+    { "id": "opex", "label": "Operating expense", "value": 3190000, "display": "$3.19M", "unit": "USD", "tone": "warning", "delta": { "value": 4.9, "display": "+4.9%", "direction": "up", "period": "vs plan" }, "quality": "actual" },
+    { "id": "runway", "label": "Cash runway", "value": 18.5, "display": "18.5 mo", "unit": "months", "tone": "neutral", "delta": { "value": -0.6, "display": "-0.6 mo", "direction": "down", "period": "vs May" }, "quality": "estimated" }
+  ],
+  "trends": [
+    {
+      "id": "revenue-trend",
+      "title": "Revenue by month",
+      "unit": "USD",
+      "kind": "line",
+      "points": [
+        { "label": "Jan", "value": 6120000, "display": "$6.12M" },
+        { "label": "Feb", "value": 6340000, "display": "$6.34M" },
+        { "label": "Mar", "value": 6550000, "display": "$6.55M" },
+        { "label": "Apr", "value": 6880000, "display": "$6.88M" },
+        { "label": "May", "value": 7020000, "display": "$7.02M" },
+        { "label": "Jun", "value": 7280000, "display": "$7.28M" }
+      ]
+    },
+    {
+      "id": "variance-trend",
+      "title": "Expense variance",
+      "unit": "USD",
+      "kind": "bar",
+      "points": [
+        { "label": "Sales", "value": 184000 },
+        { "label": "R&D", "value": 96000 },
+        { "label": "G&A", "value": 52000 },
+        { "label": "Ops", "value": 38000 }
+      ]
+    }
+  ],
+  "distribution": {
+    "id": "spend-mix",
+    "title": "Operating spend mix",
+    "unit": "USD",
+    "segments": [
+      { "label": "R&D", "value": 1280000, "display": "$1.28M" },
+      { "label": "Sales", "value": 920000, "display": "$920K" },
+      { "label": "G&A", "value": 610000, "display": "$610K" },
+      { "label": "Operations", "value": 380000, "display": "$380K" }
+    ]
+  },
+  "table": {
+    "title": "Department variance",
+    "columns": [
+      { "key": "department", "label": "Department", "type": "text" },
+      { "key": "actual", "label": "Actual", "type": "currency" },
+      { "key": "plan", "label": "Plan", "type": "currency" },
+      { "key": "variance", "label": "Variance", "type": "currency" },
+      { "key": "status", "label": "Status", "type": "status" }
+    ],
+    "rows": [
+      { "department": "Sales", "actual": "$920K", "plan": "$736K", "variance": "$184K", "status": "over", "actualRaw": 920000, "planRaw": 736000, "varianceRaw": 184000 },
+      { "department": "R&D", "actual": "$1.28M", "plan": "$1.18M", "variance": "$96K", "status": "watch", "actualRaw": 1280000, "planRaw": 1184000, "varianceRaw": 96000 },
+      { "department": "G&A", "actual": "$610K", "plan": "$558K", "variance": "$52K", "status": "watch", "actualRaw": 610000, "planRaw": 558000, "varianceRaw": 52000 },
+      { "department": "Operations", "actual": "$380K", "plan": "$342K", "variance": "$38K", "status": "stable", "actualRaw": 380000, "planRaw": 342000, "varianceRaw": 38000 }
+    ],
+    "emptyState": { "title": "No department variance rows", "action": "Choose another entity" }
+  },
+  "insights": [
+    { "title": "Revenue beat is real", "body": "Revenue finished $426K above plan while gross margin widened by 1.8 points.", "severity": "good" },
+    { "title": "Sales spend needs review", "body": "Sales variance accounts for almost half of total operating expense overage.", "severity": "warning" }
+  ]
+}

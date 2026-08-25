@@ -1,0 +1,83 @@
+{
+  "id": "support-quality-dashboard",
+  "title": "Support Quality Dashboard",
+  "subtitle": "Ticket load, SLA health, backlog shape, and queue risk for support operations.",
+  "scenario": "support-quality",
+  "locale": "en-US",
+  "period": { "label": "Week 27 2026", "from": "2026-06-29", "to": "2026-07-05" },
+  "sources": [
+    { "label": "Fixture support queue", "type": "fixture", "note": "Synthetic support tickets and queue status." },
+    { "label": "SLA classifier", "type": "derived", "note": "SLA status derived from first-response and resolution timestamps." }
+  ],
+  "filters": [
+    { "id": "priority", "label": "Priority", "value": "P1-P3", "options": ["P1-P3", "P2-P4"] },
+    { "id": "team", "label": "Team", "value": "Global support", "options": ["Global support", "Tier 1", "Tier 2"] }
+  ],
+  "kpis": [
+    { "id": "new-tickets", "label": "New tickets", "value": 2864, "display": "2,864", "unit": "tickets", "tone": "neutral", "delta": { "value": 7.1, "display": "+7.1%", "direction": "up", "period": "vs prior week" }, "quality": "actual" },
+    { "id": "sla", "label": "SLA attainment", "value": 91.6, "display": "91.6%", "unit": "%", "tone": "good", "delta": { "value": 1.9, "display": "+1.9 pts", "direction": "up", "period": "vs prior week" }, "quality": "actual" },
+    { "id": "backlog", "label": "Open backlog", "value": 734, "display": "734", "unit": "tickets", "tone": "warning", "delta": { "value": 88, "display": "+88", "direction": "up", "period": "vs prior week" }, "quality": "actual" },
+    { "id": "csat", "label": "CSAT", "value": 4.62, "display": "4.62/5", "unit": "score", "tone": "good", "delta": { "value": 0.11, "display": "+0.11", "direction": "up", "period": "vs prior week" }, "quality": "actual" }
+  ],
+  "trends": [
+    {
+      "id": "ticket-trend",
+      "title": "Tickets created",
+      "unit": "tickets",
+      "kind": "line",
+      "points": [
+        { "label": "Mon", "value": 410 },
+        { "label": "Tue", "value": 438 },
+        { "label": "Wed", "value": 462 },
+        { "label": "Thu", "value": 491 },
+        { "label": "Fri", "value": 446 },
+        { "label": "Sat", "value": 319 },
+        { "label": "Sun", "value": 298 }
+      ]
+    },
+    {
+      "id": "sla-breaches",
+      "title": "SLA breach count",
+      "unit": "tickets",
+      "kind": "bar",
+      "points": [
+        { "label": "P1", "value": 4 },
+        { "label": "P2", "value": 38 },
+        { "label": "P3", "value": 126 },
+        { "label": "P4", "value": 71 }
+      ]
+    }
+  ],
+  "distribution": {
+    "id": "backlog-age",
+    "title": "Backlog age",
+    "unit": "tickets",
+    "segments": [
+      { "label": "< 24h", "value": 286, "display": "286", "tone": "good" },
+      { "label": "1-3d", "value": 241, "display": "241", "tone": "neutral" },
+      { "label": "3-7d", "value": 152, "display": "152", "tone": "warning" },
+      { "label": "> 7d", "value": 55, "display": "55", "tone": "bad" }
+    ]
+  },
+  "table": {
+    "title": "Queue risk by category",
+    "columns": [
+      { "key": "category", "label": "Category", "type": "text" },
+      { "key": "open", "label": "Open", "type": "number" },
+      { "key": "breach", "label": "SLA breach", "type": "number" },
+      { "key": "csat", "label": "CSAT", "type": "number" },
+      { "key": "status", "label": "Status", "type": "status" }
+    ],
+    "rows": [
+      { "category": "Billing", "open": 172, "breach": 34, "csat": 4.3, "status": "watch" },
+      { "category": "Integrations", "open": 218, "breach": 61, "csat": 4.1, "status": "risk" },
+      { "category": "Account access", "open": 91, "breach": 12, "csat": 4.8, "status": "healthy" },
+      { "category": "Product guidance", "open": 253, "breach": 41, "csat": 4.6, "status": "stable" }
+    ],
+    "emptyState": { "title": "No tickets match this queue", "action": "Clear priority filter" }
+  },
+  "insights": [
+    { "title": "Backlog age is improving", "body": "Tickets older than seven days are down to 55, but integration cases remain the main breach driver.", "severity": "warning" },
+    { "title": "CSAT held up", "body": "CSAT improved even while weekly ticket volume increased by 7.1%.", "severity": "good" }
+  ]
+}

@@ -1,0 +1,81 @@
+{
+  "id": "ecommerce-marketing-dashboard",
+  "title": "Ecommerce Marketing Dashboard",
+  "subtitle": "GMV, funnel health, paid-channel efficiency, and product revenue concentration.",
+  "scenario": "ecommerce-marketing",
+  "locale": "en-US",
+  "period": { "label": "Last 30 days", "from": "2026-06-07", "to": "2026-07-06" },
+  "sources": [
+    { "label": "Fixture ecommerce orders", "type": "fixture", "note": "Synthetic order and marketing data." },
+    { "label": "Channel attribution model", "type": "derived", "note": "ROAS and CAC calculated by last-touch channel." }
+  ],
+  "filters": [
+    { "id": "channel", "label": "Channel", "value": "All paid", "options": ["All paid", "Search", "Social", "Affiliate"] },
+    { "id": "category", "label": "Category", "value": "Core catalog", "options": ["Core catalog", "Accessories", "Bundles"] }
+  ],
+  "kpis": [
+    { "id": "gmv", "label": "Gross merchandise value", "value": 4920000, "display": "$4.92M", "unit": "USD", "tone": "good", "delta": { "value": 12.8, "display": "+12.8%", "direction": "up", "period": "vs prior 30d" }, "quality": "actual" },
+    { "id": "conversion", "label": "Store conversion", "value": 3.42, "display": "3.42%", "unit": "%", "tone": "good", "delta": { "value": 0.31, "display": "+0.31 pts", "direction": "up", "period": "vs prior 30d" }, "quality": "actual" },
+    { "id": "cac", "label": "Blended CAC", "value": 42.6, "display": "$42.60", "unit": "USD", "tone": "warning", "delta": { "value": 5.4, "display": "+5.4%", "direction": "up", "period": "vs prior 30d" }, "quality": "estimated" },
+    { "id": "roas", "label": "Paid ROAS", "value": 3.8, "display": "3.8x", "unit": "ratio", "tone": "neutral", "delta": { "value": -0.2, "display": "-0.2x", "direction": "down", "period": "vs prior 30d" }, "quality": "estimated" }
+  ],
+  "trends": [
+    {
+      "id": "daily-gmv",
+      "title": "Daily GMV",
+      "unit": "USD",
+      "kind": "line",
+      "points": [
+        { "label": "W1", "value": 980000, "display": "$980K" },
+        { "label": "W2", "value": 1120000, "display": "$1.12M" },
+        { "label": "W3", "value": 1310000, "display": "$1.31M" },
+        { "label": "W4", "value": 1510000, "display": "$1.51M" }
+      ]
+    },
+    {
+      "id": "orders-by-channel",
+      "title": "Orders by channel",
+      "unit": "orders",
+      "kind": "bar",
+      "points": [
+        { "label": "Search", "value": 18420 },
+        { "label": "Social", "value": 14280 },
+        { "label": "Email", "value": 9160 },
+        { "label": "Direct", "value": 12110 },
+        { "label": "Affil", "value": 6320 }
+      ]
+    }
+  ],
+  "distribution": {
+    "id": "funnel",
+    "title": "Purchase funnel",
+    "unit": "sessions",
+    "segments": [
+      { "label": "Sessions", "value": 1430000, "display": "1.43M" },
+      { "label": "Product views", "value": 624000, "display": "624K" },
+      { "label": "Add to cart", "value": 118000, "display": "118K" },
+      { "label": "Orders", "value": 48910, "display": "48,910" }
+    ]
+  },
+  "table": {
+    "title": "Top product movers",
+    "columns": [
+      { "key": "product", "label": "Product", "type": "text" },
+      { "key": "orders", "label": "Orders", "type": "number" },
+      { "key": "revenue", "label": "Revenue", "type": "currency" },
+      { "key": "margin", "label": "Margin", "type": "percent" },
+      { "key": "status", "label": "Status", "type": "status" }
+    ],
+    "rows": [
+      { "product": "Core bundle", "orders": 8420, "revenue": "$1.22M", "margin": "58%", "status": "scale" },
+      { "product": "Starter kit", "orders": 12180, "revenue": "$940K", "margin": "44%", "status": "watch" },
+      { "product": "Pro accessory", "orders": 6240, "revenue": "$610K", "margin": "63%", "status": "healthy" },
+      { "product": "Seasonal set", "orders": 3120, "revenue": "$355K", "margin": "39%", "status": "clearance" }
+    ],
+    "emptyState": { "title": "No products match this filter", "action": "Reset category" }
+  },
+  "insights": [
+    { "title": "GMV lift is volume-led", "body": "Search and social drove 32,700 orders, but rising CAC reduced paid efficiency.", "severity": "warning" },
+    { "title": "Core bundle can scale", "body": "Core bundle has the highest revenue and maintains a 58% margin.", "severity": "good" }
+  ]
+}
